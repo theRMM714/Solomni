@@ -15,7 +15,7 @@ pub const OBSERVE: &str = "observe_session";
 pub const CONTROL: &str = "control_session";
 /// 目的：消息查询——按“最新→更早”倒查子会话的消息（不把整份转录推给代理）。
 pub const MESSAGES: &str = "read_session_messages";
-/// 目的：这六个 id 就是“代理工具面”（由 `proxy` 会话类型的固定工具组引用它们）。
+/// 目的：这六个 id 就是“代理工具面”（由内置 `proxy` 预设的工具清单引用它们）。
 pub fn is_proxy_tool(name: &str) -> bool {
     name == CATALOG
         || name == CREATE
@@ -88,8 +88,6 @@ pub enum CatalogScope {
     Agents,
     Modules,
     Models,
-    /// 目的：agent 能建的会话类型（只列 `agent_visible` 的那些）。
-    Types,
     All,
 }
 
@@ -99,10 +97,9 @@ impl CatalogScope {
             "agents" => Ok(Self::Agents),
             "modules" => Ok(Self::Modules),
             "models" => Ok(Self::Models),
-            "types" => Ok(Self::Types),
             "all" => Ok(Self::All),
             other => Err(format!(
-                "scope 只能是 agents / modules / models / types / all：{}",
+                "scope 只能是 agents / modules / models / all：{}",
                 other
             )),
         }
@@ -115,9 +112,6 @@ impl CatalogScope {
     }
     pub fn covers_models(self) -> bool {
         matches!(self, Self::Models | Self::All)
-    }
-    pub fn covers_types(self) -> bool {
-        matches!(self, Self::Types | Self::All)
     }
 }
 
@@ -266,20 +260,6 @@ pub struct Catalog {
     pub agents: Vec<crate::units::pure::registry_model::api::AgentView>,
     pub modules: Vec<ModuleFact>,
     pub models: Vec<ModelFact>,
-    /// 目的：agent 能建的会话类型（type 表里 `agent_visible` 的那些）。
-    pub kinds: Vec<KindFact>,
-}
-
-/// 目的：一个可建的会话类型（建会话选 kind 时的候选）。
-#[derive(Debug, Clone, Serialize)]
-pub struct KindFact {
-    pub id: String,
-    pub name: String,
-    pub hint: String,
-    /// 目的：有流程的类型要本次需求、名单可以先空着让核心拟；没有流程的直接开工。
-    pub needs_task: bool,
-    /// 目的：整块交给核心的类型（没有名单可写）。
-    pub auto: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -379,9 +359,10 @@ pub struct ControlState {
 /// 目的：建会话的规整载荷（工具层解析完交给宿主；宿主不再解析模型参数）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewSession {
-    /// 目的：会话类型名（会话类型表里的一个；装配时按它解析成落盘声明）。
-    /// 约束：形状只由类型表定——没有这个类型就建不出来（没有现拼流程的旁路）。
-    pub kind: String,
+    /// 目的：按名字选定的持久 agent（仅人类表面）；None = 内联临时 agent。
+    pub agent: Option<String>,
+    /// 目的：工具面快照覆盖（fork 继承原会话时用）；None = 按 agent 预设或标准基座解析。
+    pub tools: Option<Vec<String>>,
     pub agents: Vec<AgentMeta>,
     /// 目的：**这个会话的开头 / 本次需求**：single = 它的第一句（点火用的派发），collab = 本次需求。
     ///   建好就开始——不是"给某个 agent 的任务"（见宿主实现的 `create_session`）。
@@ -425,12 +406,9 @@ pub struct CatalogArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateArgs {
-    /// 目的：会话类型名（会话类型表里的一个；代理不能往代理里套）。
-    /// 约束：只用表里 `agent_visible` 的类型——解析期按 `catalog.kinds` 校验，别的名字一律当作不存在。
-    #[serde(default)]
-    pub kind: String,
-    /// 目的：每项是对象，形状在 parse_agents 里逐条校验（数组元素形状声明层表达不了）；省略 = 空（代理形态 / 代拟）。
+    /// 目的：每项是内联临时 agent 对象（标准预设 + 模块）；形状在 parse_agents 里逐条校验。
     #[serde(default)]
     pub agents: Vec<serde_json::Value>,
     /// 目的：本次需求 / 单模式的开头——代理必填（建好就开工），用户可省（单模式先建空会话）。
@@ -441,27 +419,6 @@ pub struct CreateArgs {
     /// 目的：工作名（可省 = 由宿主派生）。
     #[serde(default)]
     pub name: Option<String>,
-    /// 目的：执行环境声明；模型面与人类命令面共用同一份参数声明。
-    #[serde(default)]
-    pub sandbox: Option<serde_json::Value>,
-    /// 目的：网络档位（offline / online）。
-    #[serde(default)]
-    pub permission: Option<String>,
-    /// 目的：挂进哪个已有工作区。
-    #[serde(default)]
-    pub workspace: Option<String>,
-    /// 目的：新建工作区时共享区绑的外部根；绑定外部根要 confirm=true。
-    #[serde(default)]
-    pub root: Option<String>,
-    /// 目的：绑定外部根的显式确认。
-    #[serde(default)]
-    pub confirm: Option<bool>,
-    /// 目的：是否使用独立工作树。
-    #[serde(default)]
-    pub worktree: Option<bool>,
-    /// 目的：创建时的约定文档名单。
-    #[serde(default)]
-    pub context_docs: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -506,7 +463,6 @@ pub struct MessagesArgs {
 /// 解析出来的一条 agent 声明（尚未与登记处事实核对）。
 struct ParsedAgent {
     name: String,
-    reuse: bool,
     modules: Vec<String>,
     model: Option<String>,
     chara: String,
@@ -517,155 +473,79 @@ pub fn catalog_scope(args: &CatalogArgs) -> Result<CatalogScope, String> {
     CatalogScope::parse(args.scope.trim())
 }
 
-/// 目的：create_session——把模型给的名字/模块/模型与登记处事实核对后规整成载荷。
-///   失败一律如实报错——调用方据此拒绝整次调用，不留半成品。
+/// 目的：create_session——只接受内联临时 agent（标准预设 + 模块），核对模块/模型事实后规整成载荷。
+/// 约束：不接受持久 agent、类型、权限、执行环境、工作区或工作树；这些字段在参数结构层就不存在。
 pub fn resolve_new_session(args: &CreateArgs, catalog: &Catalog) -> Result<NewSession, String> {
-    let kind = args.kind.trim().to_string();
-    if kind.is_empty() {
-        return Err("kind 不能为空（要一个 agent 能建的会话类型）".to_string());
-    }
-    // 能不能建只看表：不在候选里的名字当作不存在（不泄漏「有这个类型但你不能建」）。
-    if !catalog.kinds.iter().any(|k| k.id == kind) {
-        return Err(format!(
-            "没有这个会话类型：{}（catalog_agents scope=types 看可建的：{}）",
-            kind,
-            catalog
-                .kinds
-                .iter()
-                .map(|k| k.id.as_str())
-                .collect::<Vec<_>>()
-                .join("、")
-        ));
-    }
     let request_id = args.request_id.trim().to_string();
     if request_id.is_empty() {
         return Err("request_id 不能为空（幂等标识）".to_string());
     }
     let task = args.task.clone().unwrap_or_default().trim().to_string();
     if task.is_empty() {
-        return Err(
-            "task 不能为空（这个会话的开头：没有流程就是它的第一句，有流程就是本次需求）"
-                .to_string(),
-        );
+        return Err("task 不能为空（这个会话的开头）".to_string());
     }
     let name = args
         .name
         .as_ref()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    // 环境参数只属于人经呈现层的主会话：核心代理建出的子会话整段继承父会话的环境，
-    // 这里不接受模型自选档位 / 虚拟根（父会话由机制填，子会话由 prepare_session 继承）。
     let agents = parse_agents(&args.agents)?;
     let mut resolved: Vec<AgentMeta> = Vec::new();
     for (i, a) in agents.into_iter().enumerate() {
-        let (name, modules, model, chara, transient) = if a.reuse {
-            let fact = catalog
-                .agents
-                .iter()
-                .find(|f| f.name == a.name)
-                .ok_or_else(|| format!("agents[{}]：agent {} 不在登记处", i, a.name))?;
-            (
-                fact.name.clone(),
-                fact.modules.clone(),
-                fact.model.clone(),
-                fact.chara.clone(),
-                false,
-            )
-        } else {
-            for id in &a.modules {
-                if !catalog.modules.iter().any(|m| m.id == *id) {
-                    return Err(format!(
-                        "agents[{}]：无此模块 {}（在册的模块 id：{}）",
-                        i,
-                        id,
-                        catalog
-                            .modules
-                            .iter()
-                            .map(|m| m.id.as_str())
-                            .collect::<Vec<_>>()
-                            .join("、")
-                    ));
-                }
-            }
-            if let Some(m) = &a.model
-                && !catalog.models.iter().any(|x| x.id == *m)
-            {
+        for id in &a.modules {
+            if !catalog.modules.iter().any(|m| m.id == *id) {
                 return Err(format!(
-                    "agents[{}]：无此模型 {}（在册的模型 id：{}）",
+                    "agents[{}]：无此模块 {}（在册的模块 id：{}）",
                     i,
-                    m,
+                    id,
                     catalog
-                        .models
+                        .modules
                         .iter()
-                        .map(|x| x.id.as_str())
+                        .map(|m| m.id.as_str())
                         .collect::<Vec<_>>()
                         .join("、")
                 ));
             }
-            (
-                a.name.clone(),
-                a.modules.clone(),
-                a.model.clone(),
-                a.chara.clone(),
-                true,
-            )
-        };
-        crate::units::pure::registry_model::api::validate_name(&name)
+        }
+        if let Some(m) = &a.model
+            && !catalog.models.iter().any(|x| x.id == *m)
+        {
+            return Err(format!(
+                "agents[{}]：无此模型 {}（在册的模型 id：{}）",
+                i,
+                m,
+                catalog
+                    .models
+                    .iter()
+                    .map(|x| x.id.as_str())
+                    .collect::<Vec<_>>()
+                    .join("、")
+            ));
+        }
+        crate::units::pure::registry_model::api::validate_name(&a.name)
             .map_err(|e| format!("agents[{}] 的名字不合法：{}", i, e))?;
         resolved.push(AgentMeta::normalized(
-            name, modules, model, chara, transient,
+            a.name, a.modules, a.model, a.chara, true,
         ));
     }
-    let sandbox = match &args.sandbox {
-        None | Some(serde_json::Value::Null) => None,
-        Some(v) => Some(
-            serde_json::from_value::<crate::units::business::sandbox::api::SandboxDecl>(v.clone())
-                .map_err(|e| {
-                    format!(
-                        "sandbox 要是执行环境声明 {{policy, params, pins, acknowledge}}：{}",
-                        e
-                    )
-                })?,
-        ),
-    };
-    let permission = args
-        .permission
-        .as_deref()
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .map(crate::units::pure::permission::api::ProfileId::parse)
-        .transpose()?;
-    let workspace = args
-        .workspace
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
-    let root = args
-        .root
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(std::path::PathBuf::from);
-    if root.is_some() && args.confirm != Some(true) {
-        return Err("绑定外部根要显式确认：confirm=true".to_string());
-    }
-    let worktree = args.worktree.unwrap_or(true);
     Ok(NewSession {
-        context_docs: args.context_docs.clone(),
-        kind,
+        agent: None,
+        tools: None,
         agents: resolved,
         task,
         request_id,
         name,
-        sandbox,
+        sandbox: None,
         parent: None,
-        permission,
-        workspace,
-        root,
-        worktree,
+        permission: None,
+        workspace: None,
+        root: None,
+        worktree: false,
+        context_docs: None,
     })
 }
+
+
 
 /// 目的：send_session_message——目标与种类的语义校验；多目标在这里规整成一张表。
 pub fn relay(args: &SendArgs, call: &ProxyCall) -> Result<(Vec<String>, Relayed), String> {
@@ -776,86 +656,69 @@ pub fn render_catalog(scope: CatalogScope, c: &Catalog) -> Result<String, String
             serde_json::to_value(&c.models).map_err(|e| e.to_string())?,
         );
     }
-    if scope.covers_types() {
-        out.insert(
-            "kinds".to_string(),
-            serde_json::to_value(&c.kinds).map_err(|e| e.to_string())?,
-        );
-    }
     Ok(serde_json::Value::Object(out).to_string())
 }
 
 fn parse_agents(items: &[serde_json::Value]) -> Result<Vec<ParsedAgent>, String> {
     if items.is_empty() {
-        return Err("agents 不能为空".to_string());
+        return Err("agents 不能为空（至少内联一个临时 agent）".to_string());
     }
     let mut out = Vec::new();
     for (i, item) in items.iter().enumerate() {
         let obj = item
             .as_object()
             .ok_or_else(|| format!("agents[{}] 必须是对象", i))?;
-        if let Some(rv) = obj.get("ref") {
-            let reference = rv
-                .as_str()
-                .ok_or_else(|| format!("agents[{}].ref 必须是字符串", i))?
-                .trim();
-            if reference.is_empty() {
-                return Err(format!("agents[{}].ref 不能为空", i));
-            }
-            reject_extra(obj, &["ref"], i)?;
-            out.push(ParsedAgent {
-                name: reference.to_string(),
-                reuse: true,
-                modules: Vec::new(),
-                model: None,
-                chara: String::new(),
-            });
-        } else {
-            let name = match obj.get("name").and_then(|v| v.as_str()) {
-                Some(s) if !s.trim().is_empty() => s.trim().to_string(),
-                _ => return Err(format!("agents[{}] 缺少 name（新 agent 的名字）", i)),
-            };
-            // modules 可以省略、也可以为空：零模块 agent 经 shell / CLI 读写文件。
-            let modules = match obj.get("modules").and_then(|v| v.as_array()) {
-                Some(a) => {
-                    let mut ids = Vec::new();
-                    for m in a {
-                        let id = m
-                            .as_str()
-                            .ok_or_else(|| format!("agents[{}].modules 里有非字符串项", i))?
-                            .trim();
-                        if id.is_empty() {
-                            return Err(format!("agents[{}].modules 里有空模块 id", i));
-                        }
-                        ids.push(id.to_string());
-                    }
-                    ids
-                }
-                None => Vec::new(),
-            };
-            let model = obj
-                .get("model")
-                .and_then(|v| v.as_str())
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            let chara = obj
-                .get("chara")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            reject_extra(obj, &["name", "modules", "model", "chara"], i)?;
-            out.push(ParsedAgent {
-                name,
-                reuse: false,
-                modules,
-                model,
-                chara,
-            });
+        if obj.contains_key("ref") {
+            return Err(format!(
+                "agents[{}] 不接受 ref：agent 的 create_session 只能内联临时 agent（标准预设 + 模块）",
+                i
+            ));
         }
+        let name = match obj.get("name").and_then(|v| v.as_str()) {
+            Some(s) if !s.trim().is_empty() => s.trim().to_string(),
+            _ => return Err(format!("agents[{}] 缺少 name（临时 agent 的名字）", i)),
+        };
+        // modules 可以省略、也可以为空：零模块 agent 经 shell / CLI 读写文件。
+        let modules = match obj.get("modules").and_then(|v| v.as_array()) {
+            Some(a) => {
+                let mut ids = Vec::new();
+                for m in a {
+                    let id = m
+                        .as_str()
+                        .ok_or_else(|| format!("agents[{}].modules 里有非字符串项", i))?
+                        .trim();
+                    if id.is_empty() {
+                        return Err(format!("agents[{}].modules 里有空模块 id", i));
+                    }
+                    ids.push(id.to_string());
+                }
+                ids
+            }
+            None => Vec::new(),
+        };
+        let model = obj
+            .get("model")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let chara = obj
+            .get("chara")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        reject_extra(obj, &["name", "modules", "model", "chara"], i)?;
+        out.push(ParsedAgent {
+            name,
+            modules,
+            model,
+            chara,
+        });
     }
     Ok(out)
 }
+
+
 
 fn reject_extra(
     obj: &serde_json::Map<String, serde_json::Value>,

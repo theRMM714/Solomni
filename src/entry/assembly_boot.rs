@@ -88,12 +88,30 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             catalog,
             Arc::new(crate::units::business::llm::detail::UnambiguousRepair),
         ));
+    // 随包只读内容先装配好：内置 agent 预设与提示词册都从它读。
+    let assets: std::sync::Arc<dyn crate::units::resource::assets::api::Assets> =
+        std::sync::Arc::new(crate::units::resource::assets::service::AssetsService::new(
+            &root,
+            Box::new(crate::units::resource::assets::detail::FsAssetFs),
+        ));
+    let presets = match crate::units::business::catalog::registry::detail::yaml_presets::YamlPresets::new(
+        std::sync::Arc::clone(&assets),
+    )
+    .load()
+    {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("[装配失败] {}", e);
+            std::process::exit(1);
+        }
+    };
     // **登记处子业务**：四份 yaml 的状态与用例都在它里面（runtime 只按 `Registry` 用它，看不见字段）。
     let mut registry =
         match crate::units::business::catalog::registry::service::RegistryService::new(
             Arc::new(store),
             Arc::clone(&llm),
             Arc::clone(&log),
+            presets,
         ) {
             Ok(r) => r,
             Err(e) => {
@@ -160,24 +178,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         authorized,
         runtime_needed,
     );
-    // **会话类型声明**（systools/profiles.yaml）：会话类型的固定工具组与 auto / agent_visible 由它声明；
-    // 装配期校验并交给 runtime；机制册子的 kinds 也以它为口径。
-    let assets: std::sync::Arc<dyn crate::units::resource::assets::api::Assets> =
-        std::sync::Arc::new(crate::units::resource::assets::service::AssetsService::new(
-            &root,
-            Box::new(crate::units::resource::assets::detail::FsAssetFs),
-        ));
-    let decls = match crate::units::business::session_model::detail::yaml_decls::YamlDecls::new(
-        std::sync::Arc::clone(&assets),
-    )
-    .load()
-    {
-        Ok(d) => std::sync::Arc::new(d),
-        Err(e) => {
-            eprintln!("[装配失败] {}", e);
-            std::process::exit(1);
-        }
-    };
     let prompt_source = crate::units::business::prompt::detail::yaml_prompts::YamlPrompts::new(
         std::sync::Arc::clone(&assets),
     );
@@ -555,7 +555,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         Arc::new(crate::kernel::detail::HostProbeAdapter),
         residents,
         secrets,
-        decls,
     )
     .with_base_roots(base_roots)
     .with_fence_authority(

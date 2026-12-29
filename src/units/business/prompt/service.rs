@@ -18,8 +18,8 @@ impl Prompt for Prompts {
             .expect("提示词渲染失败：变量缺失属于装配错误，须修复 prompts/ 或调用方")
     }
 
-    fn mechanism(&self, kind: &str) -> String {
-        self.core.mechanisms_for(kind)
+    fn mechanism(&self, tools: &[String]) -> String {
+        self.core.mechanisms_for(tools)
     }
 
     fn env(&self, facts: EnvFacts<'_>, vars: Vars) -> String {
@@ -27,11 +27,10 @@ impl Prompt for Prompts {
             .expect("提示词渲染失败：变量缺失属于装配错误，须修复 prompts/ 或调用方")
     }
 
-    fn audit_texts(&self, kind: &str) -> Vec<(String, String)> {
+    fn audit_texts(&self, tools: &[String]) -> Vec<(String, String)> {
         let core = &self.core;
         let mut out: Vec<(String, String)> = vec![
             ("agent.system".to_string(), core.agent.system.clone()),
-            ("proxy.system".to_string(), core.proxy.system.clone()),
             (
                 "tool_calling.envelope".to_string(),
                 core.tool_calling_envelope.clone(),
@@ -45,9 +44,9 @@ impl Prompt for Prompts {
                 core.tool_calling_shell_only.clone(),
             ),
         ];
-        let mechanism = core.mechanisms_for(kind);
+        let mechanism = core.mechanisms_for(tools);
         if !mechanism.trim().is_empty() {
-            out.push((format!("mechanism[{}]", kind), mechanism));
+            out.push(("mechanism".to_string(), mechanism));
         }
         out
     }

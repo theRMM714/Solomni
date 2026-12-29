@@ -5,8 +5,6 @@
 
 use super::*;
 use crate::tests::builders::decl_of;
-use crate::units::business::session_model::api::SINGLE;
-
 /// 目的：记录型围栏端口：记录按会话（`lease_releases`）与按次（`released` / `leases`）两类释放请求。
 pub(crate) struct RecordingFence {
     pub(crate) released: Mutex<Vec<String>>,
@@ -201,10 +199,14 @@ pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> SessionSpec {
         context_docs: None,
         worktree: true,
         name: name.to_string(),
-        kind: kind.to_string(),
+        agent: None,
+        tools: if kind == "proxy" {
+            Some(crate::tests::builders::seeded_spec(kind).tools)
+        } else {
+            None
+        },
         agents,
         task: None,
-        delegate: false,
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
@@ -300,7 +302,7 @@ pub(crate) fn installed_dep(
 
 /// 目的：一条带任务的工作规格（单 agent、模块可多个）。
 pub(crate) fn execute_work(name: &str, modules: &[&str], task: &str) -> SessionSpec {
-    let mut w = work(name, SINGLE, modules);
+    let mut w = work(name, "single", modules);
     w.task = Some(task.to_string());
     w
 }

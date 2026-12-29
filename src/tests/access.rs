@@ -7,7 +7,7 @@
 use crate::tests::builders::versioned_workspace;
 use crate::tests::doubles::module_of;
 use crate::units::business::sandbox::api::{MemberEnvFacts, member_env};
-use crate::units::business::session_model::api::{RunState, SINGLE, SessionMeta, WorkspaceDecl};
+use crate::units::business::session_model::api::{RunState, SessionMeta, WorkspaceDecl};
 use crate::units::business::workbench::api::{Area, Bench, VERSIONED_POLICY, WorkRoots};
 use crate::units::business::workspace::api::{
     ModuleDir, SeatFacts, SeatPlan, edit_of, edit_params, scope_from, seat_benches,
@@ -29,7 +29,6 @@ fn meta(name: &str, parent: Option<&str>, tier: Side, kind: &str) -> SessionMeta
         usage_totals: Default::default(),
         name: name.to_string(),
         spec: crate::tests::builders::seeded_spec(kind),
-        delegate: false,
         modules: Vec::new(),
         task: None,
         ts: 1,
@@ -53,7 +52,6 @@ fn meta(name: &str, parent: Option<&str>, tier: Side, kind: &str) -> SessionMeta
         workspace: versioned_workspace(),
         parent: parent.map(str::to_string),
         node: None,
-        delegation: None,
         thinking: None,
         run: RunState::Active,
     }
@@ -89,14 +87,14 @@ fn profile_narrows_with_the_chain() {
     let defaults = PermissionDefaults {
         profile: ProfileId::Online,
     };
-    let mut root = meta("root", None, Side::Host, SINGLE);
+    let mut root = meta("root", None, Side::Host, "single");
     root.permission = PermissionOverride {
         ceiling: Some(PermissionLayer {
             profile: Some(ProfileId::Offline),
         }),
         narrowing: None,
     };
-    let mut child = meta("root--a", Some("root"), Side::Host, SINGLE);
+    let mut child = meta("root--a", Some("root"), Side::Host, "single");
     child.permission = PermissionOverride {
         ceiling: None,
         narrowing: Some(PermissionLayer {
@@ -130,7 +128,7 @@ fn profile_narrows_with_the_chain() {
 fn shared_scope_applies_root_then_narrows_and_keeps_hard_deny() {
     let base = SharedScope::default();
     let hard_deny = ["secret/".to_string()];
-    let mut root = meta("root", None, Side::Host, SINGLE);
+    let mut root = meta("root", None, Side::Host, "single");
     root.workspace = with_shared(
         root.workspace.clone(),
         SharedEdit {
@@ -142,7 +140,7 @@ fn shared_scope_applies_root_then_narrows_and_keeps_hard_deny() {
             deny: Vec::new(),
         },
     );
-    let mut child = meta("root--a", Some("root"), Side::Host, SINGLE);
+    let mut child = meta("root--a", Some("root"), Side::Host, "single");
     child.workspace = with_shared(
         child.workspace.clone(),
         SharedEdit {

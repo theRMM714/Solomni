@@ -7,7 +7,6 @@ use super::shell::Outcome;
 use super::*;
 use crate::presentation::faces::Faces;
 use crate::units::business::system::api::System;
-use serde_json::Value;
 
 /// 目的：会话里的提示符：一行输入的归属只在这里判一次——`/` 开头是命令，其余都是发给这条会话的消息。
 /// 参数：`cursor` 是事件台游标（跟读用）；`opts` 是同一个呈现选项（`/web` 之类要拿默认端口）。
@@ -102,87 +101,6 @@ fn say(faces: &Faces, sid: &str, cursor: &mut u64, text: &str) {
     }
 }
 
-/// 目的：单 agent 会话：点名的 agent 一起干同一件事，进转录提示符直到 Ctrl+C 两次或 `/exit`。
-pub(super) fn single_flow(
-    faces: &Faces,
-    system: &(dyn System + 'static),
-    args: &Value,
-    opts: &shell::Opts,
-    handlers: &'static super::handlers::CoreRegistry,
-) -> Outcome {
-    let views = match faces.registry.agents() {
-        Ok(v) => v,
-        Err(e) => {
-            outln!("[错误] {}", e);
-            return Outcome::Done(1);
-        }
-    };
-    if views.is_empty() {
-        outln!("[错误] {}（CLI 不再直接点模块）", NO_AGENTS);
-        return Outcome::Done(1);
-    }
-    // 点名 1 个 = 直接用该 agent（模块数不限）；点名多个 / 无参 = 全部。
-    // **「多个并成一个临时组合」的组合语义由核心在建工作时收口**（前端只交点名结果）。
-    let names = text(args, "agents").unwrap_or_default();
-    let picked: Vec<AgentMeta> = if names.trim().is_empty() {
-        views
-            .iter()
-            .map(crate::units::pure::registry_model::api::agent_meta)
-            .collect()
-    } else {
-        match pick_agents(faces, &split_names(&names)) {
-            Ok(l) => l,
-            Err(e) => {
-                outln!("[错误] {}", e);
-                return Outcome::Done(1);
-            }
-        }
-    };
-    // 工作区与执行环境：先查复用、未命中问策略再选执行环境（纯问卷，取消整份丢弃）。
-    let draft = match prepare_session(faces, opts) {
-        Ok(Some(d)) => d,
-        Ok(None) => {
-            term::line(&term::ink(theme::Ink::Dim, "[提示] 已取消：没建成会话"));
-            return Outcome::Done(0);
-        }
-        Err(e) => {
-            term::line(&term::ink(theme::Ink::Dim, &format!("[错误] {}", e)));
-            return Outcome::Done(1);
-        }
-    };
-    // 订阅起点：命令回包只给头部序号，事实一律从事件台按 since 取。
-    let mut cursor = faces.events.head();
-    let Draft {
-        workspace,
-        root,
-        worktree,
-        sandbox,
-    } = draft;
-    let sid = match create_session_action(
-        faces,
-        SessionAsk {
-            name: None,
-            kind: "single",
-            agents: &picked,
-            task: None,
-            sandbox,
-            workspace: workspace.as_deref(),
-            root: root.as_deref(),
-            worktree,
-        },
-    ) {
-        Ok(sid) => sid,
-        Err(e) => {
-            outln!("[错误] {}", e);
-            return Outcome::Done(1);
-        }
-    };
-    cursor = drain(faces, &sid, cursor);
-    workspace_note(opts);
-    outln!("{}", opened_line("单 agent", &sid, opts));
-    talk(faces, system, &sid, &mut cursor, opts, handlers)
-}
-
 /// 目的：把决定权整块交给核心：**没有名单**（核心自己挑人、建子工作），接着就是跟它对话。 选这一类型本身就是**授予全权**（`proxy` → `meta.delegation`）。
 /// 参数：`seed` 是进来之前就打好的那句话（转录中心顶层直接敲消息时用），先发出去再进提示符。
 pub(super) fn proxy_flow(
@@ -228,7 +146,7 @@ pub(super) fn proxy_flow(
         faces,
         SessionAsk {
             name: None,
-            kind: "proxy",
+            agent: Some("proxy"),
             agents: &[],
             task: None,
             sandbox,
@@ -245,6 +163,7 @@ pub(super) fn proxy_flow(
     };
     cursor = drain(faces, &sid, cursor);
     workspace_note(opts);
+    term::line(&format!("[提示] 已创建核心代理会话（agent：proxy）· {}", sid));
     outln!("{}", opened_line("核心代理", &sid, opts));
     if let Some(seed) = seed {
         say(faces, &sid, &mut cursor, &seed);

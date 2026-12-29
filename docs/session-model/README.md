@@ -1,22 +1,21 @@
 # session_model（会话身份与声明）
 
-> 定位：会话的身份与声明——元信息、类型声明与留档策略的唯一家。
+> 定位：会话的身份与声明——元信息、工具面快照与留档策略的唯一家。
 > 效力：规范｜核对：2026-12-29｜依据：`src/units/business/session_model/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
-- 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState` / `Delegation`）与历史视图 `HistoryView`、单份约定文档的注入上限 `CONTEXT_DOC_MAX_BYTES`。
+- 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState`）与历史视图 `HistoryView`、单份约定文档的注入上限 `CONTEXT_DOC_MAX_BYTES`。
 - 管：工作区声明 `WorkspaceDecl`（`src/units/business/session_model/domain/workspace.rs`：工作区 id + 不透明参数）：会话只说「在哪个工作区干活、参数是什么」，不解释参数的字段（参数里装的是共享区覆盖，由 `workspace` 解释）。
 - 管：权限链派生 `permissions`（`src/units/business/session_model/domain/access.rs`：缺省档位 → 根 ceiling → 每层 narrowing，子会话只能更窄）。
-- 管：会话类型表 `Profiles` / `Profile` / `SessionSpec` 与装配期校验、内置类型的 id。
-- 管：会话类型声明的聚合 `SessionDecls`：`validate` / `spec_of` / `known` 的入口，装载在 `src/units/business/session_model/detail/yaml_decls.rs`。
+- 管：`ServiceSpec { tools, injected_tools }` 与工具面快照的纯规则。
 - 管：留档策略 `PersistPolicy` / `persist_policy_for` / `is_system_session` / `SYSTEM_SID_SUGGEST`。
-- 不管：会话对象与回合引擎（`src/units/business/agentloop/domain/session.rs` 与服务层）；工具总表自洽断言（`SystemTools::problems`）；落盘 IO（`src/units/business/conversation/session/detail/`）；回合推进（`turn`）。
+- 不管：会话对象与回合引擎（`src/units/business/agentloop/domain/session.rs` 与服务层）；落盘 IO（`src/units/business/conversation/session/detail/`）；回合推进（`turn`）。
 
 ## 入站契约与状态归属
 
-- 入站面：`api`——重导出上述形状、聚合 `SessionDecls` 与派生函数。
+- 入站面：`api`——重导出上述形状与派生函数。
 - 出站端口：无（不持端口，只由调用方按参数给）。
 - 状态归属：不持有可变状态；`SessionMeta` 是会话落盘事实的内存形态，由会话单元的 `History` 读写。
 
@@ -35,7 +34,7 @@
 - 改 `SessionMeta` 字段 → `docs/session/session-model.md`、会话 `meta.yaml` 读写、`src/tests/session/`。
 - 改 `WorkspaceDecl` → `docs/session/session-model.md`、`workspace` 的 `edit_of` / `edit_params` / `scope_from`、`src/tests/access.rs`。
 - 改 `permissions` → `src/units/business/turn/turn/service/facts.rs`（唯一转调处）与 `src/tests/access.rs`。
-- 改 `Profiles` / `ServiceSpec` → `systools/profiles.yaml`、`src/units/business/session_model/domain/decls.rs`（校验入口）、`docs/session/`、`src/tests/session/lifecycle.rs`。
+- 改 `ServiceSpec` → `agents/presets.yaml`（agent 工具面）、`src/units/business/session_model/domain/spec.rs`、`docs/session/`、`src/tests/session/lifecycle.rs`。
 - 改 `PersistPolicy` → 会话落盘判定与 `src/tests/session/`。
 
 ## 本目录

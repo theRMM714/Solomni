@@ -19,7 +19,7 @@ use crate::units::business::conversation::session::ports::HistoryStore;
 use crate::units::business::llm::api::{Channel, Chat, CompleteOpts, Msg};
 use crate::units::business::llm::ports::{ChatGateway, ModelCatalog};
 use crate::units::business::prompt::ports::PromptSource;
-use crate::units::business::session_model::api::{SINGLE, ServiceSpec, SessionMeta};
+use crate::units::business::session_model::api::{ServiceSpec, SessionMeta};
 use crate::units::business::transcript::api::Content;
 use crate::units::business::workspace::ports::WorkspaceStore;
 use crate::units::pure::registry_model::api::AgentMeta;
@@ -52,8 +52,7 @@ fn meta(name: &str) -> SessionMeta {
         context_docs: Vec::new(),
         usage_totals: Default::default(),
         name: name.to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机"),
-        delegate: false,
+        spec: ServiceSpec::default(),
         modules: vec!["a".to_string()],
         task: None,
         ts: 7,
@@ -70,7 +69,6 @@ fn meta(name: &str) -> SessionMeta {
         access: crate::units::business::sandbox::api::AccessPlan::host(false),
         parent: None,
         node: None,
-        delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
         worktree: true,
@@ -336,12 +334,11 @@ fn history_store_double_roundtrips_lists_deletes_and_propagates_failure() {
     assert_eq!(listed.len(), 1);
     assert!(listed[0].done, "ended 之后 done = true");
     let mut renamed = meta("w1");
-    renamed.spec = ServiceSpec::plain(SINGLE, "单机");
+    renamed.spec = ServiceSpec::default();
     h.save_meta(&renamed).expect("写回元信息");
-    assert_eq!(
-        h.load("w1").expect("读回").0.spec.kind,
-        SINGLE,
-        "meta 是会话身份的唯一真相"
+    assert!(
+        h.load("w1").expect("读回").0.spec.tools.is_empty(),
+        "meta 是会话工具面的唯一真相"
     );
     assert!(h.delete("w1").expect("删除成功"), "删除已存在的会话 = true");
     assert!(!h.delete("w1").expect("再删"), "重复删除 = false，不是错误");

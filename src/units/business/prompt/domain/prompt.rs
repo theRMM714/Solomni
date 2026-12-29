@@ -56,8 +56,6 @@ pub struct Prompts {
 ///    加/改一段提示词的步骤因此固定成两步：`prompts/` 里加键 → 这里加一个变体（缺了编译不过）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Segment {
-    /// 核心代理（proxy）的身份提示词：在用户授予的任务级授权范围内代用户决定与转达。
-    ProxySystem,
     AgentSystem,
     /// 目的：agent 的人设块（只有登记了人设时才渲染；空人设不产生空标题）。
     AgentChara,
@@ -150,8 +148,6 @@ pub struct CoreTexts {
     /// 目的：**机制说明册**：每条按会话类型分发，见 `mechanisms_for`。
     ///    AI 不知道机制就只会写散文——所以哪个会话类型拿哪一段，是**数据**，不是代码分支。
     pub mechanisms: Vec<Mechanism>,
-    /// 目的：核心代理（proxy）的身份提示词。
-    pub proxy: ProxyPrompts,
     /// 目的：一个 agent 的职责提示词（由它的模块合成为一份能力包）。
     pub agent: AgentPrompts,
     /// 目的：工具调用约定：手写信封（envelope 形态）。
@@ -174,12 +170,6 @@ pub struct CoreTexts {
     pub compact_prompt: String,
     /// 目的：模块工具参数段的小标题（module_tool_params 的取值）。
     pub module_tool_params_header: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ProxyPrompts {
-    /// 目的：核心代理的身份提示词（能用哪些工具由工具面注入，不在这里列清单）。
-    pub system: String,
 }
 
 /// 目的：条件片段的判定轴（闭集）：键是事实轴，值是允许的取值——**键间全部命中、同键多值任一命中**。
@@ -292,11 +282,12 @@ fn closed(key: &str) -> &'static [&'static str] {
     }
 }
 
-/// 目的：一条机制说明：**适用会话类型对上**就注入（见 `CoreTexts::mechanisms_for`）。
+/// 目的：一条机制说明：按工具面的 `when.has_tool` 条件注入（见 `CoreTexts::mechanisms_for`）。
 #[derive(Debug, Clone, Deserialize)]
 pub struct Mechanism {
-    /// 目的：适用会话类型 id（`ServiceSpec.kind`）。
-    pub kinds: Vec<String>,
+    /// 目的：适用条件；缺省 = 对所有工具面都注入。
+    #[serde(default)]
+    pub when: When,
     pub text: String,
 }
 
@@ -309,12 +300,12 @@ pub struct AgentPrompts {
 }
 
 impl CoreTexts {
-    /// 目的：按**会话类型**取这个回合的机制说明：只拿适用该类型匹配的条目，
+    /// 目的：按这一回合的工具面取机制说明：只拿 `when.has_tool` 全部在场的条目，
     ///    按册子里的声明顺序拼接（一条都没配 = 空串）。对应关系全部写在 YAML 里，这里只做匹配。
-    pub fn mechanisms_for(&self, kind: &str) -> String {
+    pub fn mechanisms_for(&self, tools: &[String]) -> String {
         self.mechanisms
             .iter()
-            .filter(|m| m.kinds.iter().any(|s| s == kind))
+            .filter(|m| m.when.has_tool.iter().all(|t| tools.iter().any(|x| x == t)))
             .map(|m| m.text.trim().to_string())
             .collect::<Vec<_>>()
             .join("\n\n")
@@ -334,8 +325,7 @@ impl CoreTexts {
     /// 目的：**按名字取一段原文**：册子的布局只在这里露面（新加一段 = 这里加一支 match）。
     pub fn segment(&self, seg: Segment) -> &str {
         match seg {
-            Segment::ProxySystem => &self.proxy.system,
-            Segment::AgentSystem => &self.agent.system,
+                Segment::AgentSystem => &self.agent.system,
             Segment::AgentChara => &self.agent.chara,
             Segment::ToolCallingEnvelope => &self.tool_calling_envelope,
             Segment::ToolCallingNative => &self.tool_calling_native,

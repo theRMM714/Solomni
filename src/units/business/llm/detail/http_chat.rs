@@ -290,6 +290,7 @@ impl ChatGateway for HttpGateway {
         ))
     }
 
+    #[cfg(test)]
     fn core_channel(&self, channel: &Channel) -> BoxedChat {
         self.log.info(
             "gateway::core_channel",

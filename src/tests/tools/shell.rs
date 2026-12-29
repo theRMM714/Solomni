@@ -40,7 +40,6 @@ pub(crate) fn runtime_base_roots_are_only_put_on_host_member_tools() {
         &sb,
         BTreeMap::new(),
         crate::units::pure::registry_model::api::ToolMode::Envelope,
-        "single",
         &crate::units::business::sandbox::api::SandboxFacts::host(),
         &crate::units::business::sandbox::api::SandboxDecl::host(),
         "",
@@ -61,7 +60,6 @@ pub(crate) fn runtime_base_roots_are_only_put_on_host_member_tools() {
         &sb,
         BTreeMap::new(),
         crate::units::pure::registry_model::api::ToolMode::Envelope,
-        "single",
         &vm_facts,
         &crate::units::business::sandbox::api::SandboxDecl::of(
             crate::units::business::sandbox::api::VM_POLICY,

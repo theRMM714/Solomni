@@ -74,8 +74,6 @@ pub fn serviced_tools(
 
 /// 目的：装配一席工具面要的**全部输入**：回合身份 + 开放配置 + 会话侧的模块/沙箱 + 端口面。
 pub struct FaceInput<'a> {
-    /// 目的：会话类型 id（机制提示词的键）。
-    pub kind: &'a str,
     /// 目的：工作区 id；没有工作区为空。
     pub workspace_name: Option<&'a str>,
     /// 目的：会话模式固定的核心工具组（创建时从 Profile.tools 快照）。
@@ -96,7 +94,6 @@ pub struct FaceInput<'a> {
 
 /// 目的：一席工具面装配出的**纯值**：发放名单、模块工具表、说明块与共享区工具的执行者。
 pub struct SeatFace {
-    pub kind: String,
     /// 目的：这一席**真能调**的 id（开放配置命中的目录与模块工具）：执行校验与回执读它。
     pub allowed: Vec<String>,
     /// 目的：工具卡素材（按可调面顺序的 id / group / 摘要）。
@@ -164,7 +161,6 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
     }
     let catalog = catalog_of(&allowed, &table, input.commands);
     SeatFace {
-        kind: input.kind.to_string(),
         allowed,
         catalog,
         modules: table,

@@ -1,10 +1,10 @@
 //! 目的：会话历史的内存形态——会话元信息与历史视图。
-//! 管：`SessionMeta` / `HistoryView` / `Delegation` / `RunState` 等落盘事实的类型；
+//! 管：`SessionMeta` / `HistoryView` / `RunState` 等落盘事实的类型；
 //!   agent 实例（`AgentMeta`）归登记处（`registry::api`），这里只持有快照。
 //! 不管：落盘机制（在 `detail/fs_history.rs` 的 `HistoryStore` 实现）；会话状态派生（在 `session.rs`）。
 //! 联动：由 `service.rs` 与 `ports.rs` 使用，`api.rs` 对外重导出。
 
-use crate::units::business::session_model::domain::profile::ServiceSpec;
+use crate::units::business::session_model::domain::spec::ServiceSpec;
 use crate::units::pure::registry_model::api::AgentMeta;
 use serde::{Deserialize, Serialize};
 
@@ -15,13 +15,9 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct SessionMeta {
     pub name: String,
-    /// 目的：这条会话的**解析后声明**（会话类型 id / 固定工具组 / 是否代理）。
-    ///   它是落盘事实（**不在内存里留影子状态**）：拿不到它就无法判断怎么重建这条会话。
-    ///   约束：落的是解析结果而不是对表的引用——改那张表不影响已建会话的重建。
+    /// 目的：这条会话的**工具面快照**（创建时定稿，整场不变）。
+    ///   它是落盘事实（**不在内存里留影子状态**）：拿不到它就无法重建这条会话。
     pub spec: ServiceSpec,
-    /// 目的：代拟（协作）时为 true：创建时没有名单，确认名单后才写回 agents。
-    #[serde(default)]
-    pub delegate: bool,
     /// 目的：本次工作的模块扁平清单（展示用；按 agents 的顺序展开）。
     pub modules: Vec<String>,
     /// 目的：协作：本次需求。
@@ -68,9 +64,6 @@ pub struct SessionMeta {
     /// 目的：这个子会话服务任务链里的哪个节点（顶层会话为空）。
     #[serde(default)]
     pub node: Option<String>,
-    /// 目的：任务级委托（全权）：`Some` = 这条会话的核心可以用代理工具代用户决定。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delegation: Option<Delegation>,
     /// 目的：这条会话注入哪些**约定文档**（工作根下的相对路径，顺序即注入顺序）。
     /// 约束：只写在工作根上（子会话沿根继承）；建会话时从创建入参或登记处默认解析出**一份具体名单**落盘，
     ///   之后改登记处不影响这条会话——注入是发生过的事实，回放与实时必须产出同一条请求。
@@ -165,22 +158,7 @@ impl RunState {
     }
 }
 
-/// 目的：任务级委托：代理模式下，真实用户把决定权**整块**交给核心（全权）。
-///   它只是一个存在标志与授予时间；范围 / 期限 / 决定粒度与额外路径权限归独立的
-///   **权限管理**能力（`units/pure/permission/`，与某个会话本身无关）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Delegation {
-    /// 目的：授予时间（Unix 秒）：授予由真实用户在建工作时完成。
-    pub granted_at: i64,
-}
-
 impl SessionMeta {
-    /// 目的：这条会话是不是代理会话：没有流程、也没有自己的人员名单——活交给子会话，核心代理在此工作。
-    /// 约束：判据只看落盘声明与名单（不看类型名），自定的代理式预设同样算；单机与会议都有名单或流程。
-    pub fn is_proxy(&self) -> bool {
-        self.spec.is_proxy_spec() && self.agents.is_empty()
-    }
-
     /// 目的：把落盘的执行环境声明与事实换成执行选型（计划、就绪、寻址都读这一份派生值）。
     /// 约束：不落盘；改声明时同一次重算 facts，声明与派生值永远同源。
     pub fn target(&self) -> crate::units::pure::exec_model::api::TargetSpec {
@@ -208,12 +186,8 @@ impl SessionMeta {
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct HistoryView {
     pub name: String,
-    /// 目的：会话类型名（单机 / 会议 / 代理，或用户自定的预设名）。
-    pub kind: String,
-    /// 目的：这条会话有没有流程在推进（界面据此决定能不能自由发言）。
-    pub flows: bool,
-    /// 目的：决定权是不是整块交给核心（没有名单、没有需求：界面上叫代理式）。
-    pub auto: bool,
+    /// 目的：根 agent 名（界面展示用；会话不再有类型）。
+    pub agent: String,
     pub ts: i64,
     pub done: bool,
     /// 目的：这条会话记的执行环境声明（meta.yaml 的 sandbox 段；缺字段按默认 = 本机策略读回）。

@@ -36,55 +36,32 @@ fn catalog_is_self_consistent() {
     );
 }
 
-/// 机制册必须与会话类型声明自洽：**适用的类型**都在册；每种类型都拿得到机制说明——
-/// 对应关系是数据，这里只校验不写死。
+/// 机制册必须按工具面条件分发：基础说明总能取到，带会话工具时额外拿到会话编排说明。
 #[test]
-fn mechanism_book_covers_every_kind_in_play() {
+fn mechanism_book_covers_tool_faces() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let decls = YamlDecls::new(assets_at(&root))
-        .load()
-        .expect("读会话形状声明");
-    for kind in ["single", "proxy"] {
-        assert!(decls.known(kind), "缺会话类型：{}", kind);
-    }
     let prompts = YamlPrompts::new(assets_at(&root))
         .load()
         .expect("读提示词册");
-    // 装载时已校验；这里只锁机制册的适用类型都在声明里。
-    let kinds: Vec<&str> = decls
-        .profiles()
-        .profiles
-        .iter()
-        .map(|p| p.id.as_str())
-        .collect();
     assert!(!prompts.core.mechanisms.is_empty(), "机制册不能为空");
     for m in &prompts.core.mechanisms {
-        assert!(!m.kinds.is_empty(), "一条机制至少要有一个适用会话类型");
-        for k in &m.kinds {
-            assert!(kinds.contains(&k.as_str()), "适用类型没在会话声明里：{}", k);
-        }
+        assert!(!m.text.trim().is_empty(), "机制说明不能为空");
     }
-    for kind in ["single", "proxy"] {
-        assert!(
-            !prompts.core.mechanisms_for(kind).trim().is_empty(),
-            "{} 没有机制说明",
-            kind
-        );
-    }
-    assert!(
-        prompts.core.mechanisms_for("planner").trim().is_empty(),
-        "没配说明的会话类型拿到空串"
-    );
+    let base = prompts.core.mechanisms_for(&[]);
+    assert!(!base.trim().is_empty(), "基础机制说明不能为空");
+    assert!(!base.contains("带会话工具"), "没有会话工具时不该注入编排说明");
+    let proxy_tools = vec![
+        "create_session".to_string(),
+        "observe_session".to_string(),
+    ];
+    let with_sessions = prompts.core.mechanisms_for(&proxy_tools);
+    assert!(with_sessions.contains("带会话工具时怎么运转"));
 }
 
 #[test]
 fn yaml_prompts_loads_the_shipped_book_and_reports_missing_or_broken_files() {
     let root = scratch("yaml-prompts");
     let root_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let decls = YamlDecls::new(assets_at(&root_dir))
-        .load()
-        .expect("读会话形状声明");
-    decls.validate().expect("产品自带的会话形状声明必须合法");
     let ok = YamlPrompts::new(assets_at(&root_dir))
         .load()
         .expect("产品自带提示词册必须合法");
@@ -257,7 +234,6 @@ fn shared_segments_never_name_a_tool() {
     }
     blocks.push(("agent.system".into(), core.agent.system.clone()));
     blocks.push(("agent.chara".into(), core.agent.chara.clone()));
-    blocks.push(("proxy.system".into(), core.proxy.system.clone()));
     blocks.push(("path_rules".into(), core.path_rules.clone()));
     blocks.push(("module_rules".into(), core.module_rules.clone()));
     blocks.push(("tools_this_turn".into(), core.tools_this_turn.clone()));
@@ -270,7 +246,10 @@ fn shared_segments_never_name_a_tool() {
         core.tool_calling_native.clone(),
     ));
     for m in &core.mechanisms {
-        blocks.push((format!("机制说明 {:?}", m.kinds), m.text.clone()));
+        blocks.push((
+            format!("机制说明 {:?}", m.when.has_tool),
+            m.text.clone(),
+        ));
     }
     let mut leaks: Vec<String> = Vec::new();
     for (label, text) in &blocks {

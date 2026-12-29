@@ -34,17 +34,16 @@ impl Turn {
         if let Ok((existing, _)) = self.history.load(&child) {
             return Ok(existing.name);
         }
-        let mut child_spec = ServiceSpec::plain("", "");
-        child_spec.kind = pmeta.spec.kind.clone();
-        child_spec.tools = pmeta.spec.tools.clone();
-        child_spec.injected_tools = pmeta.spec.injected_tools.clone();
+        let child_spec = ServiceSpec {
+            tools: pmeta.spec.tools.clone(),
+            injected_tools: pmeta.spec.injected_tools.clone(),
+        };
         let meta = SessionMeta {
             multi_nodes: None,
             context_docs: Vec::new(),
             usage_totals: Default::default(),
             name: child.clone(),
             spec: child_spec,
-            delegate: false,
             modules: a.modules.clone(),
             task: pmeta.task.clone(),
             ts: crate::kernel::api::procs::unix_seconds(),
@@ -55,7 +54,6 @@ impl Turn {
             permission: Default::default(),
             parent: Some(parent.to_string()),
             node: None,
-            delegation: None,
             thinking: None,
             run: RunState::Active,
             workspace: pmeta.workspace.clone(),
@@ -75,7 +73,7 @@ impl Turn {
         let (meta, _) = self.history.load(child).ok()?;
         let parent = meta.parent.clone()?;
         let (pm, _) = self.history.load(&parent).ok()?;
-        if !pm.is_proxy() {
+        if !pm.spec.tools.iter().any(|t| t == "observe_session") {
             return None;
         }
         let mut ps = self.take_single(&parent).ok()?;

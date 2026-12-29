@@ -286,9 +286,9 @@ fn handler_for<'a>(
     ctx.handlers.iter().find(|h| h.owns(name))
 }
 
-/// 目的：现在是什么会话类型（回执里说清"我是谁"）。
-fn where_of(ctx: &MemberTools) -> String {
-    format!("类型 {}", ctx.face.kind)
+/// 目的：现在是什么席位（回执里说清"我是谁"）。
+fn where_of(_ctx: &MemberTools) -> String {
+    "这一席".to_string()
 }
 
 /// 目的：这一回合的面长什么样（前若干个 id + 总数），给越权与未知工具的回执用。
@@ -528,7 +528,7 @@ pub(crate) fn run_batch(
             ctx.log.info(
                 "action",
                 &crate::units::business::tools::api::action_audit(
-                    &ctx.face.kind,
+                    "agent",
                     &name,
                     outcome.ok,
                     &outcome.output,

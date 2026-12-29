@@ -284,14 +284,6 @@ impl AgentSession {
         self.model.as_deref()
     }
 
-    /// 目的：按落盘转录续上回复 id（回放已有回复后，新回复不能与旧回复并成一组）。
-    ///   约束：只有重建路径要它；没有工具面的会话（核心压缩）无回复号可续，因此是空操作。
-    pub fn set_reply_seq(&mut self, seq: u64) {
-        if let Some(t) = self.tools.as_mut() {
-            t.reply_seq = seq;
-        }
-    }
-
     /// 目的：在压缩触发时现建总结通道；None = 会话同模型。
     pub fn compact_chat(&self) -> Result<Option<CompactChatSpec>, String> {
         match self.compact_factory.as_ref() {

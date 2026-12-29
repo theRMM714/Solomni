@@ -240,10 +240,6 @@ function lineBlock(p, s, key, live) {
 function sessionNote(s) {
   if (!s) return null;
   const bits = [];
-  if (s.auto) {
-    bits.push('代理模式：核心代你挑人、建子工作并回答它们的关卡——这就是全权；' +
-      '按「停止」会让相关会话一起停下。');
-  }
   if (s.run === 'stopped') bits.push('这条会话已停止：不会再被派发或唤醒；点「继续」解冻并接着走。');
   if (s.run === 'archived') bits.push('这条会话已归档：从会话列表收起，不再被派发或唤醒；记录都还在，可「恢复归档」。');
   if (!bits.length) return null;

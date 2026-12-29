@@ -74,8 +74,6 @@ fn usage_is_derived_from_the_declaration() {
         op_usage(&op("workspace")),
         "workspace [list|create|delete] [id] [--force] [--name <string>] [--root <string>]"
     );
-    assert_eq!(op_usage(&op("single")), "single [agents…]");
-    assert_eq!(op_usage(&op("proxy")), "proxy");
     assert_eq!(op_usage(&help_op()), "help [topic…] [--all]");
     assert_eq!(
         op_usage(&op("gc")),
@@ -103,16 +101,19 @@ fn flags_are_equivalent_in_all_three_spellings() {
 
     // `--` 终止旗语：后面的词即使长得像旗语也是位置参数。
     assert_eq!(
-        parsed("single", &["--", "--weird"]),
-        json!({"agents": "--weird"})
+        parse_op(&help_op(), &["--", "--weird"]).unwrap(),
+        json!({"topic": "--weird"})
     );
 }
 
 /// R2/R3 顺序：位置参数按声明序号取，具名参数可穿插；具名值不会被吃掉。
 #[test]
 fn positionals_follow_declaration_order() {
-    // rest 参数吃光剩下的词（`single a b` 是两个 agent 名）。
-    assert_eq!(parsed("single", &["a", "b"]), json!({"agents": "a b"}));
+    // rest 参数吃光剩下的词（`help a b` 是两个主题词）。
+    assert_eq!(
+        parse_op(&help_op(), &["a", "b"]).unwrap(),
+        json!({"topic": "a b"})
+    );
 }
 
 /// R4 布尔只认存在性：`--flag` 置真，`--no-flag` 置假，`--flag=值` 报错。
@@ -150,7 +151,7 @@ fn faults_share_the_action_face_vocabulary() {
         Err(ArgFault::Duplicate(p)) if p == "topic"
     ));
     assert!(matches!(
-        parse_op(&op("proxy"), &["extra"]),
+        parse_op(&op("rescan"), &["extra"]),
         Err(ArgFault::ExtraOperand(w)) if w == "extra"
     ));
     assert!(matches!(
@@ -210,7 +211,10 @@ fn short_flags_are_a_closed_set() {
         parse_op(&help_op(), &["-help"]),
         Err(ArgFault::UnknownFlag(f)) if f == "-help"
     ));
-    assert_eq!(parsed("single", &["-"]), json!({"agents": "-"}));
+    assert_eq!(
+        parse_op(&help_op(), &["-"]).unwrap(),
+        json!({"topic": "-"})
+    );
 }
 
 /// 缺省值：声明里写了 default 的，没给就补上（与模型侧调用同一条规则）。

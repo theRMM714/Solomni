@@ -104,34 +104,6 @@ impl SessionOpsService {
         })
     }
 
-    /// 目的：会话类型表翻成界面要的样子（名字、一句说明、要不要名单与需求）。
-    /// 约束：顺序照声明；要不要需求按声明里的流程（有流程才必填本次需求）；代理式（没有流程、坐核心代理席）不要名单。
-    pub(crate) fn session_types(&self) -> Vec<SessionTypeView> {
-        let decls = &self.decls;
-        decls
-            .profiles()
-            .profiles
-            .iter()
-            .map(|p| {
-                let auto = p.auto;
-                SessionTypeView {
-                    kind: p.id.clone(),
-                    name: if p.name.trim().is_empty() {
-                        p.id.clone()
-                    } else {
-                        p.name.clone()
-                    },
-                    hint: p.hint.clone(),
-                    flows: false,
-                    roster: !auto,
-                    needs_task: false,
-                    min_agents: 0,
-                    agent_visible: p.agent_visible,
-                }
-            })
-            .collect()
-    }
-
     /// 目的：上下文「继续」是否该出现——判据只在后端（前端不按末条/类型猜）。
     /// 约束：正在跑、已归档、已停止、代理、或没有真实断点时不出现；有流程的会话有挂起卡时由卡承担。
     ///   已停止 / 已归档都是历史态，恢复入口是「启用会话」/「恢复归档」；这时的「继续」会被派发闸拒掉。
@@ -143,13 +115,8 @@ impl SessionOpsService {
         entry: Option<&HistoryView>,
         _has_pending: bool,
     ) -> Option<ContinueView> {
-        let _flows = entry.is_some_and(|h| h.flows);
-        let auto = entry.is_some_and(|h| h.auto);
         let run = entry.map(|h| h.run.as_str()).unwrap_or("active");
         if running || run == "archived" || run == RunState::Stopped.as_str() {
-            return None;
-        }
-        if auto {
             return None;
         }
         // 只有「上一轮还没答完」才算断点：末条是 AI 发言时继续会撞上「请先发言再继续」。
@@ -200,9 +167,7 @@ impl SessionOpsService {
             .into_iter()
             .map(|(sid, done)| {
                 let entry = history.iter().find(|h| h.name == sid);
-                let kind = entry.map(|h| h.kind.clone()).unwrap_or_default();
-                let flows = entry.is_some_and(|h| h.flows);
-                let auto = entry.is_some_and(|h| h.auto);
+                let agent = entry.map(|h| h.agent.clone()).unwrap_or_default();
                 // 运行态取落盘事实（不在内存里留影子状态）；拿不到（生成中 / 未落盘）按正常运行。
                 let run = entry
                     .map(|h| h.run.as_str())
@@ -321,9 +286,7 @@ impl SessionOpsService {
                 SessionView {
                     running,
                     sid,
-                    kind,
-                    flows,
-                    auto,
+                    agent,
                     done,
                     sandbox: sandbox.policy.clone(),
                     sandbox_ready: readiness.ready(),

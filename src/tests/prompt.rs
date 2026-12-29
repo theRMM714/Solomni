@@ -5,8 +5,6 @@
 
 use super::builders::*;
 use super::prelude::*;
-use crate::units::business::session_model::api::SINGLE;
-
 #[test]
 pub(crate) fn prompt_render_replaces_and_rejects_missing() {
     let ok = render("你好 {{name}}！", &[("name", "世界".to_string())]).unwrap();
@@ -119,18 +117,18 @@ pub(crate) fn prompt_env_shared_mode_follows_the_fact() {
 #[test]
 pub(crate) fn prompt_book_loads_from_yaml() {
     let p = test_prompts();
-    // 机制册按**适用会话类型**分发：每条非空、都写了适用会话类型（kind 归 systools/profiles.yaml）。
-    assert!(p.core.mechanisms.len() >= 2, "机制册至少要覆盖单机 / 代理");
+    // 机制册按**工具面条件**分发：每条非空；带会话工具时多注入编排说明。
+    assert!(p.core.mechanisms.len() >= 2, "机制册至少要覆盖基础与带会话工具两种面");
     for m in &p.core.mechanisms {
-        assert!(!m.text.trim().is_empty(), "机制说明不能为空：{:?}", m.kinds);
-        assert!(!m.kinds.is_empty(), "每条机制都要写清适用会话类型");
+        assert!(!m.text.trim().is_empty(), "机制说明不能为空：{:?}", m.when.has_tool);
     }
-    assert!(p.core.mechanisms_for("single").contains("单 agent 工作"));
-    assert!(p.core.mechanisms_for("proxy").contains("派完活就让出回合"));
-    assert!(
-        p.core.mechanisms_for("planner").trim().is_empty(),
-        "没配说明的会话类型拿到空串"
-    );
+    assert!(p.core.mechanisms_for(&[]).contains("这个系统怎么运转"));
+    let with_sessions = p.core.mechanisms_for(&[
+        "create_session".to_string(),
+        "observe_session".to_string(),
+    ]);
+    assert!(with_sessions.contains("带会话工具时怎么运转"));
+    assert!(!with_sessions.contains("依赖某个会话类型"), "机制说明不该再有会话类型分支");
 }
 
 /// 目的：身份块的环境行要报告实际会用的 shell 与版本（占位符必须被填掉），不再写“可能是 5.1”。
@@ -421,7 +419,7 @@ pub(crate) fn user_at_reference_is_rewritten_in_transcript_and_history() {
         vec!["{\"type\":\"say\",\"text\":\"好的\"}".to_string()],
     );
     let mut core = core_with(vec![module_of("a")], gw(member, vec!["[]".into()]));
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,

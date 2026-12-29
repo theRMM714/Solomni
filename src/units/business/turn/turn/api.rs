@@ -14,7 +14,7 @@ use crate::units::business::session_model::api::SessionId;
 use crate::units::business::transcript::api::{DecisionQueue, SessionEvent};
 /// 目的：生成入口（单 agent / 节点 / 压缩）与脱离调用方的点火器。
 pub(crate) use crate::units::business::turn::turn::service::generation::{
-    compact, single_generation, spawn_detached_continue, spawn_detached_node, spawn_detached_proxy,
+    compact, single_generation, spawn_detached_continue, spawn_detached_node,
 };
 /// 目的：一次模型调用的通道参数（测试访问器与生产共用这一份判据）。
 #[cfg(test)]
@@ -26,7 +26,6 @@ pub(crate) use crate::units::business::turn::turn::service::multi::{
 #[allow(unused_imports)]
 pub use crate::units::business::turn::turn::service::rebuild::replay_dialogue;
 /// 目的：代理会话的私有工作目录名与核心说话人名称（宿主建代理会话时要这两样）。
-pub use crate::units::business::turn::turn::service::rebuild::{PROXY_PRIVATE_DIR, SPEAKER};
 use crate::units::business::turn_state::api::{Gates, Turn};
 
 /// 目的：一次生成的输出方式：流式逐片，还是只要最终结果。

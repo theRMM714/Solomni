@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{PROXY, SINGLE, ServiceSpec};
+use crate::units::business::session_model::api::{ServiceSpec};
 
 /// 目的：核心重启后启用一条 VM 历史会话——必须真的准备并拉起共享 guest，且不跑模型。
 #[test]
@@ -15,7 +15,7 @@ pub(crate) fn activating_a_vm_history_session_boots_the_shared_guest() {
     seed_session(
         &hist,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &["a"], None)],
         vm_spec(),
     );
@@ -64,7 +64,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
     seed_session(
         &hist,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &["a"], None), agent_meta("b", &["b"], None)],
         vm_spec(),
     );
@@ -73,8 +73,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         context_docs: Vec::new(),
         usage_totals: Default::default(),
         name: "w--a".to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机"),
-        delegate: false,
+        spec: ServiceSpec::default(),
         modules: vec!["a".to_string()],
         task: None,
         ts: 2,
@@ -85,7 +84,6 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         access: crate::units::business::sandbox::api::AccessPlan::vm(false),
         parent: Some("w".to_string()),
         node: None,
-        delegation: None,
         thinking: None,
         run: RunState::Active,
         worktree: true,
@@ -150,14 +148,13 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
 #[test]
 pub(crate) fn proxy_children_share_the_proxy_tree_guest() {
     let hist = Arc::new(InMemoryHistory::new());
-    seed_session(&hist, "p", PROXY, Vec::new(), vm_spec());
+    seed_session(&hist, "p", "proxy", Vec::new(), vm_spec());
     let child = SessionMeta {
         multi_nodes: None,
         context_docs: Vec::new(),
         usage_totals: Default::default(),
         name: "p--a".to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机"),
-        delegate: false,
+        spec: ServiceSpec::default(),
         modules: vec!["a".to_string()],
         task: None,
         ts: 2,
@@ -168,7 +165,6 @@ pub(crate) fn proxy_children_share_the_proxy_tree_guest() {
         access: crate::units::business::sandbox::api::AccessPlan::vm(false),
         parent: Some("p".to_string()),
         node: None,
-        delegation: None,
         thinking: None,
         run: RunState::Active,
         worktree: true,

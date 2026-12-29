@@ -36,17 +36,12 @@
 
 - **核心不替用户选人、不替用户选形态、不替模块干活、不替验收放水**；分层与依赖方向见 [docs/architecture.md](architecture.md)。
 
-## 五、会话类型
+## 五、agent 与内置预设
 
-- 产品给**两个会话类型**（`mode` = `single` / `proxy`）：
-
-| 类型 | agent 数 | 适合 |
-| --- | --- | --- |
-| **单 agent** `single` | 恰好 1 个（模块数不限） | 任务清晰或轻量跨域：一个模型装下多份能力，也能调用 `multi_node` 工具派节点 |
-| **代理** `proxy` | 0（**没有名单**：核心自己挑人） | 目标清楚但执行路径要边做边定：**决定权整块交给核心**，由它挑人、建子会话、代你回答关卡 |
-
-- 单 agent 可以在一次回复里调用普通工具 `multi_node`：传入节点定义，由工具校验 DAG、为每个节点建普通 single 子会话并注入 `submit_report`、按依赖解锁；全部结算后通知主会话。多节点不是会话类型，也不是一个可恢复的流程。
-- `proxy` 决定的是**谁拍板**，形态由用户选（核心可以建议，不代选）。
+- 会话不再分类型，根是一个 agent。内置预设只有两个（`agents/presets.yaml`，只读、不可改、不可删）：`standard` 标准工作 agent（默认），`proxy` 代理——在标准工具面上带会话工具。
+- 用户 agent 仍在 `data/.home/agents.yaml`，工具面继承基座预设 `standard`；人类在 Web / `solomni agent create` 里管理，不能改内置预设。
+- 人类建会话选已存/内置 agent（`solomni session create --agent <id>`），或内联一个临时 agent（标准预设 + 任意模块）。agent 的工具调用 `create_session` 只能内联临时 agent，不能创建持久 agent，也不能给临时 agent 附加产品工具；权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话。
+- 单 agent 可以在一次回复里调用普通工具 `multi_node`：传入节点定义，由工具校验 DAG、为每个节点建普通子会话并注入 `submit_report`、按依赖解锁；全部结算后通知主会话。多节点不是 agent 预设，也不是一个可恢复的流程。
 
 ### agent：能力的最小承载单位
 
@@ -116,31 +111,31 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 ### multi_node：一个普通工具，派带依赖的节点
 
 - `multi_node` 的节点图由工具校验：空图、重复节点、悬空依赖与依赖环都会拒绝，并且不建任何子会话。
-- 每个节点建一个普通 `single` 子会话（名称形如 `<父>--mn<运行号>-<节点序号>`，父会话是 `parent`）；创建规格里注入 `submit_report`，子会话用它与父会话/用户交代产出。
+- 每个节点建一个普通 agent 子会话（名称形如 `<父>--mn<运行号>-<节点序号>`，父会话是 `parent`）；创建规格里注入 `submit_report`，子会话用它与父会话/用户交代产出。
 - 无依赖的节点立即派发；依赖全部 `Done` 后才解锁依赖它的节点。节点失败会标为 `Failed` 并把依赖它的节点传播为失败，无关分支继续；全部结算后主会话收到汇总（全成功 `[多节点执行完成] 全部 N 个节点已交付：`，有失败 `[多节点执行结束] 全部 N 个节点已结算：X 成功，Y 失败：`）。
 - 运行快照写进父会话 `meta.yaml` 的 `multi_nodes`（多个运行按运行号记）；启动时由 `Handle::spawn` 恢复：把上次还在 `Running` 的节点重新置为待派发并按依赖推进。
-- 节点子会话与普通会话一样可点开查看、可发言；它们的工具面仍是 single 的固定工具组、工作树策略工具组、模块工具与注入的 `submit_report` 的并集，不因所在流程或角色变化。
+- 节点子会话与普通会话一样可点开查看、可发言；它们的工具面仍是 agent 工具面、工作树策略工具组、模块工具与注入的 `submit_report` 的并集，不因所在流程或角色变化。
 
-### 单 agent（`single`）
+### 建会话的两种声明表面
 
 ```text
-> single harvest             # 直接用登记处的 agent（模块数不限）
-> single harvest notes       # 把点名 agent 的模块并成一个临时 agent
-> single                     # 登记处全部 agent 的模块并成一个（全选）
-（上下文 = 该 agent 的能力摘要与工具用法 + 用户消息，直接开工；`shell` 与文件工具随时可用，它声明的模块工具也可用）
+> solomni session create --agent harvest --sandbox host   # 人类：已存/内置 agent
+> solomni session create --agent standard                 # 人类：内置标准预设
+> solomni session create --agents '[...]'                 # 人类：内联临时 agent
 ```
-- 工具的身份是 (模块, 工具名)：不同模块可以声明同名工具，调用时在信封的 `module` 字段里指明，各归各模块。
+- CLI 按资源归位：`agent create|list|show|remove`、provider、model、module、`session create --agent <id>`。
+- 人类 `session_create` 与 agent `create_session` 是同一用例的两种声明表面；后者只收内联临时 agent，且只能以自己会话的权限、执行环境、工作区、工作树与约定文档创建子会话。
 
-### 代理（`proxy`）：把决定权整块交给核心
+### 代理（`proxy`）：带会话工具的普通 agent
 
 ```text
-> proxy                       # 没有名单：核心自己挑人、建子会话
-（你只跟核心说话：说清目标 → 它建出子会话并写好它们的开头（建好就开工），之后转达、代答关卡、回头看、
+> solomni session create --agent proxy --sandbox host
+（你只跟核心说话：说清目标 → 它用 create_session 建出子会话并写好它们的开头（建好就开工），之后转达、代答关卡、回头看、
   停止 / 继续 / 关闭；子会话不把整份转录推给它——到门或意外停下会叫醒它，正文由它主动倒查）
 ```
-- 选这个形态就是**授予决定权**；代理的网络档位由用户建会话时显式选择并落盘（未选时是离线），配置页与状态栏都显示它实际用的档；所选执行环境未声明网络能力时不显示档位。想接管就按「停止」：它按编排归属把相关会话一起停下，按「继续」再解冻接着走。
-- 代理会话自己的档位也是它建出的子工作的根 ceiling；子工作继承它、并可再收窄。**权限管理**的完整语义见 [docs/permission/README.md](permission/README.md)：只有网络两档（offline / online），其余（沙箱、模块目录、工具链）是固定授予；共享区三态归属见 [docs/workspace/README.md](workspace/README.md)。
-- 代理有真实私有沙箱 `.proxy` 与 `shell`：shell 只做验收性核对（跑测试 / 看产物），不替执行席产出；共享区只读，仍没有 `work_*` 工作台工具与模块工具；出站只看它自己会话的权限档与所选执行环境的能力。
+- 代理不是会话类型，也没有专属沙箱目录或身份提示词：它就是内置 `proxy` 预设（标准工具面 + 会话工具 + 预设人设 `chara`）。它建的子会话继承自己的执行环境与工作区。
+- 权限管理语义见 [docs/permission/README.md](permission/README.md)：只有网络两档（offline / online），其余（沙箱、模块目录、工具链）是固定授予；共享区三态归属见 [docs/workspace/README.md](workspace/README.md)。
+- 共享区只读、独立工作树策略工具按会话事实进面；代理自己也可带模块，按普通 agent 一样装配。
 
 ### 退出
 

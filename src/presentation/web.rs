@@ -858,7 +858,6 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
                 .collect::<std::collections::BTreeMap<_, _>>(),
         },
         // 会话类型表（新建向导的选项）：名字与说明由后端给，前端不复制一份类型知识。
-        "session_types": faces.session_ops.session_types()?,
         // 工作台选择（要不要版本控制）：缺省与每个策略的名字 / 说明都由策略自述，前端不复制一份。
         // 工作区清单：新建会话时"加入已有工作区"、侧栏分组与删除确认文案都读它（前端不自己拼）。
         "workspaces": faces.session_ops.workspaces()?,

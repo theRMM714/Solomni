@@ -1,27 +1,19 @@
-//! 目的：turn 侧的会话重建——从落盘的事件与元数据重建出一条会话（单 agent / 协作 / 代理三种形态）。
-//! 管：外部工作区绑定的复检与绑定、`rebuild_session` 的三形态分支、转录还原（`replay_dialogue` / `replay_docs`）、代理会话的装配。
+//! 目的：turn 侧的会话重建——从落盘的事件与元数据重建出一条会话（普通 agent 会话）。
+//! 管：外部工作区绑定的复检与绑定、`rebuild_session`、转录还原（`replay_dialogue` / `replay_docs`）。
 //! 不管：准入与派发闸（`service/admit.rs`）、沙箱与权限事实（`service/facts.rs`）、会话怎么落盘（`session`）。
-//! 联动：`runtime` 的启用与回档只经这里重建会话；代理会话由 `runtime` 的代理用例经 `build_proxy` 取。
-
-use std::collections::BTreeMap;
+//! 联动：`runtime` 的启用与回档只经这里重建会话。
 
 use crate::kernel::ports::HostProbe;
 use crate::units::business::catalog::modules::api::Module;
 use crate::units::business::catalog::registry::api::Registry;
 
-use crate::units::business::agentloop::api::{AgentSession, SessionParams};
 use crate::units::business::conversation::session::api::{guest_lease_for, work_root_of};
-use crate::units::business::llm::api::{Channel, Msg};
+use crate::units::business::llm::api::Msg;
 use crate::units::business::session_model::api::SessionMeta;
 use crate::units::business::turn_state::api::Session;
 use crate::units::business::turn_state::api::Turn;
 
-/// 目的：代理会话的私有沙箱目录名（只有这一处）。
-pub const PROXY_PRIVATE_DIR: &str = ".proxy";
-/// 目的：代理会话里发言席的名字（只有这一处）。
-pub const SPEAKER: &str = "核心";
-
-/// 目的：会话重建与代理会话装配。
+/// 目的：会话重建。
 impl Turn {
     /// 目的：这条会话的外部根：自己或顶层会话的声明里写过就复检并返回，没写过就是 None。
     /// 参数：`probe` = 宿主探针（复检要规范化路径与读元数据）。
@@ -69,7 +61,7 @@ impl Turn {
         let issued = crate::units::business::turn_state::api::issued_in(events);
         let desk = self.desk_for(&meta.name, issued);
         desk.rebuild(issued);
-        let built = if !meta.is_proxy() {
+        let built = {
             // 没有流程的单 agent：按 meta.agents[0] 重建（名单是唯一真相；模块数不限）。
             {
                 let a = meta
@@ -142,8 +134,7 @@ impl Turn {
                     bench: &sb,
                     unavailable,
                     mode,
-                    kind: &meta.spec.kind,
-                    decl: &meta.sandbox,
+                        decl: &meta.sandbox,
                     lease: &lease,
                     shell: self.shell_slot(&sb.session),
                     env: self.member_env(&modules, &sb, meta.facts.side, &host_plan, &meta.access),
@@ -178,24 +169,6 @@ impl Turn {
                     &self.session_ports(),
                     spec,
                 ))
-            }
-        } else {
-            // 代理会话：没有 agent（核心自己说话）；外壳由 build_proxy 装配，回放与单 agent 共用同一件。
-            {
-                let mut s = self.build_proxy(meta, registry, probe)?;
-                let (history, marks, line_reply, line_ids, compacted_upto, compacted_line) =
-                    replay_dialogue(events, s.tool_mode());
-                s.dialogue = history;
-                s.marks = marks;
-                s.line_reply = line_reply;
-                s.line_ids = line_ids;
-                s.compacted_upto = compacted_upto;
-                s.compacted_line = compacted_line;
-                s.next_line = s.marks.len() as u64;
-                s.set_reply_seq(content.max_reply());
-                s.set_docs(replay_docs(events, &doc_list));
-                s.set_last_usage(content.last_usage());
-                Session::Single(s)
             }
         };
         // 状态栏的 shell 快照同样按转录派生：重启 / 启用 / 回档重建后不再"失忆"。
@@ -451,121 +424,4 @@ pub fn replay_dialogue(
     )
 }
 
-/// 目的：代理会话的装配。
-impl Turn {
-    /// 目的：造一条代理会话（核心身份，私有沙箱，core 通道）。
-    /// 参数：`registry` = 登记处（core 通道从这里解析）；`probe` = 宿主探针（guest 翻译与租约按它派生）。
-    pub fn build_proxy(
-        &self,
-        meta: &SessionMeta,
-        registry: &dyn Registry,
-        probe: &dyn HostProbe,
-    ) -> Result<AgentSession, String> {
-        let channel = registry.core_channel()?;
-        self.build_proxy_with(meta, &channel, registry, probe)
-    }
 
-    /// 目的：用已解析的通道造代理会话：私有沙箱、权限面与工具面都按 meta 取。
-    fn build_proxy_with(
-        &self,
-        meta: &SessionMeta,
-        channel: &Channel,
-        registry: &dyn Registry,
-        probe: &dyn HostProbe,
-    ) -> Result<AgentSession, String> {
-        // 代理自己就是一整棵树：树名 = 工作名，落在它所属的工作区里。
-        self.workspace.ensure_layout(
-            &meta.workspace.id,
-            &meta.name,
-            &[PROXY_PRIVATE_DIR.to_string()],
-        )?;
-        let roots = self.workspace.roots(
-            &meta.workspace.id,
-            &meta.name,
-            &[PROXY_PRIVATE_DIR.to_string()],
-        )?;
-        // 沙箱清单只有一处构造点：代理发言席也是一席，只是私有目录名与发言人不一致。
-        let params = self.workspace_params_chain(meta)?;
-        let policy = crate::units::business::workbench::api::policy_for_worktree(meta.worktree);
-        let shared_writable = self
-            .bench_policies
-            .get(policy)
-            .map(|p| p.shared_writable())
-            .unwrap_or(false);
-        let mut seats = crate::units::business::workspace::api::seat_benches(
-            &crate::units::business::workspace::api::SeatFacts {
-                work: &meta.name,
-                session: &meta.name,
-                roots: &roots,
-                // 代理发言席与其余成员同一把尺子：本机档用视图写法，虚拟机档给 guest↔宿主翻译器
-                // （文件工具与 shell 都跑在所选侧，视图盘打开时三处寻址用同一座桥）。
-                codec: crate::units::business::sandbox::api::path_codec_of(
-                    &self.root,
-                    probe,
-                    &meta.target(),
-                ),
-                base_scope: &crate::units::pure::permission::api::SharedScope::default(),
-                hard_deny: &[],
-                modules: &[],
-                seats: &[crate::units::business::workspace::api::SeatPlan {
-                    agent: SPEAKER.to_string(),
-                    modules: Vec::new(),
-                    params,
-                    private: roots.agents.get(PROXY_PRIVATE_DIR).cloned(),
-                }],
-                shared_writable,
-            },
-        )?;
-        let sb = seats
-            .list
-            .pop()
-            .ok_or_else(|| "代理会话没有私有沙箱路径".to_string())?;
-        let tool_mode = registry.tool_mode(None);
-        // 身份是**代理身份提示词**（proxy），不是某个 agent 的模块能力包：
-        // 流程 / 环境 / 调用约定仍与 agent 身份同一份口径（见 workspace 的 render_system）。
-        let guest_os =
-            crate::units::business::sandbox::api::guest_os_of(&self.root, probe, &meta.target());
-        let mut params = SessionParams::from_workspace(SPEAKER, &sb, &[])
-            .with_guest(guest_os)
-            .with_unfenced(meta.access.unfenced);
-        params.seat_system = Some(crate::units::business::prompt::api::Segment::ProxySystem);
-        // 执行租约在装配之前算好：虚拟机档代理与子工作共用顶层那台 guest（本机档为空）。
-        let lease = guest_lease_for(self.history.as_ref(), meta)?;
-        let member = crate::units::business::agentloop::api::MemberSpec {
-            modules: &[],
-            bench: &sb,
-            unavailable: BTreeMap::new(),
-            mode: tool_mode,
-            kind: &meta.spec.kind,
-            decl: &meta.sandbox,
-            lease: &lease,
-            shell: self.shell_slot(&sb.session),
-            env: self.member_env(
-                &[],
-                &sb,
-                meta.facts.side,
-                &crate::units::business::catalog::packages::api::PackagePlan::default(),
-                &meta.access,
-            ),
-            guest_os,
-            mode_tools: &meta.spec.tools,
-            injected_tools: &meta.spec.injected_tools,
-            policy,
-            workspace: &meta.workspace,
-        };
-        let (window, percent, keep_percent) = self.context_budget(registry, None);
-        let spec = crate::units::business::agentloop::api::ProxySpec {
-            params,
-            member,
-            channel: channel.clone(),
-            context: (window, percent, keep_percent),
-            model: registry.core_model(),
-            // 代理会话自己就是一棵工作树的根，名单直接取它自己的 meta（与普通会话沿根取是同一条）。
-            context_docs: meta.context_docs.clone(),
-        };
-        Ok(crate::units::business::agentloop::api::proxy_session(
-            &self.session_ports(),
-            spec,
-        ))
-    }
-}

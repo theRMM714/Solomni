@@ -9,7 +9,7 @@ use super::prelude::*;
 // 只有非 macOS 的用例用得到这个面（macOS 上其余用例整体 cfg 掉）。
 #[cfg(not(target_os = "macos"))]
 use crate::presentation::faces::Faces;
-use crate::units::business::session_model::api::{PROXY, SINGLE};
+
 
 /// 造一台"根在给定目录、补齐面报给定清单"的核心（只为验外部工具路径的取法）。
 fn runtime_rooted(
@@ -61,7 +61,6 @@ fn runtime_rooted(
         crate::tests::doubles::test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        crate::tests::doubles::test_decls(),
     )
 }
 
@@ -101,7 +100,6 @@ fn runtime_for_vm(
         probe,
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        crate::tests::doubles::test_decls(),
     )
 }
 
@@ -133,7 +131,7 @@ pub(crate) fn creating_a_vm_session_does_not_block_the_core() {
     let core = runtime_for_vm(probe, engine.clone(), vec![module_of("a")]);
     let handle = Handle::spawn(core).expect("起核心");
     let faces = Faces::from_handle(&handle);
-    let mut spec = work("w-core-free", SINGLE, &["a"]);
+    let mut spec = work("w-core-free", "single", &["a"]);
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
     let creator = {
         let faces = faces.clone();
@@ -178,7 +176,7 @@ pub(crate) fn a_failed_guest_boot_leaves_no_session_behind() {
     let core = runtime_for_vm(probe, engine, vec![module_of("a")]);
     let handle = Handle::spawn(core).expect("起核心");
     let faces = Faces::from_handle(&handle);
-    let mut spec = work("w-boot-fail", SINGLE, &["a"]);
+    let mut spec = work("w-boot-fail", "single", &["a"]);
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
     let err = faces
         .session_ops
@@ -194,7 +192,7 @@ pub(crate) fn a_failed_guest_boot_leaves_no_session_behind() {
         "历史里不该留下这条会话"
     );
     // 占名也要撤掉：同名重试能通过（而不是被"工作名已存在"挡住）。
-    let mut again = work("w-boot-fail", SINGLE, &["a"]);
+    let mut again = work("w-boot-fail", "single", &["a"]);
     again.sandbox = decl_of(Side::Host, None);
     faces
         .session_ops
@@ -287,7 +285,7 @@ fn assert_two_stable_mounts(
 pub(crate) fn external_workspace_vm_session_boots_with_two_stable_mounts() {
     let engine = FakeEngine::new();
     let (mut core, product, external, guest) = core_for_external_vm("vm-ext-boot", engine.clone());
-    let mut spec = work("wx", SINGLE, &["a"]);
+    let mut spec = work("wx", "single", &["a"]);
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
     spec.root = Some(external.clone());
     let sid = core
@@ -451,7 +449,7 @@ pub(crate) fn loaded_binding_is_rechecked_against_the_tier() {
 pub(crate) fn vm_edit_from_host_to_vm_keeps_external_workspace_mounts() {
     let engine = FakeEngine::new();
     let (mut core, product, external, guest) = core_for_external_vm("vm-ext-edit", engine.clone());
-    let mut spec = work("wx", SINGLE, &["a"]);
+    let mut spec = work("wx", "single", &["a"]);
     spec.root = Some(external.clone());
     let sid = core.create_work(spec).expect("本机档 + 外部工作区可建").sid;
     assert!(
@@ -489,7 +487,7 @@ pub(crate) fn vm_edit_from_host_to_vm_keeps_external_workspace_mounts() {
 pub(crate) fn acl_fence_refuses_external_root() {
     let engine = FakeEngine::new();
     let (mut core, product, external, _guest) = core_for_external_vm("acl-ext-refuse", engine);
-    let mut spec = work("wx", SINGLE, &["a"]);
+    let mut spec = work("wx", "single", &["a"]);
     spec.root = Some(external.clone());
     let err = core.create_work(spec).expect_err("外部根 + 本机围栏要拒");
     assert!(err.contains("不能这样授"), "{err}");
@@ -562,7 +560,7 @@ pub(crate) fn external_workspace_vm_delete_stops_guest_and_keeps_external() {
     let engine = FakeEngine::new();
     let (mut core, product, external, guest) =
         core_for_external_vm("vm-ext-delete", engine.clone());
-    let mut spec = work("wx", SINGLE, &["a"]);
+    let mut spec = work("wx", "single", &["a"]);
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
     spec.root = Some(external.clone());
     let sid = core.create_work(spec).expect("建会话").sid;
@@ -601,7 +599,7 @@ pub(crate) fn failed_guest_boot_cleans_external_workspace_store() {
         ..Default::default()
     };
     let (mut core, product, external, guest) = core_for_external_vm("vm-ext-boot-fail", engine);
-    let mut spec = work("wx", SINGLE, &["a"]);
+    let mut spec = work("wx", "single", &["a"]);
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
     spec.root = Some(external.clone());
     let err = core.create_work(spec).expect_err("起不来要如实拒绝");
@@ -679,7 +677,7 @@ pub(crate) fn vm_tool_paths_follow_provisioned_packages_without_restart() {
 pub(crate) fn work_upload_conflict_and_safe_name() {
     let mut core =
         core_with_gateway_fs(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
-    let sid = core.create_work(work("up", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("up", "single", &["a"])).unwrap().sid;
     let first = core
         .upload_begin(&sid, "x.txt", 5, false)
         .unwrap()
@@ -717,7 +715,7 @@ pub(crate) fn work_upload_resumes_and_rejects_bad_offset() {
     let mut core =
         core_with_gateway_fs(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
     let sid = core
-        .create_work(work("up-resume", SINGLE, &["a"]))
+        .create_work(work("up-resume", "single", &["a"]))
         .unwrap()
         .sid;
     let data = b"0123456789abcdef";
@@ -751,7 +749,7 @@ pub(crate) fn work_upload_enforces_size_and_chunk_limits() {
     let mut core =
         core_with_gateway_fs(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
     let sid = core
-        .create_work(work("up-limits", SINGLE, &["a"]))
+        .create_work(work("up-limits", "single", &["a"]))
         .unwrap()
         .sid;
     let cap = crate::units::business::versions::api::MAX_ASSET_BYTES;
@@ -785,7 +783,7 @@ pub(crate) fn upload_protocol_commands_dispatch_through_the_handle() {
     let mut core =
         core_with_gateway_fs(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
     let sid = core
-        .create_work(work("up-dispatch", SINGLE, &["a"]))
+        .create_work(work("up-dispatch", "single", &["a"]))
         .unwrap()
         .sid;
     let handle = Handle::spawn(core).expect("起核心");
@@ -837,7 +835,7 @@ pub(crate) fn repeated_malformed_envelopes_each_get_a_failed_row() {
     let mut member = BTreeMap::new();
     member.insert("a".to_string(), script);
     let mut core = core_with(vec![module_of("a")], gw(member, vec!["[]".into()]));
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -884,7 +882,7 @@ pub(crate) fn prose_then_unclosed_tool_envelope_is_malformed_and_keeps_prose() {
         ],
     );
     let mut core = core_with(vec![module_of("a")], gw(member, vec!["[]".into()]));
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -966,7 +964,7 @@ pub(crate) fn tool_envelope_after_prose_runs_and_json_never_shows() {
         gw(member, vec!["[]".into()]),
         Arc::clone(&runner),
     );
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -1010,7 +1008,7 @@ pub(crate) fn tool_envelope_after_prose_runs_and_json_never_shows() {
 fn creating_a_session_without_any_model_is_refused_and_leaves_no_history() {
     let mut core = core_with_settings(InMemorySettings::without_models());
     let err = core
-        .create_work(work("no-model", SINGLE, &[]))
+        .create_work(work("no-model", "single", &[]))
         .expect_err("没有模型必须拒绝");
     assert!(err.contains("还没有任何模型"), "{}", err);
     assert!(
@@ -1025,7 +1023,7 @@ fn creating_a_session_without_core_default_is_refused() {
     let mut core =
         core_with_settings_modules(InMemorySettings::without_core(), vec![module_of("a")]);
     let err = core
-        .create_work(work("no-core", SINGLE, &["a"]))
+        .create_work(work("no-core", "single", &["a"]))
         .expect_err("没有核心默认必须拒绝");
     assert!(err.contains("agent a 没有可用模型通道"), "{}", err);
     assert!(err.contains("核心 AI 未设定默认模型"), "{}", err);
@@ -1043,10 +1041,10 @@ fn creating_a_proxy_without_core_default_is_refused() {
         context_docs: None,
         worktree: true,
         name: "no-core-proxy".to_string(),
-        kind: PROXY.to_string(),
+        agent: Some("proxy".to_string()),
+        tools: None,
         agents: Vec::new(),
         task: None,
-        delegate: false,
         permission: None,
         sandbox: decl_of(Side::Host, None),
         workspace: None,
@@ -1055,7 +1053,7 @@ fn creating_a_proxy_without_core_default_is_refused() {
     let err = core
         .create_work(spec)
         .expect_err("代理没有核心默认必须拒绝");
-    assert!(err.contains("代理会话没有可用模型通道"), "{}", err);
+    assert!(err.contains("没有可用模型通道"), "{}", err);
     assert!(
         core.lifecycle.history_list().is_empty(),
         "失败不应留下会话记录"

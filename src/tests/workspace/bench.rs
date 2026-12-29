@@ -5,8 +5,6 @@
 
 use super::super::prelude::*;
 use crate::tests::builders::none_decl;
-use crate::units::business::session_model::api::SINGLE;
-
 /// 目的：装配一个真实文件系统工作区 + 隔离产品根（布局断言要真目录）。
 fn core_at(tag: &str) -> (Core, PathBuf) {
     let root = crate::tests::scratch(tag);
@@ -24,7 +22,7 @@ fn core_at(tag: &str) -> (Core, PathBuf) {
 pub(crate) fn the_default_session_uses_a_worktree_and_workspace_always_lays_out_a_store() {
     let (mut core, product) = core_at("bench-default");
     let sid = core
-        .create_work(work("w", SINGLE, &["a"]))
+        .create_work(work("w", "single", &["a"]))
         .expect("默认工作树能建")
         .sid;
     let (meta, _) = core.history_read(&sid).expect("读回会话");
@@ -48,7 +46,7 @@ pub(crate) fn the_default_session_uses_a_worktree_and_workspace_always_lays_out_
 #[test]
 pub(crate) fn a_shared_worktree_session_skips_a_private_checkout_but_workspace_keeps_its_store() {
     let (mut core, product) = core_at("bench-shared");
-    let mut spec = work("w", SINGLE, &["a"]);
+    let mut spec = work("w", "single", &["a"]);
     spec.sandbox = none_decl();
     spec.worktree = false;
     let sid = core.create_work(spec).expect("共享工作树能建").sid;
@@ -65,7 +63,7 @@ pub(crate) fn a_shared_worktree_session_skips_a_private_checkout_but_workspace_k
 #[test]
 pub(crate) fn a_fenced_session_can_use_the_shared_worktree() {
     let (mut core, _product) = core_at("bench-shared-fenced");
-    let mut spec = work("w", SINGLE, &["a"]);
+    let mut spec = work("w", "single", &["a"]);
     spec.worktree = false;
     core.create_work(spec)
         .expect("共享工作树不强制围栏，带围栏的 host 也能建");
@@ -75,7 +73,7 @@ pub(crate) fn a_fenced_session_can_use_the_shared_worktree() {
 #[test]
 pub(crate) fn an_unfenced_session_cannot_use_a_worktree() {
     let (mut core, _product) = core_at("bench-worktree-unfenced");
-    let mut spec = work("w", SINGLE, &["a"]);
+    let mut spec = work("w", "single", &["a"]);
     spec.sandbox = none_decl();
     let err = core.create_work(spec).expect_err("无沙箱不能建独立工作树");
     assert!(err.contains("无沙箱只能用不需要文件围栏"), "{err}");
@@ -86,12 +84,12 @@ pub(crate) fn an_unfenced_session_cannot_use_a_worktree() {
 #[test]
 pub(crate) fn a_child_inherits_the_parents_worktree() {
     let (mut core, _product) = core_at("bench-child");
-    let mut root_spec = work("w", SINGLE, &["a"]);
+    let mut root_spec = work("w", "single", &["a"]);
     root_spec.sandbox = none_decl();
     root_spec.worktree = false;
     core.create_work(root_spec).expect("根会话建共享工作树");
     let (prepared, boot) = core
-        .prepare_work(work("w--a", SINGLE, &["a"]), Some("w"))
+        .prepare_work(work("w--a", "single", &["a"]), Some("w"))
         .expect("子会话沿父继承能建");
     assert!(boot.is_none(), "本机档不要起 guest");
     let sid = core.commit_work(prepared).expect("落盘子会话").sid;
@@ -105,9 +103,9 @@ pub(crate) fn a_child_inherits_the_parents_worktree() {
 #[test]
 pub(crate) fn one_workspace_mixes_sessions_with_and_without_worktree() {
     let (mut core, _product) = core_at("bench-mixed");
-    let first = work("first", SINGLE, &["a"]);
+    let first = work("first", "single", &["a"]);
     let s1 = core.create_work(first).expect("先建独立工作树会话").sid;
-    let mut second = work("second", SINGLE, &["a"]);
+    let mut second = work("second", "single", &["a"]);
     second.sandbox = none_decl();
     second.worktree = false;
     let s2 = core.create_work(second).expect("再建共享工作树会话").sid;
@@ -121,10 +119,10 @@ pub(crate) fn one_workspace_mixes_sessions_with_and_without_worktree() {
 #[test]
 pub(crate) fn no_root_sessions_share_one_default_workspace() {
     let (mut core, product) = core_at("bench-default-reuse");
-    core.create_work(work("w1", SINGLE, &["a"]))
+    core.create_work(work("w1", "single", &["a"]))
         .expect("第一条无根会话建默认工作区");
     let sid2 = core
-        .create_work(work("w2", SINGLE, &["a"]))
+        .create_work(work("w2", "single", &["a"]))
         .expect("第二条无根会话复用默认工作区")
         .sid;
     let (meta2, _) = core.history_read(&sid2).expect("读回第二条");

@@ -68,8 +68,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   // 身份与冻结事实
   const head = ui.div('cfg-sec');
   head.appendChild(ui.div('cfg-sec-title', '会话 ' + (cfg.sid || sid)));
-  head.appendChild(ui.div('cfg-line', '会话类型：' + app.typeLabel(cfg.kind) +
-    (cfg.flows ? '（按流程推进）' : '（没有流程，直接轮循环）')));
+  head.appendChild(ui.div('cfg-line', '根 agent：' + app.typeLabel(cfg.agent)));
   // 工作树是创建时定下的事实：只读展示，改不了（要换请新建会话）。
   head.appendChild(ui.div('cfg-line', '工作树：' + (cfg.worktree ? '独立工作树' : '共享工作树')));
   head.appendChild(ui.detail(sessionConfigCopy.worktree));

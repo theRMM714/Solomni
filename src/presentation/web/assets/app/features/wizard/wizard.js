@@ -157,8 +157,7 @@ async function openWizard(wsOrDraft) {
   const resumed = !!(wsOrDraft && wsOrDraft.__wizardDraft);
   const ws = resumed ? (wsOrDraft.__ws || null) : (wsOrDraft || null);
   if (!ws) { openWorkspaceWizard(); return; }   // 没有工作区就没有放会话的地方：先建工作区
-  // 类型表由后端给（systools/profiles.yaml）：界面只按它渲染名字与差别，不写死类型名。
-  // 有名单的类型共用一份 agent 卡片列表：单人的恰好 0/1 个，多人的可多个。
+  // agent 选项来自登记处（含内置 standard / proxy 预设）：选已存 agent，或内联临时 agent。
   const w = resumed ? wsOrDraft : {
     kind: '', agents: [], task: '', sandbox: '', guest: '', permission: 'offline',
     context_docs: defaultDocs(), __wizardDraft: true,
@@ -382,15 +381,20 @@ async function openWizard(wsOrDraft) {
     });
     const worktreeField = field('工作树', worktreeBox.wrap, wizardCopy.worktree);
     const fencedNow = () => fencedOf(policyNow());
-    // 会话类型是可扩展的数据：选项、名字与差别都来自后端（app.typeOf），这里不复制一份类型知识。
-    const types = state.types || [];
+    // 选项：内联临时 agent + 登记处里的内置预设与用户 agent（名字、说明都来自登记处）。
+    const inlineKind = '__inline__';
+    const types = [
+      { kind: inlineKind, name: '内联临时 agent', hint: '标准预设 + 任意模块；本次会话专用', flows: false, roster: true },
+      ...(state.agents || []).map((a) => ({
+        kind: a.name, name: a.name, hint: a.note || '', flows: false, roster: true, builtin: !!a.builtin,
+      })),
+    ];
+    if (!w.kind || !types.some((t) => t.kind === w.kind)) w.kind = inlineKind;
     const typeSel = selectInput(
       types.map((t) => ({ value: t.kind, label: t.name || t.kind })),
-      w.kind || (types[0] && types[0].kind) || ''
+      w.kind
     );
-    if (!w.kind && types[0]) w.kind = types[0].kind;
-    // 当前类型的形状：roster 假 = 决定权整块交给核心（不问名单）；flows 假 = 没有流程（单 agent 轮循环）。
-    const typeNow = () => app.typeOf(w.kind) || null;
+    const typeNow = () => types.find((t) => t.kind === w.kind) || null;
     function hintText(h) {
       if (!h) return '';
       return typeof h === 'object' ? [h.lead, h.detail].filter(Boolean).join('\n\n') : String(h);
@@ -398,12 +402,10 @@ async function openWizard(wsOrDraft) {
     const typeHelp = { detail: '' };
     function syncTypeHelp() {
       const t = typeNow() || {};
-      // 代理形态的说明在 copy.js，只随会话类型帮助出现。
-      const proxy = t.roster === false ? hintText(wizardCopy.modeProxy) : '';
-      typeHelp.detail = [hintText(t.hint), proxy].filter(Boolean).join('\n\n');
+      typeHelp.detail = hintText(t.hint);
     }
     syncTypeHelp();
-    const typeField = field('会话类型', typeSel, typeHelp);
+    const typeField = field('agent', typeSel, typeHelp);
     const partWrap = doc.createElement('div'); partWrap.className = 'wf-field';
     const partHelp = { detail: '' };
     const modelWrap = doc.createElement('div'); modelWrap.className = 'wf-models';
@@ -435,17 +437,20 @@ async function openWizard(wsOrDraft) {
       }
       const t = typeNow();
       if (!t) {
-        return '还没取到会话类型表（systools/profiles.yaml）：刷新页面再试';
+        return '还没取到 agent 登记：刷新页面再试';
       }
-      if (!t.roster) {
-        return state.core ? '' : '代理会话必须设定核心默认模型：先到「设置 → 模型与核心默认」选定';
+      if (w.kind === inlineKind) {
+        if (!w.agents.length) return '先选或新建一个 agent';
+        const noModel = w.agents.find((a) => !a.model);
+        if (noModel && !state.core) {
+          return 'agent「' + noModel.name + '」没有默认模型，且核心默认未设定：给它指定一个模型，或先选定核心默认';
+        }
+        return '';
       }
-      if (!w.agents.length) {
-        return t.flows ? '先加入至少 1 个 agent' : '先选或新建一个 agent';
-      }
-      const noModel = w.agents.find((a) => !a.model);
-      if (noModel && !state.core) {
-        return 'agent「' + noModel.name + '」没有默认模型，且核心默认未设定：给它指定一个模型，或先选定核心默认';
+      const picked = (state.agents || []).find((a) => a.name === w.kind);
+      if (!picked) return '选中的 agent 已不在登记处：请重新选择';
+      if (!picked.model && !state.core) {
+        return 'agent「' + picked.name + '」没有默认模型，且核心默认未设定：给它指定一个模型，或先选定核心默认';
       }
       return '';
     }
@@ -538,34 +543,27 @@ async function openWizard(wsOrDraft) {
 
     function agentSection() {
       const box = doc.createElement('div'); box.className = 'form-col';
-      if (!(typeNow() || {}).flows) {
-        if (w.agents.length) box.appendChild(app.agentCard(w.agents[0], cardHandlers(0)));
-        else box.appendChild(emptyHint('（还没有选 agent）'));
-        box.appendChild(agentActions(true, w.agents.length > 0));
-        return box;
-      }
-      const list = doc.createElement('div'); list.className = 'agent-list';
-      if (!w.agents.length) list.appendChild(emptyHint('（还没加入 agent）'));
-      w.agents.forEach((a, i) => list.appendChild(app.agentCard(a, cardHandlers(i))));
-      box.appendChild(list);
-      box.appendChild(agentActions(false, false));
+      if (w.agents.length) box.appendChild(app.agentCard(w.agents[0], cardHandlers(0)));
+      else box.appendChild(emptyHint('（还没有选 agent）'));
+      box.appendChild(agentActions(true, w.agents.length > 0));
       return box;
     }
 
     function renderParts() {
       partWrap.innerHTML = '';
       syncTypeHelp();
-      // 若首个类型没有 hint（后来才选到有 hint 的），在这里补上帮助图标；已有则原地不动。
       ui.attachHelp(typeField, typeHelp);
-      // 决定权整块交给核心的类型没有名单也没有模型要选：把不该问的收起来，说明在会话类型的帮助里。
-      const t = typeNow() || {};
-      const proxy = !t.roster;
-      taskField.className = proxy ? 'wf-field hidden' : 'wf-field';
+      taskField.className = 'wf-field';
       recBtn.className = 'btn btn-lead hidden';
-      if (proxy) { partHelp.detail = ''; return; }
-      partHelp.detail = t.flows ? '可多个，各自独立沙箱。' : '恰好 1 个；模块数不限。';
+      if (w.kind !== inlineKind) {
+        partWrap.className = 'wf-field hidden';
+        partHelp.detail = '';
+        return;
+      }
+      partWrap.className = 'wf-field';
+      partHelp.detail = '恰好 1 个；模块数不限。';
       const lab = doc.createElement('div'); lab.className = 'wf-label';
-      lab.textContent = t.flows ? 'agent 名单' : 'agent';
+      lab.textContent = 'agent';
       partWrap.appendChild(lab);
       ui.attachHelp(partWrap, partHelp);
       partWrap.appendChild(agentSection());
@@ -573,13 +571,6 @@ async function openWizard(wsOrDraft) {
 
     function renderModels() {
       modelWrap.innerHTML = '';
-      if (!(typeNow() || {}).roster) {
-        modelWrap.appendChild(emptyHint('（代理会话走核心默认通道：模型按登记处的核心默认）'));
-        if (!state.core) {
-          modelWrap.appendChild(ui.callout({ tone: 'warn', title: wizardCopy.cannotCreate, text: '核心默认模型未设定：代理会话不能创建；先到「设置 → 模型与核心默认」选定。' }));
-        }
-        return;
-      }
       if (!state.models.length) {
         modelWrap.appendChild(ui.callout({ tone: 'warn', title: wizardCopy.cannotCreate, text: '未登记任何模型：不能创建会话。先到「设置 → 模型与核心默认」登记。' }));
         return;
@@ -593,14 +584,6 @@ async function openWizard(wsOrDraft) {
 
     typeSel.addEventListener('change', () => {
       w.kind = typeSel.value;
-      const t = typeNow() || {};
-      // 决定权交给核心的类型默认显式选联网（用户仍可在下拉里改；不再由后端硬编码）。
-      if (!t.roster) {
-        w.permission = 'online';
-        profileSel.value = 'online';
-      }
-      // 从多人切回单人：只保留第一张卡片（不静默替换成别的人）。
-      if (!t.flows && w.agents.length > 1) w.agents = [w.agents[0]];
       renderAll();
     });
 
@@ -660,18 +643,8 @@ async function openWizard(wsOrDraft) {
           ['取消', 'btn btn-ghost', () => {}],
         ]);
       };
-      let agents;
-      const t = typeNow() || {};
-      if (!t.roster) {
-        // 决定权交给核心的类型：没有名单、没有需求——选这个类型就是授予全权（档位由上面的选择显式落盘）。
-        const proxyBody = { name, kind: w.kind, agents: [], sandbox: sandboxDecl, worktree: !!w.worktree };
-        if (networkTierNow()) proxyBody.permission = w.permission || 'offline';
-        proxyBody.context_docs = (w.context_docs || []).slice();
-        applyWorkspace(proxyBody);
-        submitWithConfirm(proxyBody);
-        return;
-      }
-      if (!t.flows) {
+      let agents = [];
+      if (w.kind === inlineKind) {
         if (!w.agents.length) { c.setMsg('先选或新建一个 agent', true); return; }
         const a = w.agents[0];
         const mods = (a.modules || []).slice();
@@ -684,22 +657,14 @@ async function openWizard(wsOrDraft) {
           model: a.model || undefined,
           chara: (a.chara || '').trim(),
         }];
-      } else {
-        if (!w.agents.length) { c.setMsg('请先加入至少 1 个 agent', true); return; }
-        if (!task) { c.setMsg('有流程的会话必须填写本次需求', true); return; }
-        agents = w.agents.map((a) => ({
-          name: a.name.trim(),
-          transient: !!a.transient,
-          modules: a.modules.slice(),
-          model: a.model || undefined,
-          chara: (a.chara || '').trim(),
-        }));
-        if (agents.some((a) => !a.name)) { c.setMsg('agent 名字不能为空', true); return; }
       }
       const names = agents.map((a) => a.name);
       const dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
       // 工作树是会话属性：请求里带这条会话的开关；工作区只带 id。
-      const body = { name, kind: w.kind, agents, sandbox: sandboxDecl, worktree: !!w.worktree };
+      // 已存/内置 agent 用 agent 字段；临时 agent 用 agents 数组（两种声明表面二选一）。
+      const body = { name, sandbox: sandboxDecl, worktree: !!w.worktree };
+      if (w.kind === inlineKind) body.agents = agents;
+      else body.agent = w.kind;
       if (networkTierNow()) body.permission = w.permission || 'offline';
       body.context_docs = (w.context_docs || []).slice();
       applyWorkspace(body);
@@ -744,12 +709,12 @@ async function openWizard(wsOrDraft) {
 
 /* ---------- 会话 ---------- */
 async function startSession(body) {
-  const r = await api('POST', commandUrl('create_session'), body);
+  const r = await api('POST', commandUrl('session_create'), body);
   const sid = r.sid;
-  // 新会话的形状按类型表判：有流程的会排队推进，决定权交给核心的不收追问。
-  const t = app.typeOf(body.kind) || {};
+  // 会话的根 agent 名：已存/内置 agent 来自 agent 字段；内联临时 agent 取第一项。
+  const agentName = body.agent || (body.agents && body.agents[0] && body.agents[0].name) || '';
   const s = {
-    sid, kind: body.kind, flows: !!t.flows, auto: !t.roster, title: body.name || sid, run: 'active',
+    sid, agent: agentName, title: body.name || sid, run: 'active',
     lines: [], live: [], pending: null, sending: false,
     running: false, working: null, running_known: false,
     context: null, shell: null, work: null, workAt: 0, workDirty: false, workError: '',

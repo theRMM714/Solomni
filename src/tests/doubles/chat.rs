@@ -168,19 +168,6 @@ impl PromptSource for TestPrompts {
     }
 }
 
-/// 目的：测试用的**会话类型表**：走与产品同一条装配路径（读产品自带的 `systools/profiles.yaml`）。
-/// 约束：表改了这里跟着变——测试断言的是产品怎么被装配，不另写一份类型表。
-pub(crate) fn test_decls()
--> std::sync::Arc<crate::units::business::session_model::api::SessionDecls> {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let decls = crate::units::business::session_model::detail::yaml_decls::YamlDecls::new(
-        crate::tests::doubles::assets_at(&root),
-    )
-    .load()
-    .expect("内置会话形状声明必须合法");
-    std::sync::Arc::new(decls)
-}
-
 pub(crate) fn test_prompts() -> Prompts {
     // 走**与产品同一条**装配路径（目录 + 合并）：替身与真机装配出同一册子，测试才有意义。
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));

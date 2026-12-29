@@ -43,10 +43,8 @@ function openPermissionMenu(chip, s) {
       onClick: () => { if (id !== current) switchPermission(s.sid, id); },
     };
   }));
-  if (!s.auto) {
-    items.push({ sep: true });
-    items.push({ icon: 'gear', label: '更多会话设置…', onClick: () => openConfig(s.sid) });
-  }
+  items.push({ sep: true });
+  items.push({ icon: 'gear', label: '更多会话设置…', onClick: () => openConfig(s.sid) });
   ui.menu(chip, items);
 }
 
@@ -197,7 +195,7 @@ function slotKinds(s) {
   if (s.permission_label && hasNetworkTier(s.sandbox_capabilities)) kinds.push('permission');
   if (s.thinking) kinds.push('thinking');
   if (s.shell) kinds.push('shell');
-  if (!s.flows) kinds.push('context');
+  kinds.push('context');
   kinds.push('tools');
   kinds.push('work');
   return kinds;

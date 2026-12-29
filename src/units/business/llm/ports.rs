@@ -22,6 +22,7 @@ pub trait ChatGateway {
     /// 按已解析的通道建一条成员会话句柄。
     fn member_channel(&self, channel: &Channel, module_id: &str) -> BoxedChat;
     /// 按已解析的通道建核心自身通道（整理 / 验收 / 代拟 / 推荐）。
+    #[cfg(test)]
     fn core_channel(&self, channel: &Channel) -> BoxedChat;
     /// 实测这条通道支不支持原生工具调用（发两条最小请求对比：不带 tools / 带 tools）。
     /// 脚本替身没有真实供应商可测——如实返回 Err，不假装测过。

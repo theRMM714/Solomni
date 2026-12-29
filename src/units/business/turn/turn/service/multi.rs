@@ -343,10 +343,7 @@ impl Turn {
             };
             agents.insert(n.agent.clone(), a);
         }
-        let base: ServiceSpec = self
-            .decls
-            .spec_of("single")
-            .ok_or_else(|| "会话类型表里没有 single，不能给 multi_node 建子会话".to_string())?;
+        let base = ServiceSpec::with_tools(registry.base_agent_tools());
         let runno = self.multi.next + 1;
         self.multi.next = runno;
         let mut nodes: Vec<MultiNode> = Vec::new();
@@ -364,7 +361,6 @@ impl Turn {
                 usage_totals: Default::default(),
                 name: child.clone(),
                 spec,
-                delegate: false,
                 modules: a.modules.clone(),
                 task: Some(n.task.clone()),
                 ts: crate::kernel::api::procs::unix_seconds(),
@@ -375,7 +371,6 @@ impl Turn {
                 permission: Default::default(),
                 parent: Some(parent.to_string()),
                 node: Some(n.id.clone()),
-                delegation: None,
                 thinking: None,
                 run: RunState::Active,
                 workspace: pm.workspace.clone(),

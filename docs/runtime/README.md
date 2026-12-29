@@ -8,7 +8,7 @@
 
 - 管：会话中心——命令队列与派发闸；会话在世表、运行态与创建占位在 `turn_state` 里，只经它的 `api` 读写。
 - 管：**回合推进的宿主侧**——生成 / 节点 / 压缩 / 代理的线程由队列手柄点火（线程名 `solomni-*` 不变）；推进规则、事件台与逐轮落盘在 `turn`（见 [../turn/README.md](../turn/README.md)）。
-- 管：**代理工具的宿主与时序**（`src/units/business/runtime/service/bridge.rs`）：队列桥 `ProxyBridge` 实现 `proxy` 的 `ProxyHost`（清单 / 建会话 / 转达 / 观察 / 控制 / 消息都回到核心线程），以及代理工具面在代理会话里的挂载（`src/units/business/runtime/service/bridge.rs` 的 `inject_proxy_handler`）；工具面、授权判据与幂等账在 `proxy`（见 [../proxy/README.md](../proxy/README.md)），代理会话的装配在 `turn` 的 `build_proxy`，「建一个代理工作」的用例在 `session_ops`。
+- 管：**代理工具的宿主与时序**（`src/units/business/runtime/service/bridge.rs`）：队列桥 `ProxyBridge` 实现 `proxy` 的 `ProxyHost`（清单 / 建会话 / 转达 / 观察 / 控制 / 消息都回到核心线程），以及代理工具面在代理会话里的挂载（`src/units/business/runtime/service/bridge.rs` 的 `inject_proxy_handler`）；工具面、授权判据与幂等账在 `proxy`（见 [../proxy/README.md](../proxy/README.md)），代理是带会话工具的普通 agent，装配走同一套 `agentloop`。
 - 管：**长步骤的边界**（见「一、长步骤的边界」）：生成、节点、压缩、起 / 停 guest 都不在队列里跑，队列只占「取 / 交」两步；建会话 / 启用历史会话 / 改配 / 删会话的 guest 启停在调用方线程上（起停对象在 `src/units/business/session_ops/service/guest_job.rs`）。
 - 管：命令分发（`src/units/business/runtime/service/action.rs`）：参数校验、只服务人的命令面（`CommandBook`）执行与审计；`work_cli_*` 这类 `tool: false` 的人命令与 filetools 的人 CLI 入口走同一入口（适配在 `src/units/business/runtime/service/action/local_cli.rs`）。
 - 管：**历史生命周期的时机**——历史列表 / 只读打开与删除的调用点在这里（用例与顺序在 `lifecycle`，见 [../lifecycle/README.md](../lifecycle/README.md)）。
@@ -26,7 +26,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`agentloop`、`catalog`、`conversation`、`exec_model`、`kernel`、`lifecycle`、`llm`、`maintenance`、`permission`、`prompt`、`provision`、`proxy`、`registry_model`、`residents`、`sandbox`、`session_model`、`tools`、`transcript`、`turn`、`turn_state`、`versions`、`vm`、`session_ops`、`workspace`
+- 经 `::api` 用到：`agentloop`、`catalog`、`conversation`、`exec_model`、`kernel`、`lifecycle`、`llm`、`maintenance`、`permission`、`prompt`、`provision`、`proxy`、`registry_model`、`residents`、`sandbox`、`session_model`、`transcript`、`turn`、`turn_state`、`versions`、`vm`、`session_ops`、`workspace`、`solomni_cli`
 - 谁在用我：`presentation`、`src/main.rs`（组合根直接取 `Handle`）
 
 ## 一、长步骤的边界

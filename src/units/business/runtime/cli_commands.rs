@@ -970,6 +970,127 @@ fn provider_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage: &str
     }
 }
 
+/// 目的：agent 资源：列/看/建/删用户 agent（内置预设只读，写操作一律落动作面）。
+fn agent_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage: &str) -> i32 {
+    let action = text(args, "action").unwrap_or_else(|| "list".to_string());
+    match action.as_str() {
+        "list" => {
+            let views = match ctx.registry_ops().agents() {
+                Ok(v) => v,
+                Err(e) => {
+                    ctx.emit_line(&format!("[错误] {}", e));
+                    return 1;
+                }
+            };
+            if json {
+                ctx.emit_line(
+                    &serde_json::to_string_pretty(&json!({ "agents": views }))
+                        .unwrap_or_default()
+                        .to_string(),
+                );
+                return 0;
+            }
+            if views.is_empty() {
+                ctx.emit_line("（无 agent）");
+            }
+            for a in &views {
+                let tag = if a.builtin { "内置" } else { "用户" };
+                ctx.emit_line(&format!(
+                    "  {} [{}] modules={} model={} {}",
+                    a.name,
+                    tag,
+                    if a.modules.is_empty() { "-".to_string() } else { a.modules.join(",") },
+                    a.model.clone().unwrap_or_else(|| "-".to_string()),
+                    a.note
+                ));
+            }
+            0
+        }
+        "show" => {
+            let Some(name) = text(args, "name") else {
+                ctx.emit_line(&format!("[用法] {}（show 需要 agent 名）", usage));
+                return 2;
+            };
+            let views = match ctx.registry_ops().agents() {
+                Ok(v) => v,
+                Err(e) => {
+                    ctx.emit_line(&format!("[错误] {}", e));
+                    return 1;
+                }
+            };
+            let Some(a) = views.into_iter().find(|a| a.name == name) else {
+                ctx.emit_line(&format!("[错误] 无此 agent：{}", name));
+                return 1;
+            };
+            if json {
+                ctx.emit_line(&serde_json::to_string_pretty(&a).unwrap_or_default());
+            } else {
+                ctx.emit_line(&format!(
+                    "{} [{}] modules={} model={} note={} tools={}",
+                    a.name,
+                    if a.builtin { "内置" } else { "用户" },
+                    if a.modules.is_empty() { "-".to_string() } else { a.modules.join(",") },
+                    a.model.unwrap_or_else(|| "-".to_string()),
+                    a.note,
+                    if a.tools.is_empty() { "-".to_string() } else { a.tools.join(",") }
+                ));
+                if !a.chara.is_empty() {
+                    ctx.emit_line(&format!("人设：{}", a.chara));
+                }
+            }
+            0
+        }
+        "create" => {
+            let Some(name) = text(args, "name") else {
+                ctx.emit_line(&format!("[用法] {}（create 需要 agent 名）", usage));
+                return 2;
+            };
+            let modules: Vec<String> = args
+                .get("modules")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            let payload = json!({
+                "name": name,
+                "modules": modules,
+                "model": text(args, "model").unwrap_or_default(),
+                "note": text(args, "note").unwrap_or_default(),
+                "chara": text(args, "chara").unwrap_or_default(),
+            });
+            act_and_print(
+                ctx,
+                CommandCall {
+                    id: "upsert_agent".to_string(),
+                    args: payload,
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            )
+        }
+        "remove" => {
+            let Some(name) = text(args, "name") else {
+                ctx.emit_line(&format!("[用法] {}（remove 需要 agent 名）", usage));
+                return 2;
+            };
+            act_and_print(
+                ctx,
+                CommandCall {
+                    id: "remove_agent".to_string(),
+                    args: json!({ "name": name }),
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            )
+        }
+        other => {
+            ctx.emit_line(&format!("[用法] {}（收到 {}）", usage, other));
+            2
+        }
+    }
+}
+
 /// 目的：模型登记：列清单（标出核心默认）、登记、移除——写操作一律落动作面。
 fn model_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage: &str) -> i32 {
     match text(args, "action").as_deref() {
@@ -1099,11 +1220,17 @@ where
     registry.bind("provider", |ctx: &C, _aux: &A, op: &Op, args: &Value| {
         Outcome::Done(provider_flow(ctx, args, ctx.json_output(), &usage(op)))
     })?;
+    registry.bind("agent_resource", |ctx: &C, _aux: &A, op: &Op, args: &Value| {
+        Outcome::Done(agent_flow(ctx, args, ctx.json_output(), &usage(op)))
+    })?;
     registry.bind("model", |ctx: &C, _aux: &A, op: &Op, args: &Value| {
         Outcome::Done(model_flow(ctx, args, ctx.json_output(), &usage(op)))
     })?;
     registry.bind("core", |ctx: &C, _aux: &A, _op: &Op, args: &Value| {
         Outcome::Done(core_flow(ctx, args, ctx.json_output()))
+    })?;
+    registry.bind("session_create", |ctx: &C, _aux: &A, op: &Op, args: &Value| {
+        cli_action_handler(ctx, op, args)
     })?;
     registry.bind("diagnose", |ctx: &C, _aux: &A, op: &Op, args: &Value| {
         Outcome::Done(diagnose_cmd(ctx, args, ctx.json_output(), &usage(op)))

@@ -26,7 +26,7 @@
 
 - 一条会话的运行时（`src/units/business/agentloop/domain/session.rs`）或回合引擎（`src/units/business/agentloop/engine/`）一改 → 装配入口（`src/units/business/agentloop/domain/assembly.rs`，在 `agentloop`）与驱动（`src/units/business/turn/`）同跟。
 - 行与事件词汇（`src/units/business/transcript/domain/events.rs`、`LineView` 字段）一改 → `runtime` 的视图、`cli` / `web` 渲染、`src/tests/session/` 全跟。
-- 会话类型表（`src/units/business/session_model/domain/profile.rs` 的 `Profiles`，数据在 `systools/profiles.yaml`）一改 → `src/units/business/session_model/domain/decls.rs` 的校验同跟、提示词册子的机制条目（`prompts/shared/mechanisms.yaml`，按会话类型 id 匹配）同跟；`agent_visible` 决定 agent 能经 `create_session` 建哪些类型（默认都不可见，人的入口不受限）。
+- 内置 agent 预设（`agents/presets.yaml`，由 `catalog/registry/detail/yaml_presets.rs` 读入）一改 → 提示词册子的机制条目（`prompts/shared/mechanisms.yaml`，按 `when.has_tool` 过滤）同跟；内置预设只读，agent 的 `create_session` 只接受内联临时 agent。
 
 ## 本目录
 

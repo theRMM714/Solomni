@@ -102,7 +102,7 @@ fn pick_agents_names_the_unknown_and_lists_the_rest() {
     assert_eq!(picked[0].name, "甲");
     let err = faces.registry.pick_agents(&["乙".to_string()]).unwrap_err();
     assert!(
-        err.contains("无此 agent：乙") && err.contains("甲"),
+        err.contains("无此 agent：乙") && err.contains("甲") && err.contains("standard"),
         "{err}"
     );
     assert!(faces.registry.pick_agents(&[]).is_err(), "没点名 = 报错");
@@ -112,8 +112,8 @@ fn pick_agents_names_the_unknown_and_lists_the_rest() {
             .iter()
             .map(crate::units::pure::registry_model::api::agent_meta)
             .count(),
-        1,
-        "视图 → 实例不丢项"
+        3,
+        "两个内置预设 + 一个用户 agent，视图 → 实例不丢项"
     );
 }
 
@@ -332,12 +332,12 @@ fn action_table_rejects_unknown_id_value_and_caller() {
     let err = faces
         .commands
         .execute(call(
-            "create_session",
-            serde_json::json!({ "kind": "三个和尚", "agents": [], "sandbox": { "policy": "host" } }),
+            "session_create",
+            serde_json::json!({ "agent": "三个和尚", "sandbox": { "policy": "host" } }),
             Caller::User,
         ))
         .unwrap_err();
-    assert!(err.contains("会话类型表"), "{}", err);
+    assert!(err.contains("三个和尚"), "{}", err);
     // 归属：只给核心代理（会话里）用的动作，人的命令面不含它。
     let err = faces
         .commands

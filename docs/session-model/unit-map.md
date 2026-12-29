@@ -9,14 +9,11 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/business/session_model.rs` | 单元根：声明 `api`、`domain` 与 `detail` |
-| `src/units/business/session_model/api.rs` | 入站面：重导出元信息、历史视图、声明聚合 `SessionDecls` 与会话类型声明、裁决通道端口与留档策略（其它单元与呈现层只准用这里） |
-| `src/units/business/session_model/domain.rs` | 定义入口：声明 `access`、`history`、`profile`、`decls`、`persist`、`workspace` 六个概念子模块 |
-| `src/units/business/session_model/detail.rs` | 定义入口：声明 `yaml_decls` |
-| `src/units/business/session_model/detail/yaml_decls.rs` | 会话类型声明的装配输入：经 `Assets` 读 `systools/profiles.yaml`，解码成 `SessionDecls` 并校验（缺文件 / 语法坏 / 规则不过都如实报），装载后交组合根 |
-| `src/units/business/session_model/domain/history.rs` | 会话元信息 `SessionMeta`、运行态 `RunState`、累计用量 `UsageTotals`、工作台声明 `WorkspaceDecl`、代理授权 `Delegation` 与历史视图 `HistoryView` |
-| `src/units/business/session_model/domain/profile.rs` | 会话类型表 `Profiles` / `Profile` / `SessionSpec` 的形状与装配期校验（类型 id 唯一、无空白）、内置类型 id |
-| `src/units/business/session_model/domain/decls.rs` | 会话类型声明的聚合 `SessionDecls`（`Profiles`）：`validate` / `spec_of` / `known` 的入口 |
+| `src/units/business/session_model.rs` | 单元根：声明 `api` 与 `domain` |
+| `src/units/business/session_model/api.rs` | 入站面：重导出元信息、历史视图、`ServiceSpec` 工具面快照、裁决通道端口与留档策略（其它单元与呈现层只准用这里） |
+| `src/units/business/session_model/domain.rs` | 定义入口：声明 `access`、`history`、`spec`、`persist`、`workspace` 五个概念子模块 |
+| `src/units/business/session_model/domain/history.rs` | 会话元信息 `SessionMeta`、运行态 `RunState`、累计用量 `UsageTotals`、工作台声明 `WorkspaceDecl` 与历史视图 `HistoryView` |
+| `src/units/business/session_model/domain/spec.rs` | 工具面快照 `ServiceSpec { tools, injected_tools }` |
 | `src/units/business/session_model/domain/workspace.rs` | 工作区声明 `WorkspaceDecl`（工作区 id + 不透明参数，id 必填）：会话只说在哪个工作区与参数，`params` 原样搬值、不解释字段；是否独立工作树是会话自己的 `SessionMeta.worktree`，不在这里 |
 | `src/units/business/session_model/domain/access.rs` | 权限链派生 `permissions`：缺省档位 → 根 ceiling → 每层 narrowing，子会话只能更窄；不整包收设置，只收 `PermissionDefaults` |
 | `src/units/business/session_model/domain/persist.rs` | 留档策略：哪种会话留档、哪些事件算定稿（`PersistPolicy`）、系统会话识别与拟名单会话号 |

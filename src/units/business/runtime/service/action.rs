@@ -135,7 +135,7 @@ impl Handle {
                 .to_string()
         };
         match id {
-            "create_session" => {
+            "session_create" | "create_session" => {
                 root_trust(args)?;
                 let spec = self.build_new_session(args)?;
                 let created = self.create_session_call(caller, &spec)?;
@@ -161,7 +161,8 @@ impl Handle {
                     .map(str::to_string)
                     .unwrap_or_else(|| format!("{}-fork", meta.name));
                 let spec = d::NewSession {
-                    kind: meta.spec.kind.clone(),
+                    agent: None,
+                    tools: Some(meta.spec.tools.clone()),
                     agents: meta.agents.clone(),
                     task: String::new(),
                     request_id: String::new(),
@@ -922,15 +923,6 @@ impl CommandOps for Handle {
                 None => Err(format!("未知动作：{}", id)),
                 Some(schema) => {
                     let mut args = call.args;
-                    if id == "create_session"
-                        && let Some(mode) = args.get("mode").and_then(|v| v.as_str())
-                        && args
-                            .get("kind")
-                            .and_then(|v| v.as_str())
-                            .is_none_or(|k| k.trim().is_empty())
-                    {
-                        args["kind"] = serde_json::json!(mode);
-                    }
                     // `compact` 在册子里是**压缩回合的模型工具**（必填 summary）；用户动作只带信封里的
                     // session_id，不能拿工具参数来校验动作。授权按调用者身份，不按这张表的字段。
                     let checked = if id == "compact" {
@@ -959,32 +951,31 @@ impl CommandOps for Handle {
     }
 }
 
-/// 目的：建会话的缺省名——顶层 `{预设 id}-{本地到分钟}`，子会话 `{父}--{agent 名}`。
-/// 约束：预设只是数据（`systools/profiles.yaml` 会改会删），名字从载荷里取，不把模式名硬编码进代码；
-///   时间戳到分钟，同一分钟内的重名由 `unique_work_name` 加尾号解决。
+/// 目的：建会话的缺省名——顶层 `{agent 名}-{本地到分钟}`，子会话 `{父}--{agent 名}`。
+/// 约束：名字从载荷里取，不把预设名硬编码进代码；时间戳到分钟，重名由 `unique_work_name` 加尾号解决。
 pub(crate) fn derived_session_name(spec: &d::NewSession) -> String {
-    let kind = spec.kind.trim();
-    let label = if !kind.is_empty() {
-        kind.to_string()
-    } else {
-        // 纯机器请求没给类型：退回请求号，再不行用通用词。
-        let request = spec.request_id.trim();
-        if request.is_empty() {
-            "work".to_string()
-        } else {
-            format!("w-{}", request)
-        }
-    };
-    match &spec.parent {
-        Some(parent) => {
-            let seat = spec
-                .agents
+    let label = spec
+        .agent
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            spec.agents
                 .first()
-                .map(|a| a.name.trim())
-                .filter(|n| !n.is_empty())
-                .unwrap_or(label.as_str());
-            format!("{}--{}", parent, seat)
-        }
+                .map(|a| a.name.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or_else(|| {
+            let request = spec.request_id.trim();
+            if request.is_empty() {
+                "work".to_string()
+            } else {
+                format!("w-{}", request)
+            }
+        });
+    match &spec.parent {
+        Some(parent) => format!("{}--{}", parent, label),
         None => format!("{}-{}", label, clock::local_stamp()),
     }
 }
@@ -1021,8 +1012,6 @@ impl Core {
         &mut self,
         spec: &d::NewSession,
     ) -> Result<(PreparedSession, Option<GuestBoot>), String> {
-        // 会话类型是数据：这里只交**原始事实**，要不要需求、要不要名单由工作单元按类型表判。
-        let kind = spec.kind.clone();
         let parent = spec.parent.clone();
         let agents: Vec<AgentMeta> = spec
             .agents
@@ -1054,14 +1043,12 @@ impl Core {
         // 本次需求：给了就带上（有流程的会话必须有，判定在 work 的准备段）。
         let task = spec.task.trim();
         let task = (!task.is_empty()).then(|| task.to_string());
-        // 没给名单 = 交给核心按需求拟名单（只有有流程的会话能这么建，同上）。
-        let delegate = agents.is_empty();
         let work = SessionSpec {
             name,
-            kind,
+            agent: spec.agent.clone(),
+            tools: spec.tools.clone(),
             agents,
             task,
-            delegate,
             sandbox,
             permission: spec.permission,
             // 工作区是**已有实体**的 id：会话挂进去，不在这里造目录。

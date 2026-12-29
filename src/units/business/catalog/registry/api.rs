@@ -68,8 +68,10 @@ pub trait Registry: Send + Sync {
     fn provider_views(&self) -> Vec<ProviderView>;
     /// 模型视图（含「是否核心默认」与形态）。
     fn model_views(&self) -> Vec<ModelView>;
-    /// agent 视图。
+    /// agent 视图（内置预设 + 用户 agent）。
     fn agent_views(&self) -> Vec<AgentView>;
+    /// 用户 agent 继承的基座工具面。
+    fn base_agent_tools(&self) -> Vec<String>;
     /// 点名：按名字取 agent 视图；不猜、不代选，名字不在册就如实报错。
     fn pick_agents(&self, names: &[String]) -> Result<Vec<AgentView>, String>;
     /// 基本设置（**借用**：runtime 在自己进程里读设置项用它，不复制一份）。
@@ -82,8 +84,6 @@ pub trait Registry: Send + Sync {
     // ---- 只读事实：别的单元问「通道怎么发 / 有没有它 / 窗口多大」 ----
     /// 模型 id → 成品通道；模型或供应商缺失 = 报错（不猜测回退）。
     fn resolve(&self, model: &str) -> Result<Channel, String>;
-    /// 核心 AI 默认通道；未设定或解析失败 = 如实报错（不回落、不猜）。
-    fn core_channel(&self) -> Result<Channel, String>;
     /// 本次调用要用的通道：给了模型用它，否则用核心默认；失败带具体原因。
     fn channel(&self, model: Option<&str>) -> Result<Channel, String>;
     /// 这个模型登记在册吗。

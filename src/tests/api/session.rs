@@ -9,7 +9,6 @@ use super::super::{ops_with, single_work, slow_ops};
 use super::support::spawn;
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
-use crate::units::business::session_model::api::SINGLE;
 use crate::units::business::session_ops::api::{ConfigAgent, SessionEdit, SessionSpec};
 use crate::units::business::turn::turn::api::Output;
 use crate::units::pure::registry_model::api::AgentMeta;
@@ -142,10 +141,10 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
             context_docs: None,
             worktree: true,
             name: "组合".to_string(),
-            kind: SINGLE.to_string(),
+            agent: None,
+        tools: None,
             agents: picked,
             task: None,
-            delegate: false,
             permission: None,
             sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
             workspace: None,
@@ -168,19 +167,20 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
     assert!(meta.agents[0].transient, "并出来的「组合」是临时 agent");
 }
 
-/// 目的：会话形状只由类型表定——表里没有的类型建不出来（没有现拼流程的旁路）。
+/// 目的：选一个不在登记处的已存 agent 建不出来（没有现拼身份的旁路）。
 #[test]
-fn a_session_type_outside_the_table_cannot_be_created() {
+fn an_unknown_agent_cannot_be_created() {
     let (_h, faces) = ops_with(vec![module_of("a"), module_of("b")], Vec::new());
     let mut spec = super::super::single_work("拼的", &["a", "b"]);
-    spec.kind = "custom".to_string();
+    spec.agent = Some("custom".to_string());
+    spec.agents.clear();
     let why = match faces.session_ops.create_work(spec) {
-        Ok(_) => panic!("表里没有的类型必须拒绝"),
+        Ok(_) => panic!("不在登记处的 agent 必须拒绝"),
         Err(e) => e,
     };
     assert!(
-        why.contains("会话类型表里没有「custom」这个类型"),
-        "错误要说清是类型表里没有：{why}"
+        why.contains("custom"),
+        "错误要说清是哪个 agent 不在登记处：{why}"
     );
 }
 #[test]
@@ -437,10 +437,9 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
     let done = faces
         .commands
         .execute(CommandCall {
-            id: "create_session".to_string(),
+            id: "session_create".to_string(),
             args: serde_json::json!({
                 "name": "w-chara",
-                "kind": "single",
                 "agents": [{
                     "name": "甲",
                     "transient": true,
@@ -509,10 +508,9 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     let done = faces
         .commands
         .execute(CommandCall {
-            id: "create_session".to_string(),
+            id: "session_create".to_string(),
             args: serde_json::json!({
                 "name": "s-one",
-                "kind": "single",
                 "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
                 "sandbox": {"policy": "host"},
                 "workspace": "ws-one"
@@ -534,10 +532,9 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     let err = faces
         .commands
         .execute(CommandCall {
-            id: "create_session".to_string(),
+            id: "session_create".to_string(),
             args: serde_json::json!({
                 "name": "s-two",
-                "kind": "single",
                 "agents": [{ "name": "乙", "transient": true, "modules": ["a"] }],
                 "sandbox": {"policy": "host"},
                 "workspace": "no-such"
@@ -578,10 +575,9 @@ fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
         let done = faces
             .commands
             .execute(CommandCall {
-                id: "create_session".to_string(),
+                id: "session_create".to_string(),
                 args: serde_json::json!({
                     "name": name,
-                    "kind": "single",
                     "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
                     "sandbox": {"policy": "none", "acknowledge": true},
                     "root": root,
@@ -639,10 +635,9 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
         })
     };
     let done = act(
-        "create_session",
+        "session_create",
         serde_json::json!({
             "name": "会话甲",
-            "kind": "single",
             "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
             "sandbox": {"policy": "none", "acknowledge": true},
             "worktree": false,
@@ -739,10 +734,9 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
         faces
             .commands
             .execute(CommandCall {
-                id: "create_session".to_string(),
+                id: "session_create".to_string(),
                 args: serde_json::json!({
                     "name": name,
-                    "kind": "single",
                     "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
                     "sandbox": {"policy": "host"},
                     "workspace": "ws-del"
@@ -779,10 +773,9 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
     let err = faces
         .commands
         .execute(CommandCall {
-            id: "create_session".to_string(),
+            id: "session_create".to_string(),
             args: serde_json::json!({
                 "name": "t-three",
-                "kind": "single",
                 "agents": [{ "name": "乙", "transient": true, "modules": ["a"] }],
                 "sandbox": {"policy": "host"},
                 "workspace": "ws-del"
@@ -810,10 +803,9 @@ fn deleting_the_last_session_keeps_the_workspace() {
     faces
         .commands
         .execute(CommandCall {
-            id: "create_session".to_string(),
+            id: "session_create".to_string(),
             args: serde_json::json!({
                 "name": "only-one",
-                "kind": "single",
                 "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
                 "sandbox": {"policy": "host"},
                 "workspace": "ws-keep"
@@ -876,10 +868,9 @@ fn binding_an_external_root_needs_a_trust_confirmation() {
     let err = faces
         .commands
         .execute(CommandCall {
-            id: "create_session".to_string(),
+            id: "session_create".to_string(),
             args: serde_json::json!({
                 "name": "s-trust",
-                "kind": "single",
                 "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
                 "sandbox": {"policy": "none", "acknowledge": true},
                 "root": root
@@ -930,7 +921,7 @@ fn host_session_uses_package_bin_path() {
         probe,
     );
     let sid = core
-        .create_work(crate::tests::doubles::work("w", SINGLE, &["a"]))
+        .create_work(crate::tests::doubles::work("w", "single", &["a"]))
         .unwrap()
         .sid;
     crate::tests::doubles::with_turn_io(|io, cancel, emit| {

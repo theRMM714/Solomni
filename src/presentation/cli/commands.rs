@@ -5,15 +5,6 @@
 
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::CommandCall;
-use serde_json::Value;
-
-/// 目的：从已校验的参数里取一个字符串（缺省 = None）。
-pub(super) fn text(args: &Value, name: &str) -> Option<String> {
-    args.get(name)
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
 
 /// 目的：当前设置的语言（读不到设置时用源语言）；回执文案统一按它渲染。
 pub(super) fn receipt_lang(faces: &Faces) -> crate::units::business::i18n::api::Lang {

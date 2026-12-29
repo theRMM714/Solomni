@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{SINGLE, ServiceSpec};
+use crate::units::business::session_model::api::{ServiceSpec};
 use crate::units::business::transcript::api::Content;
 
 #[test]
@@ -24,7 +24,7 @@ pub(crate) fn edit_session_writes_meta_appends_config_record_and_rebuilds() {
         Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     assert!(
         !core.session_config(&sid).unwrap().started,
         "单 agent 会话在用户开口之前还没内容：名字仍改得动"
@@ -138,7 +138,7 @@ pub(crate) fn edit_session_freezes_names_only_after_content() {
     seed_session(
         &hist,
         "raw",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &["a"], None)],
         TargetSpec::default(),
     );
@@ -181,7 +181,7 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
     seed_session(
         &hist,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &["a"], None)],
         TargetSpec::default(),
     );
@@ -221,7 +221,7 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
     seed_session(
         &hist2,
         "c",
-        SINGLE,
+        "single",
         vec![agent_meta("x", &["a"], None)],
         TargetSpec {
             side: Side::Guest,
@@ -279,7 +279,7 @@ pub(crate) fn deleting_a_session_releases_its_fence_lease() {
     seed_session(
         &hist,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("甲", &["a"], None)],
         TargetSpec::default(),
     );
@@ -315,7 +315,6 @@ pub(crate) fn deleting_a_session_releases_its_fence_lease() {
         crate::tests::doubles::test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        crate::tests::doubles::test_decls(),
     );
     assert!(
         core.lifecycle.history_delete(&mut core.turn, "w").unwrap(),
@@ -386,7 +385,6 @@ pub(crate) fn switching_the_network_profile_keeps_the_fence_lease() {
         crate::tests::doubles::test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        crate::tests::doubles::test_decls(),
     );
     let mut spec = execute_work("w", &["a"], "需求");
     spec.permission = Some(ProfileId::Online);
@@ -446,7 +444,6 @@ pub(crate) fn toggling_machine_authorization_takes_effect_without_restart() {
         crate::tests::doubles::test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        crate::tests::doubles::test_decls(),
     )
     .with_fence_authority(Arc::clone(&authority), None);
     let sid = core
@@ -498,8 +495,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         context_docs: vec!["AGENTS.md".to_string()],
         usage_totals: Default::default(),
         name: "w".to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机"),
-        delegate: false,
+        spec: ServiceSpec::default(),
         modules: vec!["a".to_string()],
         task: None,
         ts: 1,
@@ -510,7 +506,6 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         access: crate::units::business::sandbox::api::AccessPlan::vm(false),
         parent: None,
         node: None,
-        delegation: None,
         thinking: None,
         run: RunState::Active,
         worktree: true,
@@ -595,7 +590,7 @@ pub(crate) fn edit_to_unfenced_requires_acknowledgement_and_a_plain_bench() {
         Arc::new(InMemoryPackages::empty()),
     );
     // 缺省工作台是带围栏的 versioned：它靠围栏把共享区挡在可达范围之外。
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let mut edit = edit_of(vec![("a", &["a"], "")]);
     edit.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: "none".to_string(),

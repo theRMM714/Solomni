@@ -35,11 +35,17 @@ pub(crate) fn registry_service(
     store: InMemorySettings,
     llm: Arc<dyn crate::units::business::llm::api::Llm + Send + Sync>,
 ) -> Box<dyn crate::units::business::catalog::registry::api::Registry> {
+    let presets = crate::units::business::catalog::registry::detail::yaml_presets::YamlPresets::new(
+        assets_at(&crate::tests::root_dir()),
+    )
+    .load()
+    .expect("内置 agent 预设必须合法");
     Box::new(
         crate::units::business::catalog::registry::service::RegistryService::new(
             Arc::new(store),
             llm,
             Arc::new(crate::kernel::ports::NoopLog),
+            presets,
         )
         .expect("内存登记处装配不应失败"),
     )
@@ -289,7 +295,6 @@ pub(crate) fn core_with_workspace(
         test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
     )
 }
 
@@ -339,7 +344,6 @@ pub(crate) fn core_with_workdirs(
         test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
     )
 }
 
@@ -410,7 +414,6 @@ pub(crate) fn core_with_workdirs_vm(
         vm_capable_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
     )
 }
 
@@ -573,7 +576,6 @@ fn core_with_pkgs_probe_settings(
         probe,
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
     )
 }
 
@@ -659,7 +661,6 @@ pub(crate) fn core_with_settings_modules(store: InMemorySettings, modules: Vec<M
         test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
     )
 }
 
@@ -708,7 +709,6 @@ pub(crate) fn core_with_io_gateway(
         test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
     )
 }
 
@@ -774,7 +774,6 @@ pub(crate) fn core_with_gateway_fs(
         test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
     )
 }
 
@@ -823,7 +822,6 @@ pub(crate) fn core_with_gateway_probe(
         probe,
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
     )
 }
 

@@ -19,8 +19,6 @@ const DEFAULT_SETTINGS = {
 export function createState() {
   return {
     modules: [], providers: [], models: [], core: null, rejected: [], agents: [],
-    // 会话类型表（后端按 systools/profiles.yaml 给）：向导与侧栏的名字都查它。
-    types: [],
     // 工作区清单（后端按工作区记录给）：新建向导的"加入哪个工作区"、侧栏分组与删除文案都查它。
     workspaces: [],
     history: [],
@@ -52,15 +50,15 @@ export function snapshotRunning(state, sid) {
   return false;
 }
 
-/** 目的：按会话类型 id 取类型表里的那一条（没有就是 null）。 */
-export function typeOf(state, kind) {
-  return (state.types || []).find((t) => t.kind === kind) || null;
+/** 目的：按名字取 agent 登记项（没有就是 null）。 */
+export function typeOf(state, agent) {
+  return (state.agents || []).find((a) => a.name === agent) || null;
 }
 
-/** 目的：界面显示的类型名：表里有就用 name，没有（例如类型表删了这条）就退回 id。 */
-export function typeLabel(state, kind) {
-  const t = typeOf(state, kind);
-  return (t && t.name) || kind || '';
+/** 目的：界面显示的 agent 名；登记处找不到就退回落盘名。 */
+export function typeLabel(state, agent) {
+  const a = typeOf(state, agent);
+  return (a && a.name) || agent || '';
 }
 
 /** 目的：会话视图的工作台能力位在前端的唯一投影（缺省空表，读的人不必判空）。
@@ -76,7 +74,7 @@ export function sandboxCapabilities(v) {
 
 function newSession(v, h) {
   return {
-    sid: v.sid, kind: v.kind || '', flows: !!v.flows, auto: !!v.auto,
+    sid: v.sid, agent: v.agent || (h && h.agent) || '',
     title: (h && h.name) || v.sid, run: v.run || 'active',
     parent: (h && h.parent) || null,
     lines: [], live: [], pending: v.pending || null, sending: false, answering: false,
@@ -111,10 +109,8 @@ function align(state, cur, v) {
   cur.capabilities = sessionCapabilities(v);
   cur.sandbox_capabilities = sandboxCapabilities(v);
   cur.run = v.run || 'active';
-  // 类型与流程是落盘事实：变了就跟着变（类型表改名不影响已开会话的 kind）。
-  if (v.kind !== undefined) cur.kind = v.kind;
-  if (v.flows !== undefined) cur.flows = !!v.flows;
-  if (v.auto !== undefined) cur.auto = !!v.auto;
+  // 根 agent 名是落盘事实：变了就跟着变。
+  if (v.agent !== undefined) cur.agent = v.agent;
   cur.pending = v.pending || null;
   // 只读视图不显示上下文继续（只有启用）。
   if (!cur.readonly) cur.continue_action = v.continue || null;
@@ -157,7 +153,6 @@ export function projectSnapshot(state, s) {
   state.core = s.core || null;
   state.rejected = s.rejected || [];
   state.agents = s.agents || [];
-  state.types = s.session_types || [];
   state.workspaces = s.workspaces || [];
   state.history = s.history || [];
   state.views = new Map((s.sessions || []).map((v) => [v.sid, v]));

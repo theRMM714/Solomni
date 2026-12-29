@@ -5,8 +5,6 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::SINGLE;
-
 #[test]
 pub(crate) fn create_work_persists_and_history_replays() {
     let hist = Arc::new(InMemoryHistory::new());
@@ -19,7 +17,7 @@ pub(crate) fn create_work_persists_and_history_replays() {
         Arc::new(MemoryFiles::new()),
     );
     let sid = core
-        .create_work(work("工作一", SINGLE, &["a"]))
+        .create_work(work("工作一", "single", &["a"]))
         .unwrap()
         .sid;
     assert_eq!(sid, "工作一");
@@ -38,9 +36,10 @@ pub(crate) fn create_work_persists_and_history_replays() {
     let list = core.lifecycle.history_list();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].name, "工作一");
-    assert_eq!(list[0].kind, SINGLE);
+    assert_eq!(list[0].agent, "a");
     let (meta, events) = core.lifecycle.history_open("工作一").unwrap();
-    assert_eq!(meta.spec.kind, SINGLE);
+    assert!(meta.spec.tools.iter().any(|t| t == "shell"));
+    assert!(!meta.spec.tools.iter().any(|t| t == "create_session"));
     assert!(
         events
             .iter()
@@ -49,7 +48,7 @@ pub(crate) fn create_work_persists_and_history_replays() {
     );
     // 重名（磁盘已存在）被拒
     assert!(
-        core.create_work(work("工作一", SINGLE, &["a"]))
+        core.create_work(work("工作一", "single", &["a"]))
             .unwrap_err()
             .contains("已存在")
     );
@@ -60,7 +59,7 @@ pub(crate) fn create_work_persists_and_history_replays() {
             .unwrap()
     );
     assert!(core.lifecycle.history_list().is_empty());
-    assert!(core.create_work(work("工作一", SINGLE, &["a"])).is_ok());
+    assert!(core.create_work(work("工作一", "single", &["a"])).is_ok());
 }
 
 /// 目的：删父带子：整个子树一起消失；子会话不允许单独删（它由核心按节点派生）。
@@ -127,7 +126,7 @@ pub(crate) fn history_delete_clears_child_sessions_and_the_whole_tree_layout() {
             root: None,
         })
         .expect("建真实工作区");
-    let mut spec = work("tree-root", SINGLE, &["a"]);
+    let mut spec = work("tree-root", "single", &["a"]);
     spec.workspace = Some(ws.id.clone());
     let parent = core.create_work(spec).expect("建父会话").sid;
     let child = core
@@ -193,7 +192,7 @@ pub(crate) fn session_delete_releases_fences_in_background_after_directories() {
     seed_session(
         &store,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &[], None)],
         TargetSpec::default(),
     );
@@ -261,7 +260,7 @@ pub(crate) fn session_delete_with_no_fence_leases_skips_release() {
     seed_session(
         &store,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &[], None)],
         TargetSpec::default(),
     );
@@ -300,7 +299,7 @@ pub(crate) fn session_delete_logs_background_release_failures() {
     seed_session(
         &store,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &[], None)],
         TargetSpec::default(),
     );
@@ -385,13 +384,19 @@ pub(crate) fn identity_carries_no_mechanism_and_renders_the_same_twice() {
         p.identity(&prompt, mode),
         "同一份参数渲染两次必须逐字相等"
     );
-    for kind in ["single", "proxy"] {
-        let mechanism = prompt.mechanism(kind);
-        assert!(!mechanism.trim().is_empty(), "{} 有机制说明", kind);
+    for (label, tools) in [
+        ("standard", Vec::<String>::new()),
+        (
+            "proxy",
+            vec!["create_session".to_string(), "observe_session".to_string()],
+        ),
+    ] {
+        let mechanism = prompt.mechanism(&tools);
+        assert!(!mechanism.trim().is_empty(), "{} 有机制说明", label);
         assert!(
             !identity.contains(mechanism.trim()),
             "{} 的机制说明不该进身份块（L0），应随回合注入：{}",
-            kind,
+            label,
             identity
         );
     }
@@ -443,7 +448,7 @@ pub(crate) fn human_write_version_actions_refuse_while_generating() {
         Arc::clone(&hist),
         Arc::new(MemoryFiles::new()),
     );
-    let sid = core.create_work(work("wv", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("wv", "single", &["a"])).unwrap().sid;
     core.turn
         .take_single(&sid)
         .expect("把会话交给工作线程（标记生成中）");
@@ -475,12 +480,12 @@ pub(crate) fn create_work_uses_the_chosen_sandbox_and_refuses_a_vm_without_a_gue
         Arc::clone(&hist),
         Arc::new(MemoryFiles::new()),
     );
-    let host = core.create_work(work("h", SINGLE, &["a"])).unwrap().sid;
+    let host = core.create_work(work("h", "single", &["a"])).unwrap().sid;
     assert_eq!(
         core.lifecycle.history_open(&host).unwrap().0.facts.side,
         Side::Host
     );
-    let mut vm = work("v", SINGLE, &["a"]);
+    let mut vm = work("v", "single", &["a"]);
     vm.sandbox = decl_of(Side::Guest, None);
     let err = core.create_work(vm).unwrap_err();
     assert!(err.contains("虚拟机策略要一个虚拟根"), "{}", err);
@@ -497,18 +502,18 @@ pub(crate) fn create_work_validates_user_choices() {
         gw(BTreeMap::new(), vec!["[]".into()]),
     );
     assert!(
-        core.create_work(work("", SINGLE, &["a"]))
+        core.create_work(work("", "single", &["a"]))
             .unwrap_err()
             .contains("工作名不能为空")
     );
     assert!(
-        core.create_work(work("x", SINGLE, &["ghost"]))
+        core.create_work(work("x", "single", &["ghost"]))
             .unwrap_err()
             .contains("无此模块")
     );
     // 模块可以为空：零模块 agent 照样建得出来（经 shell / CLI 读写文件）。
     let opened = core
-        .create_work(work("零模块", SINGLE, &[]))
+        .create_work(work("零模块", "single", &[]))
         .expect("零模块 agent 合法");
     assert_eq!(opened.agents.len(), 1);
     assert!(
@@ -526,7 +531,8 @@ pub(crate) fn create_work_validates_user_choices() {
         context_docs: None,
         worktree: true,
         name: "x".to_string(),
-        kind: SINGLE.to_string(),
+        agent: None,
+        tools: None,
         agents: vec![
             AgentMeta {
                 name: "甲".to_string(),
@@ -544,7 +550,6 @@ pub(crate) fn create_work_validates_user_choices() {
             },
         ],
         task: None,
-        delegate: false,
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
@@ -561,7 +566,7 @@ pub(crate) fn create_work_validates_user_choices() {
     );
     assert!(meta.agents[0].transient, "并出来的是临时 agent");
     let _ = core.lifecycle.history_delete(&mut core.turn, "x");
-    let mut bad_model = work("x", SINGLE, &["a"]);
+    let mut bad_model = work("x", "single", &["a"]);
     bad_model.agents[0].model = Some("ghost".to_string());
     assert!(
         core.create_work(bad_model)
@@ -569,15 +574,15 @@ pub(crate) fn create_work_validates_user_choices() {
             .contains("无此模型")
     );
     // 建一次成功后重名被拒
-    assert!(core.create_work(work("同名", SINGLE, &["a"])).is_ok());
+    assert!(core.create_work(work("同名", "single", &["a"])).is_ok());
     assert!(
-        core.create_work(work("同名", SINGLE, &["a"]))
+        core.create_work(work("同名", "single", &["a"]))
             .unwrap_err()
             .contains("已存在")
     );
     // 非法字符（将来要当目录名）
     assert!(
-        core.create_work(work("a/b", SINGLE, &["a"]))
+        core.create_work(work("a/b", "single", &["a"]))
             .unwrap_err()
             .contains("不能包含")
     );
@@ -597,7 +602,7 @@ pub(crate) fn context_docs_inject_at_dialogue_head() {
         Arc::clone(&ws),
     );
     let sid = core
-        .create_work(work("default", SINGLE, &["a"]))
+        .create_work(work("default", "single", &["a"]))
         .expect("建会话")
         .sid;
 
@@ -652,7 +657,7 @@ pub(crate) fn context_doc_ledger_survives_a_rebuild() {
         Arc::clone(&ws),
     );
     let sid = core
-        .create_work(work("default", SINGLE, &["a"]))
+        .create_work(work("default", "single", &["a"]))
         .expect("建会话")
         .sid;
     let live = core.single_docs(&sid).expect("在内存里");
@@ -704,7 +709,7 @@ pub(crate) fn compaction_reinjects_context_docs() {
 
     // 预算在建会话时按登记处算，所以设置要先落再建。
     let sid = core
-        .create_work(work("default", SINGLE, &["a"]))
+        .create_work(work("default", "single", &["a"]))
         .expect("建会话")
         .sid;
     with_turn_io(|io, cancel, emit| {
@@ -804,7 +809,7 @@ pub(crate) fn changed_context_doc_gets_one_receipt_on_the_next_turn() {
         Arc::clone(&ws),
     );
     let sid = core
-        .create_work(work("default", SINGLE, &["a"]))
+        .create_work(work("default", "single", &["a"]))
         .expect("建会话")
         .sid;
     let changed_lines = |core: &mut Core| -> Vec<String> {
@@ -944,7 +949,7 @@ pub(crate) fn oversized_context_doc_keeps_whole_file_fingerprint() {
         Arc::clone(&ws),
     );
     let sid = core
-        .create_work(work("default", SINGLE, &["a"]))
+        .create_work(work("default", "single", &["a"]))
         .expect("建会话")
         .sid;
 
@@ -995,7 +1000,7 @@ pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
         Arc::clone(&ws),
     );
     let sid = core
-        .create_work(work("default", SINGLE, &["a"]))
+        .create_work(work("default", "single", &["a"]))
         .expect("建会话")
         .sid;
     let doc_lines = |core: &mut Core| -> Vec<String> {
@@ -1084,7 +1089,7 @@ pub(crate) fn dropping_a_doc_from_the_list_stops_tracking_it() {
         Arc::clone(&ws),
     );
     let sid = core
-        .create_work(work("default", SINGLE, &["a"]))
+        .create_work(work("default", "single", &["a"]))
         .expect("建会话")
         .sid;
     assert!(

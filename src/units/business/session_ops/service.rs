@@ -27,20 +27,16 @@ use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::llm::api::Channel;
 use crate::units::business::provision::api::Provision;
 use crate::units::business::sandbox::api::Executor;
-use crate::units::business::session_model::api::{Delegation, HistoryView, RunState, SessionMeta};
+use crate::units::business::session_model::api::{HistoryView, RunState, ServiceSpec, SessionMeta};
 use crate::units::business::session_ops::api::{
     ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView, FilesRootsView,
-    FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation, ProxySeed,
+    FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation,
     ReadyActivation, RuntimeDiagnosis, RuntimeReport, SandboxChoice, SandboxChoices, SessionConfig,
-    SessionEdit, SessionOpened, SessionSpec, SessionTypeView, SessionView, ThinkingView,
-    WorkspaceView,
+    SessionEdit, SessionOpened, SessionSpec, SessionView, ThinkingView, WorkspaceView,
 };
-use crate::units::business::session_ops::domain::{
-    merge_into_one, session_started, validate_work_name,
-};
+use crate::units::business::session_ops::domain::{session_started, validate_work_name};
 use crate::units::business::tools::api::Tools;
 use crate::units::business::transcript::api::{OptionView, SessionEvent};
-use crate::units::business::turn::turn::api::PROXY_PRIVATE_DIR;
 use crate::units::business::turn_state::api::History;
 use crate::units::business::turn_state::api::{Session, Turn};
 use crate::units::business::vm::api::Vm;
@@ -107,8 +103,6 @@ pub struct SessionOpsService {
     /// 工具总表的入站面：表本体在工具单元里，与册子互不依赖。
     systools: Arc<dyn Tools>,
     log: Arc<dyn Log + Send + Sync>,
-    /// 目的：会话形状声明（组合根注入）：建工作按会话类型表解析规格与段。
-    decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     /// 目的：已知上传会话所在的暂存目录（upload_id → `.uploads`）；盘上的 meta + part 是持久事实。
     uploads: std::sync::Mutex<BTreeMap<String, PathBuf>>,
     /// 目的：工作台 IO 面的可克隆实现：锚点、受控 work CLI 与只读版本查询在调用线程执行。
@@ -134,7 +128,6 @@ impl SessionOpsService {
         tools: Arc<dyn Executor + Send + Sync>,
         systools: Arc<dyn Tools>,
         log: Arc<dyn Log + Send + Sync>,
-        decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     ) -> SessionOpsService {
         let works = Arc::new(WorkOpsService::new(
             Arc::clone(&history),
@@ -156,7 +149,6 @@ impl SessionOpsService {
             tools,
             systools,
             log,
-            decls,
             uploads: std::sync::Mutex::new(BTreeMap::new()),
             works,
         }
@@ -179,8 +171,6 @@ impl SessionOpsService {
 
 /// 目的：一次创建的准备结果——"已经建完"或"待提交"（后者等调用方线程把 guest 起起来）。
 pub(crate) enum PreparedSession {
-    /// 已经建完（代理形态：创建时不起 guest，首次生成前再拉起共享 guest）。
-    Ready(SessionOpened),
     /// 目的：待提交——核心已占名并备好工作区与计划，慢的那一段由调用方跑；装箱避免枚举被最大变体撑大。
     Pending(Box<PendingSession>),
 }

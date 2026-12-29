@@ -7,16 +7,16 @@
 ## 管什么 / 不管什么
 
 - 管：**会话准入**——`admit` 先落盘再进在世表，`ensure_session` 不在世就按转录重建，`dispatch_gate` 按运行态拒绝派发，`resume_subtree` 把停掉的子树拉回运行态（`src/units/business/turn/turn/service/admit.rs`）。
-- 管：**按需重建**——`rebuild_session` 按落盘事件与元数据重建 single / proxy 会话，`workspace_binding_of` 做加载复检，`replay_dialogue` 还原对话与压缩边界，`build_proxy` 装配代理会话（`src/units/business/turn/turn/service/rebuild.rs`）。
+- 管：**按需重建**——`rebuild_session` 按落盘事件与元数据重建 agent 会话，`workspace_binding_of` 做加载复检，`replay_dialogue` 还原对话与压缩边界，`build_proxy` 装配代理会话（`src/units/business/turn/turn/service/rebuild.rs`）。
 - 管：**一席事实的取用**——沙箱清单、权限面、工具环境与上下文预算（`src/units/business/turn/turn/service/facts.rs`）；事实都经各单元的 `api` 取，本单元不持端口。
 - 管：**回合推进**——`single_say` / `continue_flow` / `identity_block` / `compact_plan` / `note_system`，以及生成前的工具形态刷新、前缀事件与 `Prepared`（`src/units/business/turn/turn/service/turn.rs`）。
-- 管：**生成驱动**——单 agent、节点与压缩生成，`single.rs` 的公共收尾 `run_prepared`，以及 `spawn_detached_node` / `spawn_detached_continue` / `spawn_detached_proxy` 三个脱离调用方的点火器；线程名 `solomni-*` 是行为契约的一部分。
+- 管：**生成驱动**——单 agent、节点与压缩生成，`single.rs` 的公共收尾 `run_prepared`，以及 `spawn_detached_node` / `spawn_detached_continue` 脱离调用方的点火器；线程名 `solomni-*` 是行为契约的一部分。
 - 管：**multi_node 编排**（`src/units/business/turn/turn/service/multi.rs`）——节点子会话的派发与 `submit_report` 注入、失败向下游传播并汇总、主会话通知；运行快照在父会话 meta 的 `multi_nodes`，启动时恢复未完成节点并重新派发。
 - 管：**事件台** `EventBus`（`src/units/business/turn/turn/service/bus.rs`）——核心独占生产、按会话与序号增量取，重置快照后按会话重放；结构不出单元，只经 `EventFeed`（读）与 `Events`（写）两端。
 - 管：**逐轮落盘手柄与运行态口径**（`src/units/business/turn/turn/service/history.rs`）——事件收编、`Persister` 取用与 `set_subtree_run`；落盘实现与目录布局归 `conversation::session`。
 - 管：**调用参数与思考片段**（`src/units/business/turn/turn/service/model.rs`）——流式开关、超时、按登记处取思考等级；建会话与回合推进共用这一份判据。
 - 不管：**在世表、运行态与创建占位、裁决队、multi_node 运行记录形状**——归 `turn_state`（`Turn` / `Session` / `Gates` / `MultiBook`），本单元只经它的 `api` 读写。
-- 不管：**单 agent 会话对象与一席的装配**——`AgentSession`、工具面与 single / proxy 构造归 `agentloop`；本单元取完事实、组 `MemberSpec` 后经 `Turn::build_single` 转调。
+- 不管：**单 agent 会话对象与一席的装配**——`AgentSession`、工具面与 single / rebuild 构造归 `agentloop`；本单元取完事实、组 `MemberSpec` 后经 `Turn::build_single` 转调。
 - 不管：**落盘与命令队列**——转录的读写归 `conversation::session`（`Persister` / `History`），谁在什么时候调生成入口、命令怎么排队由宿主 `runtime` 决定。
 - 不管：登记处本身——工具模式、上下文预算与核心默认模型经调用方传进来的 `&dyn Registry` 现取。
 

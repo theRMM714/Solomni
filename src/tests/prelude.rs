@@ -13,7 +13,7 @@ pub use crate::units::business::llm::detail::fake_chat::FakeChat;
 
 pub use crate::units::business::llm::ports::ChatGateway;
 
-pub use crate::units::business::prompt::api::{Prompt, Segment};
+pub use crate::units::business::prompt::api::Prompt;
 
 pub use crate::units::business::prompt::domain::prompt::render;
 

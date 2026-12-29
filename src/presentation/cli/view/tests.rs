@@ -8,7 +8,7 @@ use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::Handle;
 use crate::units::business::session_ops::api::{
     FilesView, RuntimeDiagnosis, RuntimeReport, SandboxChoices, SessionConfig, SessionEdit,
-    SessionOpened, SessionOps, SessionSpec, SessionTypeView, SessionView, WorkspaceView,
+    SessionOpened, SessionOps, SessionSpec, SessionView, WorkspaceView,
 };
 
 use crate::tests::doubles::{
@@ -223,9 +223,6 @@ impl SessionOps for FakeCore {
     fn workspace_at(&self, _: Option<&std::path::Path>) -> Result<Option<WorkspaceView>, String> {
         Err("没装工作区解析".into())
     }
-    fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
-        Err("没装类型表".into())
-    }
     fn ambient_workspace(&self, _: &std::path::Path) -> Result<std::path::PathBuf, String> {
         Err("没装启动目录".into())
     }
@@ -340,7 +337,7 @@ fn startup_lines_read_facts_off_the_registry() {
     ui(false);
     let facts = startup_facts(&faces);
     assert_eq!(facts.len(), 4);
-    assert!(facts[0].contains("agent 0"), "{}", facts[0]);
+    assert!(facts[0].contains("agent 2"), "{}", facts[0]);
     assert!(facts[1].contains("模块 1") && facts[2].contains("执行环境 创建时选择"));
     assert!(facts[3].contains("模型 m"));
     assert!(
@@ -422,7 +419,11 @@ fn print_menu_lists_agents_or_says_there_are_none() {
     let (_h, faces) = ops_with(Vec::new(), Vec::new());
     ui(false);
     let lines = said(|| print_menu(&faces));
-    assert!(has(&lines, "可唤起 agent") && has(&lines, "（登记处还没有 agent"));
+    assert!(has(&lines, "可唤起 agent"), "{lines:?}");
+    assert!(
+        has(&lines, "standard") && has(&lines, "proxy"),
+        "内置预设也能被唤起：{lines:?}"
+    );
     let store = InMemorySettings::new();
     {
         let mut s = store.s.lock().expect("锁");

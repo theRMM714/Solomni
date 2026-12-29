@@ -1,31 +1,100 @@
 # 业务单元自己的 命令声明（顶层 commands 段的条目）。
 # 由单元 api::commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
 commands:
-  - name: single
+  - name: session_create
+    brief: 建一场工作（选已存 agent 或内联临时 agent，加本次需求与执行环境等人类决定）
+    desc: |
+      人类经 CLI / Web 建会话：用 agent 选一个内置/已存 agent（standard / proxy 或用户 agent），
+      或用 agents 内联一个标准预设临时 agent（可带模块）；
+      执行环境、权限、工作区、工作树与约定文档由这里决定；会话建好后由发送消息推进。
+      会话落在父会话 children/ 下、与父共用 work/；创建失败不留半成品。
     group: session
     phase: core
     executor: core
     boundary: in_process
     runtime: services
-    brief: 发起单 agent 会话，进入转录提示符
+    tool: false
+    params:
+      agent:
+        type: string
+        desc: 选一个已存/内置 agent 的名字（如 standard / proxy / 用户 agent）；与内联 agents 二选一
+      agents:
+        type: array
+        desc: |
+          内联临时 agent 数组（标准预设 + 模块）：{"name":"新名字","modules":["模块id"],"model":"模型id","chara":"人设"}；
+          modules 可省略或为空：零模块 agent 经 shell / CLI 读写文件；chara 可省略；**model 填模型 id**。
+          与 agent 二选一。
+      task:
+        type: string
+        desc: 这个会话的开头 / 本次需求
+      name:
+        type: string
+        desc: 工作名（落盘目录名）；省略 = 由核心派生并保证不重名
+      sandbox:
+        type: object
+        required: true
+        desc: |
+          执行环境声明 {"policy":"策略 id","params":{"guest":"虚拟根名"},"pins":{},"acknowledge":false}——创建会话时**必选**；
+          policy=none（无沙箱）必须 acknowledge=true 显式确认风险。
+      workspace:
+        type: string
+        desc: 挂进哪个已有工作区（按 id）；省略 = 新开或按根复用
+      root:
+        type: string
+        desc: 新建工作区时共享区绑的外部根（已存在的绝对目录）；省略 = 产品内 work/
+      confirm:
+        type: boolean
+        desc: 绑定外部根时必须为 true
+      worktree:
+        type: boolean
+        desc: 本会话是否使用独立工作树；省略 = 独立工作树
+      permission:
+        type: string
+        desc: 创建时的网络档位：offline / online
+      context_docs:
+        type: array
+        desc: 这条会话注入哪些约定文档（工作根下的相对路径数组）；省略 = 用设置默认
+      request_id:
+        type: string
+        desc: 幂等标识（可选）
+    cli:
+    - session
+    - create
+    visibility: user
+  - name: create_session
+    brief: 在当前会话下内联一个标准预设临时 agent（可带模块）建子会话，并立即开工。
+    desc: |
+      在当前会话下建一个子会话并立即开工：只接受内联临时 agent（标准预设 + 任意模块）。
+      不接受已存/内置 agent、权限、执行环境、工作区、工作树或约定文档——这些全部继承调用者会话。
+      子会话落在父会话 children/ 下、与父共用 work/；创建失败不留半成品；同一 request_id 重放不重复创建、不重复开工。
+    group: session
+    phase: core
+    executor: core
+    boundary: in_process
+    runtime: services
+    tool: true
     params:
       agents:
+        type: array
+        required: true
+        desc: |
+          内联临时 agent 数组（标准预设 + 模块）：{"name":"新名字","modules":["模块id"],"model":"模型id","chara":"人设"}；
+          modules 可省略或为空；chara 可省略；**model 填模型 id**；不接受 ref / 已存 agent。
+      task:
         type: string
-        rest: true
-        desc: agent 名（可给多个；省略 = 全部 agent）
+        required: true
+        non_empty: true
+        desc: 这个子会话的开头 / 第一句
+      request_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 幂等标识
+      name:
+        type: string
+        desc: 工作名；省略 = 由核心按父会话 + agent 名派生
+    visibility: internal
     cli: []
-    tool: false
-    visibility: local
-  - name: proxy
-    group: session
-    phase: core
-    executor: core
-    boundary: in_process
-    runtime: services
-    brief: 决定权整块交给核心（不看单席约束）
-    cli: []
-    tool: false
-    visibility: local
   - name: diagnose
     group: session
     phase: core
@@ -121,86 +190,6 @@ commands:
     cli:
     - session
     - fork
-  - name: create_session
-    brief: 建一场工作（会话类型 + 名单 + 本次需求）：类型来自 systools/profiles.yaml。
-    desc: |
-      建一场工作（会话类型 + 名单 + 本次需求）：类型来自 systools/profiles.yaml；
-      无流程类型 = 一个 agent 直接干活；有流程类型按声明流程跑；核心代理类型无名单，决定权整块交核心。
-      人经呈现层只建会话（后续由发言推进）；核心代理调用时建好即开工——无流程时 task = 第一句，有流程时 task = 本次需求。
-      会话落在父会话 children/ 下、与父共用 work/；授权与父会话由会话类型提供，不接受模型自授；
-      创建失败不留半成品；同一 request_id 重放不重复创建、不重复开工。
-    group: session
-    phase: core
-    executor: core
-    boundary: in_process
-    runtime: services
-    tool: true
-    params:
-      kind:
-        type: string
-        desc: |-
-          会话类型 id（systools/profiles.yaml 里的一条）：没有流程的类型直接一个 agent 干活，
-          有流程的类型按声明的流程跑。必填；只能建 agent 可见的类型。
-          表里没有的类型建不出来（错误照实说没有这个类型）。
-      agents:
-        type: array
-        desc: |-
-          agent 数组（只写**身份**，不写任务）：复用登记处的 {"ref":"已存agent名"}，
-          或临时组装 {"name":"新名字","modules":["模块id"],"model":"模型id","chara":"人设"}——`modules` 可省略或为空：
-          零模块 agent 经 shell / CLI 读写文件；`chara` 可省略（留空 = 不产生人设块），复用项取登记处自己的人设。
-          代理类型给空数组（或省略）；有流程且要讨论的类型省略 = 委托核心按 task 代拟名单。
-          **model 填模型 id（不是显示名）**；同一模块可以出现在多个 agent 里（共用，各自独立调用）。
-      task:
-        type: string
-        desc: |-
-          这个会话的**开头 / 本次需求**：没有流程时是它的第一句，有流程时是本次需求。
-          核心代理调用时必填（建好就开工）；人经呈现层可省（single 先建空会话，稍后再发言）。
-      name:
-        type: string
-        desc: 工作名（落盘目录名）；省略 = 由核心派生并保证不重名
-      sandbox:
-        type: object
-        required: true
-        desc: |-
-          执行环境声明 {"policy":"策略 id","params":{"guest":"虚拟根名"},"pins":{},"acknowledge":false}——创建会话时**必选**，
-          没有缺省策略；可选策略、参数与说明由后端按策略自己的声明给（新建向导与配置界面读同一份）。
-          policy=none（无沙箱）必须 acknowledge=true 显式确认风险，且只能用共享工作树（不能带独立工作树）。
-          创建会话时必选，没有缺省策略。
-      workspace:
-        type: string
-        desc: 挂进哪个**已有工作区**（按 id）；省略 = 新开或按根复用（绑外部根按目录名命名、同根复用；产品内按会话名新开）。
-      root:
-        type: string
-        desc: 新建工作区时共享区绑的**外部根**（已存在的绝对目录）；省略 = 产品内 work/。只对新建生效——加进已有工作区时根由那个工作区定。
-      confirm:
-        type: boolean
-        desc: 绑定外部根时必须为 true——把该目录登记为工作区是用户的显式信任决定（CLI 在信任门后自动带上，Web 在选择目录的对话框里确认）
-      worktree:
-        type: boolean
-        desc: |-
-          本会话是否使用独立工作树（自己的分支、检出与索引）：独立工作树要带文件围栏的执行环境；
-          共享工作树直接改共享区，允许无沙箱。创建时确定，省略 = 独立工作树。
-      permission:
-        type: string
-        desc: 创建时的网络档位：offline / online；online 要求所选执行环境具备出站网络能力，没有就拒绝
-      context_docs:
-        type: array
-        desc: |-
-          这条会话注入哪些约定文档（工作根下的相对路径数组，如 ["CLAUDE.md","AGENTS.md"]）；
-          工作根事实，子会话沿根继承（忽略本参数）；省略 = 用设置里的 context_docs 默认；空数组 = 不注入任何约定文档
-      request_id:
-        type: string
-        desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复创建
-      mode:
-        type: string
-        values:
-        - single
-        - proxy
-        desc: 会话类型快捷方式（单机 / 核心代理）；与 kind 二选一，省略按 kind 解析
-    cli:
-    - session
-    - create
-    visibility: user
   - name: send_session_message
     brief: 代替用户向子会话转达消息（后续补充 / 返工 / 代答门）。核心转达的每一条都留一条
     desc: |
