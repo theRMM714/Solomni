@@ -1022,40 +1022,34 @@ setTimeout(async () => {
         && treeHelp.indexOf("这条会话是否使用独立工作树") >= 0
         && treeHelp.indexOf("独立工作树需要带文件围栏的执行环境") >= 0;
       if (!wizardHelp) loadErrors.push("向导字段帮助检查：说明应只在帮助图标里且列出逐项说明");
-      const sel = all.filter((n) => (n.children || []).length >= 3)
-        .find((n) => (n.children || []).some((o) => o.value === "proxy"));
-      // 选项名字来自后端类型表（name），选中后说明换成该类型的 hint：界面不写死类型知识。
-      if (sel) {
-        sel.value = "proxy";
-        (sel._h.change || []).forEach((fn) => fn());
+      const agentLabels = all.filter((n) => String(n.className) === "wf-label"
+        && (n.children || []).some((c) => String(c.className) === "wf-label-text" && String(c.textContent) === "agent"));
+      const legacyType = all.find((n) => (n.children || []).some((o) => o.value === "__inline__"));
+      if (agentLabels.length !== 1 || legacyType) {
+        loadErrors.push("向导 agent 选择区检查：只应有一份 agent 字段，不再有独立的类型下拉");
       }
-      const texts2 = all.map((n) => String(n.textContent || "")).join("|");
-      // 类型说明不铺在字段下，只在「会话类型」标签前的帮助里；点开读当前类型的 hint。
-      let typeHelpText = "";
-      const typeHelp = sel && sel.parentNode && (sel.parentNode.children || []).find((n) => (n.children || []).some((c) => String(c.className) === "help-btn"));
-      const typeHelpBtn = typeHelp && (typeHelp.children || []).find((n) => String(n.className) === "help-btn");
-      if (typeHelpBtn && typeHelpBtn._h && typeHelpBtn._h.click) {
-        typeHelpBtn._h.click[0]({ preventDefault() {}, stopPropagation() {} });
-        (function walk(n) { for (const c of (n.children || [])) { typeHelpText += "|" + String(c.textContent || ""); walk(c); } })(els.get("#menu-root"));
-        sandbox.ui.closePopover();
+      const isBtn = (n) => n.tag === "button" || n.tagName === "BUTTON";
+      const collect = () => {
+        const out = [];
+        (function walk(n) { for (const c of (n.children || [])) { out.push(c); walk(c); } })(root);
+        return out;
+      };
+      // 只有一个 agent 选择区：从登记处选择器里应能找到内置 proxy（人设来自预设，不写死在界面）。
+      const regBtn = all.find((n) => isBtn(n) && n.textContent === "从登记处加入");
+      if (regBtn) {
+        regBtn.onclick();
+        const pickerAll = collect();
+        const pickerTexts = pickerAll.map((n) => String(n.textContent || "")).join("|");
+        wizardProxy = pickerTexts.indexOf("proxy") >= 0 && pickerTexts.indexOf("核心代理") >= 0;
+        const closePicker = pickerAll.find((n) => isBtn(n) && n.textContent === "关闭");
+        if (closePicker) closePicker.onclick();
       }
-      wizardProxy = !!sel && (texts.indexOf("proxy") >= 0 || texts.indexOf("代理") >= 0)
-        && texts2.indexOf("带会话工具的核心代理。") < 0
-        && typeHelpText.indexOf("带会话工具的核心代理。") >= 0;
-      if (!wizardProxy) loadErrors.push("向导代理类型检查：没有找到 proxy 选项或帮助说明");
+      if (!wizardProxy) loadErrors.push("向导代理检查：登记处选择器里没有 proxy 或代理说明");
       // 没有登记任何模型：创建按钮必须禁用，并说清先去登记（后端也会拒绝）。
       const createBtn = all.find((n) => (n.tag === "button" || n.tagName === "BUTTON") && n.textContent === "创建并开始");
       wizardBlocked = !!createBtn && createBtn.disabled === true &&
         texts.indexOf("未登记任何模型") >= 0;
       if (!wizardBlocked) loadErrors.push("向导无模型检查：创建按钮没有禁用或缺少提示");
-      // 代理类型看完改回单机：下面要验的是单 agent + 虚拟机档那条路。
-      if (!loadErrors.length) {
-        const back = all.find((n) => (n.children || []).some((o) => o.value === "__inline__"));
-        if (back) {
-          back.value = "__inline__";
-          (back._h.change || []).forEach((fn) => fn());
-        }
-      }
       // 换到第二个策略：它的参数（虚拟根）按后端给的取值域画下拉；选中值后按 guest 表如实说装机事实，
       // 并按所选模块预判"可能要缺什么"——全程不出现策略名判断。
       const now = [];

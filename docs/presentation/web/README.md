@@ -7,7 +7,7 @@
 ## 管什么 / 不管什么
 
 - 管：本地 HTTP（tiny_http，**只绑 `127.0.0.1`**）+ 长轮询增量推送 + HTTP 路由目录 + 浏览器端资源与冒烟（`assets/` 下递归发现的 `*.smoke.cjs` / `*.smoke.mjs`）。
-- 管：浏览器端的建工作向导与会话视图：根 agent 由登记处视图（`agents/presets.yaml` 内置预设 + 用户 agent）驱动，界面选已存/内置 agent 或内联临时 agent（`src/presentation/web/assets/app/features/wizard/wizard.js`）；选内置 `proxy` 预设即带会话工具，会话说明与侧栏标出「已停止 / 已归档」（持久运行态）。
+- 管：浏览器端的建工作向导与会话视图：根 agent 由登记处视图（`agents/presets.yaml` 内置预设 + 用户 agent）驱动，向导只有一个 agent 选择区——可新建临时 agent（标准预设 + 任意模块），或从登记处加入已存/内置 agent（`src/presentation/web/assets/app/features/wizard/wizard.js`）；选内置 `proxy` 预设即带会话工具，会话说明与侧栏标出「已停止 / 已归档」（持久运行态）。
 - 管：转录里的**内容类系统提示**是 `notice` 行（有会话内 id、可折叠）；过程性提示、工具层确认与基础设施故障仍是瞬时事件——前端两种都按同一种消息行画，只有前者带 id（见 [session-model.md](../../session/session-model.md) 的「系统消息」）。
 - **转录行只有一种形状**：消息 / 用户 / 系统 / 提示 / 轮次 / 压缩行都是「谁 + 正文」的同一列（同宽、同一左缘、不居中不缩小），不画行首色条：普通行留在纸面，无署名提示、带署名记录、核心提问、失败分别用警示色 / 强调色 / 强调色 / 错误色的弱底整块标识，轮次与压缩行弱化为次文；正文一律走 Markdown（`md.js`），同一份事实不因行种类换渲染路径（`src/presentation/web/assets/app/features/transcript/parts.js` 的 `appendBody`）。会话内的裁决事实是带 id 的 `notice` 行，前端按同一渲染路径呈现（`src/presentation/web/assets/app/features/transcript/events.js`）。
 - **连接状态与自动恢复**：右上角连接指示三态——绿灯「已连接」（WS 已收 `hello` 并发出订阅）、黄灯「重连中」（宽限期内）/「连接中」，红灯「已断连」（超过宽限期或浏览器离线，后台仍按退避自动重试）。点击可看原因、后端代次、重试安排并「立即重试」。后端重启后 `boot_id` 变化触发全量重同步：清掉旧进程的运行态与在途标记，重拉 `/api/state` 与打开会话历史，再按新代次从 0 订阅；同一进程内断线按旧游标续传。判据：`core.smoke.cjs` 的发现 / 退避 / 同代次续传 / 新代次重置 / 离线恢复用例与 `app.smoke.cjs` 的初始化状态检查。
