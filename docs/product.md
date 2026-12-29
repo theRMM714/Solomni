@@ -18,13 +18,13 @@
 ## 二、模块由什么构成
 
 - 模块 = 一份能力摘要（`brief`）+ 工具用法（`system`）+ 可选的模块工具 + 可选的常驻服务与隐秘字段 + 一块跨任务私有区（`userdata/`）。
-- 字段、打包格式与机械约定见 [MODULE_SPEC.md](../rules/specs/module.md)。
+- 字段、打包格式与机械约定见 [rules/specs/module.md](../rules/specs/module.md)。
 
 - 铁则：**brief 不承诺细节，system 不越界，模块数据不出自己的私有区**。
 
 ## 三、供应商、模型与密钥
 
-- 供应商与模型是**产品级资源**，分开保存、由用户经界面管理（`data/.home/`，git 忽略）。字段与设置项全表见 [REGISTRY_SPEC.md](../rules/specs/registry.md)。
+- 供应商与模型是**产品级资源**，分开保存、由用户经界面管理（`data/.home/`，git 忽略）。字段与设置项全表见 [rules/specs/registry.md](../rules/specs/registry.md)。
 
 - **密钥只在两处存在**：`providers.yaml` 与核心发起的出站调用；永不进入提示词、转录、日志、模块工作区，也不回显给界面。
 - **模型选择发生在建工作之前**：逐个 agent 指定，或让核心按模块简述与需求**推荐**（附理由，用户可改）；选择随会话落盘，只记模型 id。
@@ -34,7 +34,7 @@
 
 ## 四、分层与决定权
 
-- **核心不替用户选人、不替用户选形态、不替模块干活、不替验收放水**；分层与依赖方向见 [ARCHITECTURE.md](architecture.md)。
+- **核心不替用户选人、不替用户选形态、不替模块干活、不替验收放水**；分层与依赖方向见 [docs/architecture.md](architecture.md)。
 
 ## 五、会话类型
 
@@ -93,11 +93,11 @@
 - **执行环境在创建会话时必选**：`host`（本机围栏）/ `none`（无沙箱）/ `vm`（客机）三选一，声明与解析结果落在会话 `meta.yaml`；没有全局默认，也没有“先建了再说”。本机装不了所需机制时，创建当场拒绝并说明缺什么。
 - **能力决定界面与参数**：策略自述能力（文件围栏、断网、出站、进程树、环境白名单、客机）；没实现的不列出，实现但本机不可用的列出并禁选，`none` 要用户显式确认风险。
 - **必要落点授不上不静默降级**：经统一裁决通道问一次（本轮无围栏跑一次 / 放弃这次调用）；拒绝、没人答或没有可回答的前端一律不执行；**可选落点**授不上只记事实（`src/units/business/turn_state/domain/ask.rs`）。
-- 机制细节见 [ARCHITECTURE.md](architecture.md)，三平台真机探针见 [TESTING.md](../rules/testing.md)。
+- 机制细节见 [docs/architecture.md](architecture.md)，三平台真机探针见 [rules/testing.md](../rules/testing.md)。
 - **出站网络按会话选**：网络档位（offline / online）仍写在 `permission` 里；所选执行环境必须声明出站能力（`net_public`），否则创建、切档与编辑一律拒绝。未声明任何网络能力的执行环境（如完全信任的 `none`）不显示网络档位，创建与保存也不提交 `permission`。虚拟机档决定 guest 网卡；本机档 Windows 授 `internetClient`（只公网出站，不授 private network / loopback）、macOS 放行 `network-outbound`、Linux 在断网档用 seccomp 拒绝非 AF_UNIX / AF_NETLINK socket。Windows 未授权 `windows.write_acl` 时容器不装，「本机围栏」不可选（能力判定在 `src/units/business/sandbox/domain/capability.rs`，联网档校验在 `src/units/business/session_ops/service.rs` 的 `ensure_online_allowed`）。
 - **未授权不等于无围栏**：Windows 的容器围栏（路径级可达范围与断网）要授权才装得上；Linux / macOS 的围栏在守门进程里自足，不受授权影响。
 - **围栏要用就征得同意**：Windows 的路径级围栏要写本机权限项，程序**默认不写**——只有显式授权（`settings.yaml` 的 `sandbox.machine.windows.write_acl: true` 或 `SOLOMNI_FENCE_WRITE=1`）才做；授权后每次写入逐条列出并记进台账。
-- 授权台账、启动对账与按条处置的语义见 [docs/kernel/README.md](kernel/README.md)；分层边界见 [ARCHITECTURE.md](architecture.md)。
+- 授权台账、启动对账与按条处置的语义见 [docs/kernel/README.md](kernel/README.md)；分层边界见 [docs/architecture.md](architecture.md)。
 - **首次启动先问一次**：没有 `data/.home/settings.yaml` 时，Windows 上先问是否授权写 ACL；选是就写盘并立即生效（机器级预授在后台补齐），选否不写任何设置。授权后本机围栏才可用；没有授权时创建「本机围栏」会被拒绝。
 - **Web 围栏横幅**：本机缺文件系统围栏或网络围栏时显示，说明「带围栏的执行环境创建时会被拒绝，可以改用无沙箱」；不再有进程级降级开关。
 - 上传同名文件绝不静默覆盖（覆盖 / 改名 / 取消）。
@@ -201,7 +201,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 - **继续**：只有后端判断确实有断点时，才在输入区给出上下文动作——单 agent 上一轮被打断时是「继续」；代理不显示。它**不替你说话**：不会往转录里塞一句"用户：继续"。
 - **停止会话 / 已停止**：从侧栏菜单二次确认后整棵子树不再接受派发与唤醒，输入区收起、只留「启用会话」；这不是终态，也不是删除。
 - 它是会话的上下文动作，不是历史回放的入口（入口是启用）。
-- **基本设置**（写回 `data/.home/settings.yaml`，字段全表见 [REGISTRY_SPEC.md](../rules/specs/registry.md)）：流式传输、思维链显示（渲染在回答上方，**永远默认折叠、点击才展开**）、思考等级标签（默认 off/low/high/max，可追加任意标签）、单次模型调用的超时、上下文用到百分之多少就压缩、可回收缓存的空间预算与保留策略。
+- **基本设置**（写回 `data/.home/settings.yaml`，字段全表见 [rules/specs/registry.md](../rules/specs/registry.md)）：流式传输、思维链显示（渲染在回答上方，**永远默认折叠、点击才展开**）、思考等级标签（默认 off/low/high/max，可追加任意标签）、单次模型调用的超时、上下文用到百分之多少就压缩、可回收缓存的空间预算与保留策略。
 - **存储空间**（设置 → 存储空间）：看构建缓存 / 下载缓存 / 过期可写层 / 日志 / 虚拟根 / 会话 / 模块产物的体积；到上限自动回收一次，不拒绝构建；全局周期回收间隔可设（默认且至少 15 分钟，可关闭周期回收；构建前 headroom 始终启用）；可整卷 / 按模块清理、压缩构建卷；虚拟根可“还原到初始状态”（不备份，红字警告 + 二次确认）。
 - 回档 / 继续 / 改需求只改会话，不改世界；生成过程中的即时播报不写进历史，历史只记定稿后的内容。
 
@@ -217,12 +217,12 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 - 文档结构 → `node run-tests.js --docs` 的文档审查（`tests/gates/docs/`）。
 
 ## 路由
-- 实现与开发规则：[ARCHITECTURE.md](architecture.md)
-- 模块契约：[MODULE_SPEC.md](../rules/specs/module.md)
-- 登记处字段：[REGISTRY_SPEC.md](../rules/specs/registry.md)
-- 项目方向：[PHILOSOPHY.md](philosophy.md)
+- 实现与开发规则：[docs/architecture.md](architecture.md)
+- 模块契约：[rules/specs/module.md](../rules/specs/module.md)
+- 登记处字段：[rules/specs/registry.md](../rules/specs/registry.md)
+- 项目方向：[docs/philosophy.md](philosophy.md)
 - 会话与落盘布局：[docs/session/session-model.md](session/session-model.md)
 - 权限语义：[docs/permission/README.md](permission/README.md)
 - 模块构建：[docs/builds/README.md](builds/README.md)
-- 运行包契约：[RUNTIME_SPEC.md](../rules/specs/runtime.md)
-- 测试规范：[TESTING.md](../rules/testing.md)
+- 运行包契约：[rules/specs/runtime.md](../rules/specs/runtime.md)
+- 测试规范：[rules/testing.md](../rules/testing.md)

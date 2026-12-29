@@ -67,7 +67,7 @@ units/business/maintenance/
 
 ## 七、测试入口
 
-- 测什么层、放哪里、怎么判定按测试门户执行（`TESTING.md`）。
+- 测什么层、放哪里、怎么判定按测试门户执行（`rules/testing.md`）。
 - 新增测试文件必须能从入口追溯到执行位置，否则算孤儿文件（`tests/gates/structure/targets.js`）。
 
 ## 检查

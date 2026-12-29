@@ -1,7 +1,7 @@
 //! 目的：web_search 工具的行为用例——直接起本地 mock HTTP 服务并 spawn Node（不经核心围栏）。
 //! 管：成功解析、请求形状（query/count/need_content）、401 错误、缺参数、响应缺 results。
 //! 不管：配置表单（上一任务）、真实服务商网络（测试禁止）。
-//! 联动：modules/web_search/tools/search.mjs；测试规范见 TESTING.md。
+//! 联动：modules/web_search/tools/search.mjs；测试规范见 rules/testing.md。
 
 use super::prelude::*;
 use crate::tests::scratch;

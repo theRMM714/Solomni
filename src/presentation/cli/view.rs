@@ -196,7 +196,7 @@ pub(super) fn print_roster(faces: &Faces) {
     }
     for (id, caps) in &report.missing {
         term::say(&format!(
-            "[缺运行包] 模块 {} 需要 {}；把包放进依赖文件夹 runtimes/（契约见 RUNTIME_SPEC.md）",
+            "[缺运行包] 模块 {} 需要 {}；把包放进依赖文件夹 runtimes/（契约见 rules/specs/runtime.md）",
             id,
             caps.join("、")
         ));

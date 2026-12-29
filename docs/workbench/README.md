@@ -2,7 +2,7 @@
 
 > 定位：一个会话「在哪儿干活」的契约——工作面形状与寻址、过滤名单与工作台策略契约都在本单元；实现在 `workspace` / `versions`。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/workbench/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 

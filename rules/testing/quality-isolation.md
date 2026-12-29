@@ -132,6 +132,6 @@ node run-hygiene.js --strict-semantic # 高置信语义项有发现即非零（�
 ## 路由
 - 测试层级与 T0 清单：[levels.md](levels.md)
 - 入口与 CI：[execution-ci.md](execution-ci.md)
-- 注释契约：[../../ARCHITECTURE.md](../../docs/architecture.md)
+- 注释契约：[../../docs/architecture.md](../../docs/architecture.md)
 - 开发工具清单：[../../dev-tools.js](../../dev-tools.js)
 - 围栏与内核细则：[../kernel/README.md](../../docs/kernel/README.md)

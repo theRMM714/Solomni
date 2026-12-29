@@ -1,7 +1,7 @@
 //! 目的：执行档位的纯逻辑——承载判定与就绪检测（这一档现在能不能跑）。
 //! 管：虚拟机档的前置条件清单（`Requirement`，含每项怎么补）、共享档选择、本机能否承载虚拟机档。
 //! 不管：执行计划与入口诊断（`catalog` 的 `packages` 与 `modules`）、包库与选包（`packages`）、目录遍历与 guest 启动（`detail/` 与 guest 后端）、会话档案（`session`）、实际的工具进程执行（`tools`）。
-//! 联动：契约见 docs/vm/README.md 与 RUNTIME_SPEC.md；TargetSpec 是 kernel 的共享形状；被 runtime 与呈现层经 api.rs 消费。
+//! 联动：契约见 docs/vm/README.md 与 rules/specs/runtime.md；TargetSpec 是 kernel 的共享形状；被 runtime 与呈现层经 api.rs 消费。
 
 use crate::kernel::ports::HostProbe;
 use crate::units::business::sandbox::api::{GuestAgent, GuestImage, GuestOs};

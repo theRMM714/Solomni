@@ -1,7 +1,7 @@
 //! 目的：配置视图的读、改与冻结。
 //! 管：设置项读取、更新、冻结后的行为。
 //! 不管：登记处（`src/tests/registry.rs`）。
-//! 联动：`REGISTRY_SPEC.md`。
+//! 联动：`rules/specs/registry.md`。
 
 use super::super::builders::*;
 use super::super::prelude::*;

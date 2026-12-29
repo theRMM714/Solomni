@@ -45,6 +45,6 @@
 
 ## 路由
 - 当前能力：[README.md](../README.md)
-- 产品行为：[PRODUCT.md](product.md)
-- 代码规则：[ARCHITECTURE.md](architecture.md)
-- 模块契约：[MODULE_SPEC.md](../rules/specs/module.md)
+- 产品行为：[docs/product.md](product.md)
+- 代码规则：[docs/architecture.md](architecture.md)
+- 模块契约：[rules/specs/module.md](../rules/specs/module.md)

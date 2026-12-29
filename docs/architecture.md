@@ -21,12 +21,12 @@
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
-| 项目方向、承诺与判据 | [PHILOSOPHY.md](philosophy.md) |
-| 产品行为、运行流程与用户旅程 | [PRODUCT.md](product.md) |
-| 测试分层、替身语义、质量门禁与缺口账 | [TESTING.md](../rules/testing.md) |
-| 模块开发与模块产物 | [MODULE_SPEC.md](../rules/specs/module.md)、[docs/builds/README.md](builds/README.md) |
-| 运行包开发与修改 | [RUNTIME_SPEC.md](../rules/specs/runtime.md) |
-| providers、models、agents、settings 登记处 | [REGISTRY_SPEC.md](../rules/specs/registry.md) |
+| 项目方向、承诺与判据 | [docs/philosophy.md](philosophy.md) |
+| 产品行为、运行流程与用户旅程 | [docs/product.md](product.md) |
+| 测试分层、替身语义、质量门禁与缺口账 | [rules/testing.md](../rules/testing.md) |
+| 模块开发与模块产物 | [rules/specs/module.md](../rules/specs/module.md)、[docs/builds/README.md](builds/README.md) |
+| 运行包开发与修改 | [rules/specs/runtime.md](../rules/specs/runtime.md) |
+| providers、models、agents、settings 登记处 | [rules/specs/registry.md](../rules/specs/registry.md) |
 | 会话目录、转录、行结构、回档与压缩 | [docs/session/session-model.md](session/session-model.md) |
 | 提示词键表 | [docs/prompt/prompts.md](prompt/prompts.md) |
 | 工具、会话类型与工具面 | [docs/tools/tools-and-roles.md](tools/tools-and-roles.md) |

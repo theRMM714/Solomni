@@ -277,8 +277,8 @@ config:
 ## 路由
 - 构建的执行、缓存、失败归因与目标环境 → `docs/builds/README.md`
 - 工具执行、路径模型、权限围栏与回报 / 验收 → `docs/tools/tools-and-roles.md`、`docs/permission/README.md`
-- 运行包契约与执行档位 → `RUNTIME_SPEC.md`、`docs/vm/README.md`
-- 供应商 / 模型 / agent / 设置登记处字段 → `REGISTRY_SPEC.md`
-- 模块测试交付、测试层级与缺口账 → `rules/testing/module-delivery.md`、`TESTING.md`
+- 运行包契约与执行档位 → `rules/specs/runtime.md`、`docs/vm/README.md`
+- 供应商 / 模型 / agent / 设置登记处字段 → `rules/specs/registry.md`
+- 模块测试交付、测试层级与缺口账 → `rules/testing/module-delivery.md`、`rules/testing.md`
 - 模块公地清单与加载 → `docs/modules/README.md`
-- 分层、依赖方向与业务边界 → `ARCHITECTURE.md`
+- 分层、依赖方向与业务边界 → `docs/architecture.md`

@@ -1,15 +1,15 @@
 # proxy（核心代理工具）
 
 > 定位：核心代理（`proxy`）的工具面——六个代理工具的载荷与回执、授权判据、幂等账与成员侧执行者；宿主契约 `ProxyHost` 由它声明。
-> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/proxy/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/business/proxy/api.rs`
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
 - 管：**六工具的声明与入参形状**（`src/units/business/proxy/domain/proxy.rs`）：`catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `control_session` / `read_session_messages` 的 `*Args`、`CatalogScope` / `ObserveView` / `ControlAction` 的解析、`resolve_new_session` / `relay` / `observe_request` / `control_request` / `messages_request` / `render_catalog`；拒绝文案是逐字契约。
 - 管：**授权判据**（`Grant` / `authorize`）：没有授予、已过期、越出工具 / 模型 / 会话范围各自一句固定文案——"不能自行授权"是这段代码的性质，不是调用方的约定。
-- 管：**产物索引限额**（`ARTIFACT_LIMIT` / `cap_artifacts`）：`observe_session` 的 artifacts 略去 `node_modules` / `target` / `.git` / `__pycache__` / `.venv` / `venv` 等依赖或构建目录，最多列 200 条；`Snapshot.artifacts_total` 给过滤前的真实总数。`full` 视图不会因数千条依赖路径爆量。
-- 管：**执行面与幂等账**（`src/units/business/proxy/service/proxy.rs` 的 `ProxyTools::call`）：非代理工具与总表里没有的工具如实拒绝 → schema 校验与默认值 → 参数形状 → 幂等账（键 = 工具名 + `request_id`）→ 授权 → 交宿主；`create_session` / `send_session_message` / `control_session` 进幂等账，`observe_session` / `read_session_messages` 只读不进。
+- 管：**产物索引限额**（`ARTIFACT_LIMIT` / `cap_artifacts`）：`observe_session` 的 artifacts 略去 `node_modules` / `target` / `.git` / `__pycache__` / `.venv` / `venv` 等依赖或构建目录；`Snapshot.artifacts_total` 给过滤前的真实总数。
+- 管：**执行面与幂等账**（`src/units/business/proxy/service/proxy.rs` 的 `ProxyTools::call`）：`create_session` / `send_session_message` / `control_session` 进幂等账（键 = 工具名 + `request_id`，重试不产生第二个副作用），`observe_session` / `read_session_messages` 只读不进；未授权时不产生任何外部动作。
 - 管：**成员侧执行者** `ProxyHandler`（`kernel::ports::ToolHandler`）：代理会话那一回合把这六个工具接到 `ProxyTools` 上，其余工具不认领。
 - 管：**宿主契约** `ProxyHost`（`src/units/business/proxy/api.rs`）：`catalog` / `create_session` / `send` / `observe` / `control` / `messages` 六个动作；方法注释即约束（只读动作不推进、建会话不留半成品、失败如实回报）。
 - 不管：真实会话动作、命令队列与生成——生产宿主是 `runtime` 的 `ProxyBridge`（`src/units/business/runtime/service/bridge.rs`），装配在 `src/units/business/runtime/service/handle.rs` 的 `inject_proxy_handler`。
@@ -26,14 +26,6 @@
 - 经 `::api` 用到：`permission`、`registry_model`、`session_model`、`tools`、`transcript`
 - 谁在用我：`runtime`
 - **不引用 `runtime`**：两者同为 `usecase`，`runtime` 已向下指向 `proxy`，反向引用会成环（`units.yaml`）。
-
-## 一、一次工具调用的顺序
-
-- 认领：`is_proxy_tool` 只认六个名字；不是代理工具 → `不是代理工具：{名字}`。工具总表里没有 → `工具总表里没有这个工具：{名字}`。
-- 参数：声明里的 schema 先校验（`arg_fault_text`），再补默认值；JSON 不合法 → `{名字} 的参数不是合法 JSON：{原因}`；形状不对 → `{名字} 的参数形状不对：{原因}`。
-- 幂等：写动作先查账（键 = 工具名 + `request_id`），命中就原样回上次的回执——重试不会建出第二个会话。
-- 授权：`authorize` 在**碰宿主之前**判；拒绝时不产生任何外部动作（`FakeProxyHost` 的日志为空是这条的测试判据）。
-- 宿主：只有通过了上面四步才调 `ProxyHost`；`send_session_message` 逐目标转达并回 `{sent, failed}`，失败不清成功项。
 
 ## 改动本单元时必须同步
 

@@ -54,7 +54,7 @@ function binLocked(p) {
 }
 
 function runTests(cargoEnv) {
-  // 测试总入口（见 TESTING.md）：环境已备好，交给 run-tests.js 逐层跑。
+  // 测试总入口（见 rules/testing.md）：环境已备好，交给 run-tests.js 逐层跑。
   log("running the test battery (node run-tests.js)");
   const r = spawnSync(process.execPath, [path.join(ROOT, "run-tests.js")], {
     cwd: ROOT,

@@ -1,7 +1,7 @@
 //! 目的：装配主体——把端口接成入站面、把各单元接起来，产出启动尾部要消费的 Booted 与视图盘租约。
 //! 管：各单元的端口选型、适配器构造与依赖顺序；唯一允许 new 具体适配器的地方。
 //! 不管：参数解析（entry/args）、命令分派与主循环（entry/boot_tail）、业务用例。
-//! 联动：入口 main 调用；契约见 ARCHITECTURE.md 的「根」。
+//! 联动：入口 main 调用；契约见 docs/architecture.md 的「根」。
 
 use crate::entry::assembly::ViewDriveLease;
 use crate::presentation::faces::Faces;

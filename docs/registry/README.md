@@ -1,6 +1,6 @@
 # registry（登记处）
 > 定位：供应商 / 模型 / agent / 设置四份 yaml 的内存形态、解析链、写面与探测行为（值形态——agent、供应商、模型与思考档位——在 `pure` 的 [`registry_model`](../registry-model/README.md)）。
-> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/catalog/registry/api.rs`
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/business/catalog/registry/api.rs`
 
 ## 管什么 / 不管什么
 - 管：四份 yaml 的内存形态与用例、解析链（含思考强度目录与模型映射）、agent 登记处的写用例与代拟名单落地、密钥回显边界。
@@ -19,35 +19,23 @@
 - 谁在用本子业务：`conversation`、`entry`、`lifecycle`、`presentation`（`Faces.registry` 的 `RegistryOps`）、`runtime`、`turn`（`env` / `turn`）、`turn_state`、`session_ops`
 
 ## 一、工具调用探测（`--probe-tools`）
-- 把"支不支持 function calling"变成事实，而不是靠猜：命令行跑 `solomni --probe-tools <模型 id>`。
-- 适配层发两条最小请求对比：不带工具声明的、带工具声明的。
-- 不带就失败 → 如实报"通道本身没打通"（不当成"不支持工具调用"）。
-- 带工具声明被拒（附供应商原话）→ 判不支持，并把 `tools` 写回 `envelope`。
-- 返回了工具调用 → 判支持，并把 `tools` 写回 `native`。
-- 带了声明但这次没发起调用 → 判无法判定，只报事实、不改登记处（由用户决定填哪个）。
-- 只有确凿的结论才会写回 `models.yaml`；无法判定时绝不替用户拍板。
+- 把"支不支持 function calling"变成事实：命令行跑 `solomni --probe-tools <模型 id>`，适配层实测通道并如实报结论（支持 / 不支持 / 无法判定，`llm::api::ProbeOutcome`）。
+- 写回只发生在一格：显式选了信封（`envelope`）但实测支持原生 → 把 `tools` 升级为 `standard` 并落盘（`src/units/business/catalog/registry/service.rs` 的 `probe_model_tools`）；`standard` / `shell-only` 不被探测改写，不支持或无法判定只报事实、不改登记处，绝不替用户拍板。
 
 ## 二、发送形状探测（`--probe-shape`，动作 `probe_request_shape`）
 
-- 探"发给供应商的请求形状，这家收不收、模型用不用得上"：命令行跑 `solomni --probe-shape <模型 id>`。
-- 适配层把每种形状各发一次，**形状自带要带的 `tools` 声明**，判据分三组（`llm::api::ShapeCheck`）：
-  - **回放历史**：基线是现在线上真在用的文本回放，其余是 `assistant` 带 `tool_calls` + `role=tool` 结果的可判定变体（正文空串 / null / 有正文 / 结果消息带 name）。第二判据 = 回答带回工具结果里的本次编号才算读懂（收了不等于看懂了）。
-  - **声明可调用**：`declared-unused`（声明在 `tools` 里、这段历史从没调用过它）、`text-schema-decl`（**只在正文写 schema、不在 `tools` 里**）、`text-schema-decl-with-tool`（两者都给）。第二判据 = 响应里出现指向目标工具的**结构化** `tool_calls`；正文提到工具名不算。
-  - **配对容忍**：`orphan-tool-msg`（`role=tool` 没有前置调用）、`assistant-toolcalls-unanswered`（带 `tool_calls` 却没有结果）。没有第二判据，只报端点收不收。
-- 形状表与自检在 `src/units/business/llm/detail/protocol/openai.rs` 的 `probe_shapes`；判据实现与报告在 `src/units/business/llm/detail/http_probe.rs`。
-- **结论按通道记名，不写成全局事实**（判据 `src/tests/detail/http.rs` 的 `shape_probe_scores_each_group_by_its_own_criterion`；取证命令 `solomni --probe-shape <模型 id>`）：配对类容忍度各家不同——已登记的 `dsv4.11017` 对不配对的历史照收不改，而 OpenAI / Anthropic / DeepSeek / Ollama 一侧的记录都是直接拒。
-- 它不改登记处：只报事实，采不采用由人定。
+- 探"发给供应商的请求形状，这家收不收"：命令行跑 `solomni --probe-shape <模型 id>`；形状表与自检在 `src/units/business/llm/detail/protocol/openai.rs` 的 `probe_shapes`，判据实现与报告在 `src/units/business/llm/detail/http_probe.rs`（判据分组 `llm::api::ShapeCheck`）。
+- **结论按通道记名，不写成全局事实**（判据 `src/tests/detail/http.rs` 的 `shape_probe_scores_each_group_by_its_own_criterion`）；不改登记处，只报事实，采不采用由人定。
 - 界面上：模型登记里那两行按钮（测工具调用 / 测发送形状）走的就是这两个探测（动作 `probe_model_tools` / `probe_request_shape`），结论逐项显示。
 
-## 三、保存闸门（原生形态）
+## 三、保存闸门（标准形态）
 
-- 原生形态的模型在**保存前**实测三件事：通道基线（不带 tools）、带 tools 的最小调用、**回放历史**那一组形状。
-- 只有「明确支持 + 至少一种回放历史形状被接受」才落盘；明确不支持 / 无法判定 = **不保存**，只如实报原因，不静默降级成手写信封，也不引导用户改信封。声明类与配对类候选是取证用的，**顶替不了这道闸**——一条对悬挂调用照收的通道，未必收得下线上真会发的那份历史。
-- 手写信封是用户显式选择：**不测试，直接保存**（通道是否可用由使用者自己负责）。
+- 标准形态（`standard` / `shell-only`）的模型在**保存前**必须实测：通道支持原生工具调用 + 至少一种**回放历史**形状被接受，才落盘；不支持或无法判定 = **不保存**，如实报原因，不静默降级成手写信封（`src/units/business/catalog/registry/service.rs` 的 `save_model`）。
+- 手写信封（`envelope`）是用户显式选择：**不测试，直接保存**（通道是否可用由使用者自己负责）。
 - 所有写入口（Web 模型表单、CLI、`upsert_model` 动作）都走同一道闸（`RegistryOps::upsert_model`），不各写一份。
 
 ## 四、写回与写面
-- 探测写回只发生在 `--probe-tools`：`envelope` / `native` 都写回 `models.yaml` 的 `tools`；`--probe-shape` 永不写回。
+- 探测写回只发生在 `--probe-tools` 的「信封升级标准」一格（见「一」）；`--probe-shape` 永不写回。
 - 写面（登记 / 移除 / 设核心默认 / 探测 / 改设置）以统一命令目录里的命令暴露（`各单元的 commands.yaml`），执行体在 `src/units/business/runtime/service/action.rs` 的 `execute_registry`。
 - 这些命令不在任何会话模式固定工具组或工作台策略工具组里，普通 Agent 工具面不含它们；只有会话声明显式把对应 id 纳入工具组时才会进面。
 - 改一个写方法要同时改命令目录、执行体与前端调用点。

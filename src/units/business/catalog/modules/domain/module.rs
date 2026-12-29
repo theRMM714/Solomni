@@ -1,7 +1,7 @@
 //! 目的：模块打包契约（`module.yaml`）与清单的纯逻辑。
 //! 管：契约类型（`ModuleManifest` / `ToolDecl` / `ServiceDecl` / `SecretDecl`）、校验、`listing`。
 //! 不管：参数声明的形状（在 `registry_model`）；目录遍历（在 `detail/`）；身份块渲染（归 `session`）；模型/供应商偏好（会话级决定）。
-//! 联动：契约文档见 MODULE_SPEC.md；由 `detail/fs_modules.rs` 调校验、`api.rs` 对外重导出。
+//! 联动：契约文档见 rules/specs/module.md；由 `detail/fs_modules.rs` 调校验、`api.rs` 对外重导出。
 
 use crate::units::pure::registry_model::api::Param;
 use serde::Deserialize;
@@ -30,7 +30,7 @@ pub struct ModuleManifest {
     #[serde(default = "default_true")]
     pub enabled: bool,
     /// 目的：运行能力声明：本模块的工具需要哪些运行包能力（如 python / node / bash / cc / gcc；能力名只允许小写字母、数字与 `- _ .`）。
-    ///   只声明能力名，不写版本——版本由用户在会话的执行档位里定（见 units/business/workspace/domain/exec.rs 与 RUNTIME_SPEC.md）。
+    ///   只声明能力名，不写版本——版本由用户在会话的执行档位里定（见 units/business/workspace/domain/exec.rs 与 rules/specs/runtime.md）。
     #[serde(default)]
     pub runtimes: Vec<String>,
     /// 目的：外部工具表：工具名 → 该工具的声明（启动命令 + 可选的参数契约）。

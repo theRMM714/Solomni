@@ -1,7 +1,7 @@
 //! 目的：guest 的纯逻辑——镜像布局判定与挂载清单。
 //! 管：一份 guest 镜像是不是可用、宿主根到 guest 的挂载清单。
 //! 不管：进程的启停与命令通道（detail/ 的引擎与通道）、引擎参数（detail/ 的适配器）。
-//! 联动：被 service.rs 与 detail/ 消费；契约见 docs/vm/README.md 与 RUNTIME_SPEC.md。
+//! 联动：被 service.rs 与 detail/ 消费；契约见 docs/vm/README.md 与 rules/specs/runtime.md。
 
 use crate::kernel::api::fence::{Access, FencePlan, Reach};
 use crate::kernel::api::path_bridge::PathBridge;

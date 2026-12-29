@@ -1,7 +1,7 @@
 //! 目的：本机档 `--build` 真用 `runtimes/` 里的包——真实二进制、真实围栏、真实 PATH。
 //! 管：包 `bin/` 注入构建命令的 PATH；缺包如实拒绝并说清缺什么。
 //! 不管：虚拟机档构建（在 `src/tests/diagnostics.rs` 与 vm 目标）、包选型纯逻辑（`src/tests/packages.rs`）。
-//! 联动：契约见 RUNTIME_SPEC.md；被测入口是产品二进制的 `--build`。
+//! 联动：契约见 rules/specs/runtime.md；被测入口是产品二进制的 `--build`。
 
 use crate::probe::{bin, scratch};
 use std::process::Command;

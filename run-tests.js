@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 测试总入口（见 TESTING.md）：**薄编排**——参数解析、车道 / 步骤选择、依赖调度、步骤渲染、报告写一次。
+ * 测试总入口（见 rules/testing.md）：**薄编排**——参数解析、车道 / 步骤选择、依赖调度、步骤渲染、报告写一次。
  * 质量门禁的判定在 tests/gates（registry 是唯一清单，纯文本、只读）；子进程 / 环境 / 步骤框架 / 报告在 tests/lib。
  * 选择性执行：--list 查清单、--only=<gate|lane|step> 只跑需要的那几项、--changed 按 git 影响面反查。
  * 任意子集**不写 target/test-report.json、不打 TEST-REPORT-***：报告只由车道级运行产出，验收只认车道。
