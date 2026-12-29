@@ -1372,6 +1372,143 @@ async function ensureDevZig(yes) {
   return devZigReady(dep);
 }
 
+/** 目的：清单里某个开发工具（crates 段）的预编译下载身份：版本 + 本平台下载源。 */
+function devCrateDep(name) {
+  const entry = require("./dev-tools.js").crates.find((c) => c.name === name);
+  if (!entry || !entry.version || !entry.sources) return null;
+  const source = entry.sources[TARGET_KEY];
+  // 清单登记的下载源必须在 links.yaml 里真有：两处名字对不上就如实返回 null（调用方如实报缺），不猜。
+  if (!source || !Object.prototype.hasOwnProperty.call(LINKS, source)) return null;
+  return { name: entry.name, version: entry.version, source };
+}
+
+/**
+ * 目的：开发工具已装好 = 二进制在场且版本旁证与清单一致。
+ * 为什么用旁证而不是跑 --version：安装链要在三种宿主的自检夹具里可验（假二进制不必可执行）；
+ *   旁证由通过 sha256 闸的安装写入，记的就是装进去的那个版本。旧装法没有旁证 = 缺，换装成钉住版本。
+ */
+function devCrateReady(dep) {
+  if (!dep) return false;
+  const bin = path.join(TOOLS, "bin", dep.name + (IS_WIN ? ".exe" : ""));
+  const marker = bin + ".version";
+  return fs.existsSync(bin) && fs.existsSync(marker) &&
+    fs.readFileSync(marker, "utf8").trim() === dep.version;
+}
+
+/** 目的：在解包目录里找工具二进制（上游包有的带一层目录、有的平铺，递归找名字精确匹配）。 */
+function findCrateBin(rootDir, name) {
+  const wanted = IS_WIN ? name + ".exe" : name;
+  const walk = (dir, depth) => {
+    if (depth > 4) return null;
+    const subdirs = [];
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) subdirs.push(p);
+      else if (e.name === wanted) return p;
+    }
+    for (const d of subdirs) {
+      const found = walk(d, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  };
+  try { return walk(rootDir, 0); } catch (e) { return null; }
+}
+
+/**
+ * 目的：把清单钉住版本的开发工具预编译包装进 .tools/bin（与 Zig 同一条完整性闸）。
+ * 约束：先过 sha256 闸再解包；解到临时目录、找到二进制才替换旧文件；装完写版本旁证、删归档。
+ */
+function installDevCrate(dep) {
+  const url = link(dep.source);
+  const want = link(dep.source + ".sha256").toLowerCase();
+  const binDir = path.join(TOOLS, "bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  const zip = url.endsWith(".zip");
+  const archive = path.join(TOOLS, "dev-" + dep.name + (zip ? ".zip" : ".tar.gz"));
+  // 上次中断留下的归档只要校验值对就直接用：不重复下载。
+  if (fs.existsSync(archive) && sha256File(archive) === want) {
+    log("reusing verified archive " + path.relative(ROOT, archive));
+  } else {
+    fs.rmSync(archive, { force: true });
+    log("downloading " + url);
+    if (!download(url, archive, false)) {
+      throw new Error("下载没有完成（网络中断？）。重跑会续用校验通过的归档，否则重下整份。");
+    }
+    verifyArchiveHash(archive, dep, url, want);
+  }
+  const tmp = path.join(TOOLS, "dev-" + dep.name + ".tmp-" + process.pid);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  log("extracting " + dep.name + "...");
+  // Windows 一律用 System32 的 bsdtar 全路径（与 Zig 解包同一口径）；zip 解不开才退 PowerShell。
+  const tar = zipTar();
+  const extracted = tar ? spawnSync(tar, ["-xf", archive, "-C", tmp], { stdio: "inherit" }) : { status: 1 };
+  if (extracted.error || extracted.status !== 0) {
+    if (!(IS_WIN && zip)) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      throw new Error("解包 " + archive + " 失败：检查系统 tar（Linux / macOS 都应有）。");
+    }
+    runPS("Expand-Archive -Force '" + archive + "' -DestinationPath '" + tmp + "'");
+  }
+  const bin = findCrateBin(tmp, dep.name);
+  if (!bin) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    die("解出的包里找不到 " + dep.name + " 可执行文件：" + path.relative(ROOT, tmp));
+  }
+  const dest = path.join(binDir, dep.name + (IS_WIN ? ".exe" : ""));
+  fs.copyFileSync(bin, dest);
+  if (!IS_WIN) fs.chmodSync(dest, 0o755);
+  fs.writeFileSync(dest + ".version", dep.version + "\n");
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(archive, { force: true });
+  log("dev tool ready: " + path.relative(ROOT, dest) + " " + dep.version);
+}
+
+/**
+ * 目的：上游没发本平台预编译时的退路——钉住清单版本源码编译（如 cargo-deny 的 Intel macOS）。
+ * 约束：与预编译同一落点（.tools/bin）与版本旁证；--locked --version 钉住版本，不装 latest；
+ *   cargo 用调用方给的项目内环境（commandEnv），不拿宿主 PATH 上的工具链编。
+ */
+function installDevCrateFromSource(entry, commandEnv) {
+  log(entry.name + "：本平台（" + TARGET_KEY + "）无预编译源，cargo install --version " + entry.version);
+  const r = spawnSync("cargo",
+    ["install", "--locked", "--root", TOOLS, "--version", entry.version, entry.name],
+    { stdio: "inherit", env: commandEnv || process.env });
+  if (r.error || r.status !== 0) throw new Error("cargo install 失败（退出 " + r.status + "）");
+  const dest = path.join(TOOLS, "bin", entry.name + (IS_WIN ? ".exe" : ""));
+  if (!fs.existsSync(dest)) throw new Error("cargo install 报成功但二进制不在：" + path.relative(ROOT, dest));
+  fs.writeFileSync(dest + ".version", entry.version + "\n");
+  log("dev tool ready: " + path.relative(ROOT, dest) + " " + entry.version);
+}
+
+/**
+ * 目的：征得同意后装好清单里的开发工具；返回是否可用。
+ * 约束：必装 / 可选由调用方（setup-dev.js）按清单判；这里只负责装与如实回报。
+ *   有本平台预编译源走 sha256 闸；没有才走钉住版本的源码编译退路。
+ */
+async function ensureDevCrate(name, yes, commandEnv) {
+  const entry = require("./dev-tools.js").crates.find((c) => c.name === name);
+  if (!entry || !entry.version) {
+    log("dev-tools.js 没有登记 " + name + " 的版本：装不了，如实报缺");
+    return false;
+  }
+  const identity = { name: entry.name, version: entry.version };
+  if (devCrateReady(identity)) return true;
+  const dep = devCrateDep(name);
+  const ans = await ask("装 " + name + " " + entry.version +
+    (dep ? "（预编译，几 MB）" : "（本平台无预编译源，源码编译）") + " 到 .tools/bin 吗？[y/N] ", { yes });
+  if (ans === null || ans.trim().toLowerCase() !== "y") return false;
+  try {
+    if (dep) installDevCrate(dep);
+    else installDevCrateFromSource(entry, commandEnv);
+  } catch (e) {
+    log(name + " 没有装好：" + e.message);
+    return false;
+  }
+  return devCrateReady(identity);
+}
+
 /**
  * 目的：给一条交叉目标算出跑 clippy 要的 C 编译器环境变量（cc-rs 认 CC_<下划线三元组> 这套）。
  * 为什么必须成对给：ring 等 C 依赖既编译也要归档；只给 CC 时归档器按宿主默认，跨架构会错。
@@ -1704,6 +1841,6 @@ async function main() {
 
 // 只导出入口层（dev.js / setup-dev.js / start.js / 门禁的 tests/lib/proc.js）真正用到的这些；
 // 路径常量、下载与安装细节是这个文件自己的实现。readToolchainDep / installIdentity 供自检钉住跨语言身份口径。
-module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, osKey: OS_KEY, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile, devZigDep, devZigReady, ensureDevZig, crossCC, meetsRustVersion, requiredRustVersion };
+module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, osKey: OS_KEY, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile, devZigDep, devZigReady, ensureDevZig, devCrateDep, devCrateReady, ensureDevCrate, crossCC, meetsRustVersion, requiredRustVersion };
 
 if (require.main === module) main();

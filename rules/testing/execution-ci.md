@@ -22,7 +22,7 @@ node dev.js run -- <命令…>   # 透传：任意命令用同一份项目内环
 
 - **命令只经入口跑**：`node dev.js …` / `node run-tests.js` / `node start.js` 都注入同一份环境解析；`node dev.js run -- <命令…>` 是唯一透传口（任意命令——cargo、rustfmt、clippy、node、cc——环境、缓存与临时目录不变）。**宿主环境必须显式**：`node dev.js --ambient run -- <命令…>` 才改用宿主工具链与环境，并在 stderr 说明缓存与临时目录可能落到项目外；它只给对照排查用，验收不认。
 - **入口 node 也统一项目内**：`run-tests.js` / `dev.js` / `start.js` / `setup-dev.js` / `tests/ci-e2e.mjs` / `tests/coverage.mjs` 启动时项目内 node（active.json 解析出的 `nodeBin`）在场即 re-exec 到它（`SOLOMNI_NODE_REEXEC` 守卫防循环），下游所有 `process.execPath` 随之统一；宿主 node 只点火（与 cargo 同构）。项目内 node 缺失或起不来：如实回退宿主继续。CI e2e 入口的环境与门禁同源（`tests/lib/proc.js` 的 `buildEnv`：env.js 解析 + 项目内工具链与 `.tools/bin` 前置 + 临时钉项目内 + 围栏开关）。
-- **要在终端直接敲 `cargo`，先按 `env.js` 注入环境**：`CARGO_HOME=platform/<os>/cargo`、`RUSTUP_HOME=platform/<os>/rustup`（借用 PATH 上的 rustup proxy 时保留系统的 `RUSTUP_HOME`——它靠这个找 toolchain）、`TMPDIR` / `TMP` / `TEMP`=`target/tmp`、`PATH` 前置 `platform/<os>/cargo/bin`、`.tools/toolchains/active.json` 登记的项目内工具链 bin（python / node / cc，判据与产品侧 `src/entry/toolchains.rs` 的 compose 同一套：target 相符、bin 只认相对普通组件且目录在场、工具 env 非空键值导出）、Windows GNU 的 `.tools/mingw64/bin` 与 POSIX 项目内 Zig cc 的 `.tools/toolchains/<target>/cc/<version>/bin`（门禁另外前置 `.tools/bin`，`cargo install --root .tools` 装的工具在那里）；宿主 PATH 垫底如实回退。具体值以 `node env.js` 的解析结果为准（机器可读：`node env.js --print-env`，含 `nodeBin` 与工具链在场事实）；IDE / rust-analyzer 同配置。
+- **要在终端直接敲 `cargo`，先按 `env.js` 注入环境**：`CARGO_HOME=platform/<os>/cargo`、`RUSTUP_HOME=platform/<os>/rustup`（借用 PATH 上的 rustup proxy 时保留系统的 `RUSTUP_HOME`——它靠这个找 toolchain）、`TMPDIR` / `TMP` / `TEMP`=`target/tmp`、`PATH` 前置 `platform/<os>/cargo/bin`、`.tools/toolchains/active.json` 登记的项目内工具链 bin（python / node / cc，判据与产品侧 `src/entry/toolchains.rs` 的 compose 同一套：target 相符、bin 只认相对普通组件且目录在场、工具 env 非空键值导出）、Windows GNU 的 `.tools/mingw64/bin` 与 POSIX 项目内 Zig cc 的 `.tools/toolchains/<target>/cc/<version>/bin`（门禁另外前置 `.tools/bin`，`setup-dev.js` 预编译装的开发工具在那里）；宿主 PATH 垫底如实回退。具体值以 `node env.js` 的解析结果为准（机器可读：`node env.js --print-env`，含 `nodeBin` 与工具链在场事实）；IDE / rust-analyzer 同配置。
 - **未注入就不要敲**：裸 shell 的 `cargo build/test/fmt/clippy/install` 会用 PATH 上的系统工具链（Windows 多为 msvc，缺 `link.exe`；门禁与 CI 用项目内 GNU），缓存与临时目录也会落到项目外（项目外写零容忍，见 [quality-isolation.md](quality-isolation.md) 的「项目外写」）；只把 `platform/<os>/cargo/bin` 加进系统 PATH 却不给 `RUSTUP_HOME`、用 ambient cargo 装东西，同样不成立。
 - **原因**：①工具链一致性——不注入就用 PATH 上的系统工具链（Windows 多为 msvc）；②项目外写零容忍——`CARGO_HOME`、临时目录必须钉在项目内（[quality-isolation.md](quality-isolation.md) 的「项目外写」）；③门禁解析器与 CI 用同一份环境（[env.js](../../env.js)），手工绕开会让本地结论与 CI 对不上。
 
@@ -72,7 +72,7 @@ node run-tests.js
 14. 开发回路自检（`tests/dev-loop.mjs`：`dev.js` 的子命令表与"环境没就绪就如实拒绝"）；
 15. 依赖哈希工具自检（`tests/pins-tool.mjs`：`pins.js` 的台账解析 / 来源推导 / 原地重写；不碰网络）；
 16. 变更分流自检（`tests/ci-changes.mjs --self-test`：`code_changed` / `docs_changed` 两个谓词、`include_str!/include_bytes!` 文档消费、失败兜底）；
-17. 环境引导自检（`tests/env-bootstrap.mjs`：`env.js` 的下载 / 续传 / 结构判定 / sha256 闸、**借用门槛**与 **Zig cc 自举**，见下文；MinGW 仅 Windows 真跑，Zig 仅 Linux / macOS 真跑，时限 5 分钟）；
+17. 环境引导自检（`tests/env-bootstrap.mjs`：`env.js` 的下载 / 续传 / 结构判定 / sha256 闸、**借用门槛**、**Zig cc 自举**与**开发工具预编译安装链**，见下文；MinGW 仅 Windows 真跑，Zig 仅 Linux / macOS 真跑，时限 5 分钟）；
 18. 突变工作流自检（`tests/mutation-workflow.mjs`：plan 落盘的 `matrix` 是对象且被 workflow 消费、分片 0 起（k<n）、数变异体的管道缓冲、**没有分片报告必须失败**、**缺片必须判红**、发布 job 先确认报告再重建分支）；
 19. 存在编排器时运行 `L4 端到端`（编排器会**现场构建 indexer**：编译器版本进日志，构建失败即失败；`--skip-e2e` 时这一步整步不出现）；
 20. `T0 项目外写`（快照项目外缓存根，新增 / 变化即硬失败；顺带清理系统临时目录里上次崩溃残留的 `solomni-*`）；
@@ -125,7 +125,7 @@ node run-tests.js
 
 ### 环境引导自检（`tests/env-bootstrap.mjs`）
 
-- `env.js` 跑在门禁与产品**之前**（`start.bat` / `node env.js setup`）：它坏了等于用户装不上环境。这条自检用**真实子进程**（`<临时根>/env.js setup --yes`）+ **本地应答源**把 Windows 的 MinGW 引导链逐条钉住，并钉住**借用门槛**（借来的 cargo 能打印版本但构建不了、或低于根 Cargo.toml 的 `rust-version` 时必须拒绝借用）；POSIX 上把 Linux / macOS 的 Zig cc 引导链逐条钉住（宿主 cc 可用时零下载、缺失且同意后才装、无 TTY 不下载、sha256 闸、`--target=` 翻译、macOS 缺 CLT 的准确前置）；只写 `target/test-scratch/`、不碰外网、不装 Rust（假 cargo / rustc）。另跑一次只读的 `node env.js` 自诊断：状态里必须始终有 `build:` 结论，借用不可用时明说"不借用"；并钉住工具链注入判据（active.json → PATH 前置 / `nodeBin` / 在场事实：target 不符不注入、不安全或不在场的 bin 不进 PATH、未登记回退宿主）、python/node 安装链（同意闸、sha256 闸、探针闸、台账身份、active.json 登记、在场跳过）、跨语言安装身份钉住（与 Rust `install_identity` 共享常量）与入口 re-exec（项目内 node 接管 / 守卫防循环 / 未登记与起不来回退宿主）。原样跑它：`node tests/env-bootstrap.mjs`。
+- `env.js` 跑在门禁与产品**之前**（`start.bat` / `node env.js setup`）：它坏了等于用户装不上环境。这条自检用**真实子进程**（`<临时根>/env.js setup --yes`）+ **本地应答源**把 Windows 的 MinGW 引导链逐条钉住，并钉住**借用门槛**（借来的 cargo 能打印版本但构建不了、或低于根 Cargo.toml 的 `rust-version` 时必须拒绝借用）；POSIX 上把 Linux / macOS 的 Zig cc 引导链逐条钉住（宿主 cc 可用时零下载、缺失且同意后才装、无 TTY 不下载、sha256 闸、`--target=` 翻译、macOS 缺 CLT 的准确前置）；只写 `target/test-scratch/`、不碰外网、不装 Rust（假 cargo / rustc）。另跑一次只读的 `node env.js` 自诊断：状态里必须始终有 `build:` 结论，借用不可用时明说"不借用"；并钉住工具链注入判据（active.json → PATH 前置 / `nodeBin` / 在场事实：target 不符不注入、不安全或不在场的 bin 不进 PATH、未登记回退宿主）、python/node 安装链（同意闸、sha256 闸、探针闸、台账身份、active.json 登记、在场跳过）、跨语言安装身份钉住（与 Rust `install_identity` 共享常量）、入口 re-exec（项目内 node 接管 / 守卫防循环 / 未登记与起不来回退宿主）与开发工具预编译安装链（`ensureDevCrate`：sha256 闸、版本旁证、同意闸、未登记报缺、无预编译源退钉住版本源码编译）。原样跑它：`node tests/env-bootstrap.mjs`。
 
 | 场景 | 判据 |
 | --- | --- |
@@ -152,8 +152,15 @@ node run-tests.js
 | python/node 归档缺探针 | 退出 1、报探针缺失、不替换安装目录、临时目录清掉 |
 | 安装身份跨语言钉住 | 同一份合成清单与 Rust `install_identity` 算出同一指纹（常量与 `src/units/business/provision/domain.rs` 的 `install_identity_is_pinned_across_languages` 共享） |
 | 入口 re-exec | 项目内 node 在场入口改由它跑；守卫在场不再 re-exec；未登记 / 项目内 node 起不来照宿主继续并如实报 |
+| 开发工具首装 | 过 sha256 闸、二进制落 `.tools/bin`、版本旁证（`<二进制>.version`）记清单版本、装完删归档、只请求一次 |
+| 开发工具版本一致 | 零请求直接可用 |
+| 开发工具版本不符 | 旁证与清单不符即换装，旁证更新到新清单版本 |
+| 开发工具 sha256 不符 | 退出 1、报台账值 / 实际值、保留归档 |
+| 开发工具无同意 | 无 TTY 不下载，如实返回不可用 |
+| 开发工具未登记 | 清单没有该工具：如实报缺，不猜、不下载 |
+| 开发工具无预编译源 | 退路 `cargo install --locked --version <清单版本>`，同一落点与版本旁证，不走预编译下载源（POSIX 夹具验） |
 
-- dlltool 只在 Windows、Zig 引导只在 POSIX：各自平台缺的另一条路如实 `[探针]` 跳过，不算通过。
+- dlltool 只在 Windows、Zig 引导只在 POSIX：各自平台缺的另一条路如实 `[探针]` 跳过，不算通过。开发工具的源码编译退路只在 POSIX 夹具验（Windows 夹具执行不了假 cargo.exe，打探针）。
 - **引导链分工**：`env.js` 做 Rust / MinGW / Zig cc / Python / Node 引导（`node env.js setup`）——运行前提与 Rust 同等待遇：缺就征得同意装进项目内（无 TTY 无 `--yes` 不下载），装完写产品台账身份（`data/.vm/state/deps.json`，与 Rust `install_identity` 逐字节同口径，两侧各有钉住用例）并合并登记 `active.json`；同时把 `active.json` 登记的项目内 python / node / cc bin 前置进门禁与启动器子进程的 PATH（判据同产品侧 compose）。产品 `node start.js --provision --ensure=toolchain --yes` 仍是运行期用户的补齐入口（`kind: toolchain` 组别名只补缺项，按探针 + 台账身份判已装，全齐时打印「没有缺项，无需补齐」且不联网）；两条路共用同一安装路径与清单，产品补齐时按磁盘在场项重写 `active.json`。
 
 ### 依赖哈希检查（`pins.js`）
@@ -377,7 +384,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 
 - `workflow_dispatch` 的 `clean` 输入（`true`）跳过缓存恢复，按干净机器跑；PR 触发没有这个输入，缓存照用。缓存覆盖**项目内**路径，分两份：**工具链缓存**（`platform/<os>/rustup`、`platform/<os>/cargo/bin`、`.tools/toolchains`、`.tools/mingw64`、`.tools/bin`；key = `Cargo.toml`（rust-version）+ `dependencies.yaml` + `links.yaml` + `dev-tools.js` 哈希，不给 restore-keys——半套工具链比全新安装更坏；`cargo/bin` 里的 rustup 代理与 `rustup/` 里的工具链同进同出，只恢复一半时项目内 `cargo` 能打印版本却选不出 toolchain）；由 `cache-seed.yml` 与 `quality` 在未命中时保存（quality 在各 ref 按当前 ref 的作用域保存；e2e / coverage / mutants 只恢复，免得空 `.tools/bin` 抢住同 key）；**依赖与编译产物缓存**（`platform/<os>/cargo/registry`、`platform/<os>/cargo/git`，以及 `target/debug`；primary key = `Cargo.lock` 哈希 + `github.sha`，restore-keys 先按同一 lock 找旧提交、再回退 `cargo-` 前缀；e2e 浏览器缓存同样用 `package-lock.json` 哈希 + `github.sha` + 同前缀回退）。**不缓存 `target/` 根**（报告与日志必须来自本次运行）。
 - **恢复与保存拆开**：所有 ref 都用 `actions/cache/restore`（PR 也能恢复 main 的缓存）；`cache-hit` 为 false（primary 未命中，可能只是从 main / 旧提交前缀恢复了）时按当前 ref 的作用域 `actions/cache/save`，且用 `always() && !cancelled()`：测试失败后也把这次编出的缓存存到自己的提交 key 下，同一 PR 的同一提交重跑用 primary 命中；新提交则仍从同 lock 的旧提交 / main 前缀恢复。save 失败不挡验收。GitHub 的 ref 缓存只对同 ref 及子 ref 可见，不会成为 main 的恢复源；仍计入仓库 10 GB 配额，所以只在未命中时保存。main 的缓存由独立的 `.github/workflows/cache-seed.yml` 播种：只在 `push` 到 main 且缓存键输入变化时触发（`Cargo.toml`、`Cargo.lock`、`dependencies.yaml`、`links.yaml`、`dev-tools.js` 与本文件）或 `workflow_dispatch`。Windows / Linux 各自恢复工具链缓存（与 quality 同一 key/path），未命中才装并保存；cargo 依赖与编译产物缓存未命中时，用 quality 的编译步骤子集暖缓存（`node run-tests.js --only=build,check,clippy,warnings,unit,target/cross-platform,target/windows,target/linux`，安全模式、不写报告）再保存，命中就跳过。自动矩阵不含 macOS：macOS 不再自动播种；需要 macOS 缓存时对 `main` 手动派发 `macos.yml`，由同一份质量步骤（`.github/actions/quality`）的 save 条件写回缓存。播种是缓存维护、不是验收门禁：job 级 `continue-on-error`（失败不改变 main 的结论）。手动派发到 main 的 quality 的保存仍留作兜底。缓存身份包含 `path`，改路径即新缓存项，首次冷启动重下一次。旧项由 GitHub 的淘汰策略回收，分两层：没配 `restore-keys` 的（工具链）失联后 7 天未访问即删除；配了前缀回退的（`cargo` / `coverage-cargo` / `playwright`）会被回退命中、不断刷新最后访问时间，7 天规则不触发，只在仓库缓存总量触到 10 GB 上限时按最后访问时间从旧到新淘汰——要立刻回收只能用 `gh api -X DELETE /repos/<owner>/<repo>/actions/caches/<id>` 逐条删。
-- **CI 开发工具链统一项目内（与本机同一口径）**：quality / e2e / coverage 跑 `node env.js setup --yes`（quality / coverage 再跑 `node setup-dev.js --yes`）装齐 Rust / cc / python / node / 组件 / 供应链工具，探针在场即跳过；`setup-node` 固定 26 只作点火，门禁入口 re-exec 到项目内 node。cargo-mutants（CI 专用，不在开发清单）仍用 `taiki-e/install-action` 预编译装，落项目内 `CARGO_HOME/bin`——不写项目外。
+- **CI 开发工具链统一项目内（与本机同一口径）**：quality / e2e / coverage 跑 `node env.js setup --yes`（quality / coverage 再跑 `node setup-dev.js --yes`）装齐 Rust / cc / python / node / 组件 / 供应链工具（供应链与覆盖率工具按 `dev-tools.js` 钉住的版本预编译装，上游无本平台预编译才退源码编译），探针在场即跳过；`setup-node` 固定 26 只作点火，门禁入口 re-exec 到项目内 node。cargo-mutants（CI 专用，不在开发清单）仍用 `taiki-e/install-action` 预编译装，落项目内 `CARGO_HOME/bin`——不写项目外。
 - 工具链预安装用时经 `SOLOMNI_CI_PREINSTALL_MS` 带进门禁报告，在 `steps` 里以「CI 前置：开发工具链安装」出现——安装不在 `run-tests.js` 内，只能这样进报告。
 
 - **为什么必须有 CI**（`run-tests.js`）——下面这些结论本地拿不到：

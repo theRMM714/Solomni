@@ -211,7 +211,7 @@ function runCoverage() {
     process.exit(1);
   }
   if (!proc.toolAvailable("llvm-cov")) {
-    console.log("[覆盖率] 缺少 cargo-llvm-cov（装：node setup-dev.js，或 cargo install --locked --root .tools cargo-llvm-cov）。");
+      console.log("[覆盖率] 缺少 cargo-llvm-cov（装：node setup-dev.js，预编译落项目内 .tools/bin）。");
     process.exit(1);
   }
   const r = proc.sh(process.execPath, [path.join(ROOT, "tests", "coverage.mjs"), "--collect"], 60 * 60 * 1000);
