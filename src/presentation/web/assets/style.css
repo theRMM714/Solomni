@@ -12,13 +12,13 @@ body {
 .center-topbar {
   min-height: var(--h-topbar); flex: none;
   display: flex; align-items: flex-start; gap: var(--sp-3);
-  padding: var(--sp-1) var(--sp-4); background: var(--color-surface-shell);
+  padding: 0 var(--sp-4); background: var(--color-surface-shell);
 }
 .center-topbar #btn-drawer { display: none; }
 .brand { flex: none; font-weight: 700; letter-spacing: .5px; white-space: nowrap; }
 .brand-sub { color: var(--color-text-dim); font-weight: 400; font-size: var(--fs-s); margin-left: var(--sp-2); }
 .conn-state {
-  margin-left: auto; flex: none; display: flex; align-items: center; gap: var(--sp-2);
+  margin-left: auto; margin-top: var(--sp-1); flex: none; display: flex; align-items: center; gap: var(--sp-2);
   min-height: var(--h-control); padding: 0 var(--sp-2);
   background: none; border: 1px solid transparent;
   border-radius: var(--r-pill); color: var(--color-text-dim);
@@ -77,7 +77,7 @@ body {
 .tabs {
   flex: 1 1 0; min-width: 0;
   display: flex; flex-direction: column; gap: var(--sp-1);
-  background: transparent;
+  padding: var(--sp-1) var(--sp-3); background: var(--color-surface);
 }
 /* 没有打开任何会话时不占高度。 */
 .tabs:empty { display: none; }
@@ -523,7 +523,8 @@ body {
   /* 中间顶栏在手机上把抽屉按钮收进来并保持 44px；顶部仍和左栏品牌头齐平。 */
   .center-topbar { padding: 0 var(--sp-3); gap: var(--sp-2); }
   .center-topbar #btn-drawer { display: inline-flex; width: var(--h-touch); height: var(--h-touch); }
-  .center-topbar .conn-state { min-height: var(--h-touch); }
+  .center-topbar .conn-state { min-height: var(--h-touch); margin-top: 0; }
+  .tabs { padding: 0 var(--sp-2); }
   .tab { min-height: var(--h-touch); }
 }
 
