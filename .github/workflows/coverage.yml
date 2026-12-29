@@ -52,6 +52,13 @@ jobs:
         with:
           node-version: "26"
 
+      # 工具链缓存身份：与 quality 同一计算点（tests/ci-toolchain-key.mjs）。
+      - name: 算工具链缓存身份
+        id: toolchain-key
+        if: ${{ !inputs.clean }}
+        shell: bash
+        run: echo "key=$(node tests/ci-toolchain-key.mjs)" >> "$GITHUB_OUTPUT"
+
       # 工具链缓存：与 quality 同一 key、同一批路径（只恢复不保存；保存由 cache-seed.yml / quality 做）。
       - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
         if: ${{ !inputs.clean }}
@@ -64,7 +71,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ steps.toolchain-key.outputs.key }}
 
       - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
         if: ${{ !inputs.clean }}

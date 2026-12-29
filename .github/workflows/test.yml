@@ -264,11 +264,11 @@ jobs:
         with:
           node-version: "26"
 
-      # 闸门 / 复用 / 发布批量提交的纯函数自测：要合并进去的 gate 逻辑必须在这一步就验过（各 13 例，含「覆盖率不参与判定」
+      # 闸门 / 复用 / 发布批量提交 / 工具链缓存键的纯函数自测：要合并进去的 gate 逻辑必须在这一步就验过（各 13 例，含「覆盖率不参与判定」
       # 与「复用证据不完整就不赦免 skipped」；ci-publish 自测钉住 Git Data API 的 5 请求序列与 base_tree）。
       # 复用命中时 workflow job 被跳过，gate / reuse 自测在 acceptance-reuse 里已跑过。
       - name: 闸门判定自测
-        run: node tests/ci-gate.mjs --self-test && node tests/ci-reuse.mjs --self-test && node tests/ci-publish.mjs --self-test
+        run: node tests/ci-gate.mjs --self-test && node tests/ci-reuse.mjs --self-test && node tests/ci-publish.mjs --self-test && node tests/ci-toolchain-key.mjs --self-test
 
       # go install 用固定版本 tag（runner 自带 go）；不用浮动下载脚本，避免"今天能跑明天不能跑"。
       - name: 工作流静态检查（actionlint）
