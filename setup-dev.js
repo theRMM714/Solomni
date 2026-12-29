@@ -3,7 +3,8 @@
  * 开发环境安装 / 同步：把开发与门禁需要的东西装到**项目内**（platform/<os>/ 与 .tools/）。
  * 管：项目内 Rust 工具链、Rust 组件、交叉 target、供应链工具；运行前提工具链（Python / Node / C-C++）经 env.js 统一引导（与 Rust 同等待遇）；--check 只读校验、--offline 不下载。
  * 不管：条目清单（dev-tools.js，唯一真相）；产品运行期的 provision（最终用户仍由产品自己补齐）。
- * 用法：node setup-dev.js [--check] [--strict] [--yes] [--offline]
+ * 用法：node setup-dev.js [--check] [--strict] [--yes] [--offline] [--required-only]
+ * 约束：--required-only 只装必装项（PR 质量车道用）；可选项 = 手动覆盖率 / 交叉检查，CI 另有覆盖或 skip-platform。
  * 约束：required: false 的条目（交叉 target、覆盖率工具）缺了不阻断 --check；--strict 要求清单全齐。
  * 约束：只写项目内（RUSTUP_HOME / CARGO_HOME / .tools）；不碰系统 ~/.rustup、~/.cargo。
  */
@@ -22,6 +23,7 @@ const CHECK = process.argv.includes("--check");
 const STRICT = process.argv.includes("--strict");
 const YES = process.argv.includes("--yes");
 const OFFLINE = process.argv.includes("--offline");
+const REQUIRED_ONLY = process.argv.includes("--required-only");
 // 宿主 key 取 env.js 那一处推导：交叉 target 该不该装由它判（见下面的 hosts 过滤）。
 const OS_KEY = env.osKey;
 
@@ -139,6 +141,16 @@ function probeRunnable(name, e) {
     log("必装项齐备；可选项目未装：" + optionalMissing.map((m) => m.id).join("、") + "（不阻断，--strict 才要求全齐）。");
     process.exit(0);
   }
+  // --required-only：PR 质量车道只装必装项；可选项如实报跳过，不静默。
+  const installList = REQUIRED_ONLY ? missing.filter((m) => m.required || STRICT) : missing;
+  if (REQUIRED_ONLY) {
+    const skippedOptional = missing.filter((m) => !(m.required || STRICT));
+    if (skippedOptional.length) log("--required-only：跳过可选项 " + skippedOptional.map((m) => m.id).join("、") + "（手动模式需要时跑 node setup-dev.js --yes 补齐）。");
+    if (!installList.length) {
+      log("必装项齐备；可选项按 --required-only 跳过。");
+      process.exit(0);
+    }
+  }
   if (OFFLINE) {
     bad("--offline：缺项需要下载，按上面清单手动装（都落项目内）。");
     process.exit(1);
@@ -147,7 +159,7 @@ function probeRunnable(name, e) {
     die("无交互终端：不擅自下载。重跑加 --yes，或按上面清单手动装。");
   }
 
-  for (const m of missing) {
+  for (const m of installList) {
     log("装 " + m.kind + " " + m.id + " ...");
     if (m.kind === "zig") {
       // 可选件：没装成不阻断环境准备，但如实说出来；--strict 才按缺项判失败。

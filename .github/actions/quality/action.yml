@@ -117,16 +117,17 @@ runs:
       shell: bash
       run: npm ci --ignore-scripts --no-audit --no-fund
 
-    # 装齐项目内开发工具链（与本机同一口径；缓存命中即跳过）：Rust/cc/python/node 经 env.js，
-    # 组件 / 交叉 target / 供应链工具经 setup-dev。用时经 SOLOMNI_CI_PREINSTALL_MS 带进门禁报告。
-    - name: 装齐项目内开发工具链（env.js + setup-dev）
+    # 装齐项目内开发工具链（与本机同一口径；缓存命中即跳过）：Rust/cc/python/node 经 env.js（rustup minimal profile），
+    # 必装组件 / 供应链工具经 setup-dev --required-only——PR 车道不装手动覆盖率 / 交叉检查的可选项
+    # （coverage.yml 与本地全量装）。用时经 SOLOMNI_CI_PREINSTALL_MS 带进门禁报告。
+    - name: 装齐项目内开发工具链（env.js + setup-dev 必装项）
       id: preinstall
       shell: bash
       run: |
         set -euo pipefail
         start=$(node -e 'console.log(Date.now())')
         node env.js setup --yes
-        node setup-dev.js --yes
+        node setup-dev.js --yes --required-only
         # 经步骤输出传给门禁步骤（不写 GITHUB_ENV）。
         echo "preinstall_ms=$(( $(node -e 'console.log(Date.now())') - start ))" >> "$GITHUB_OUTPUT"
 
