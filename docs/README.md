@@ -75,7 +75,7 @@
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
-| 任务受理、开工与共同约定（单 / 多 agent 选择、闸门） | [AGENTS.md](../AGENTS.md) 的「六、请求受理」 |
+| 任务受理、开工与共同约定（单 / 多 agent 选择、闸门） | [rules/change.md](../rules/change.md) |
 | 单 agent：实施、本机回路、收口 | [workflow/single-agent.md](workflow/single-agent.md) |
 | 多 agent：开工、派发、worktree、逐片 squash 集成、收口 | [workflow/multi-agent.md](workflow/multi-agent.md) |
 | 用户启动文档审计 / 治理（检查、修改、验收） | [workflow/docs-audit.md](workflow/docs-audit.md) |

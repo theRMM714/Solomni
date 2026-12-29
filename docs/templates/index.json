@@ -18,6 +18,7 @@
         "PHILOSOPHY.md",
         "TESTING.md",
         "docs/conventions.md",
+        "rules/*.md",
         "docs/workflow/single-agent.md",
         "docs/workflow/multi-agent.md",
         "docs/testing/levels.md",

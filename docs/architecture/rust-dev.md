@@ -86,4 +86,4 @@ units/business/maintenance/
 - 硬要求清单 R1–R20：[boundaries.md](boundaries.md)
 - 测试与质量：[../testing/README.md](../testing/README.md)
 - 文档约定与术语：[../conventions.md](../conventions.md)
-- 任务流程（受理、开工、闸门）：[../../AGENTS.md](../../AGENTS.md) 的「六、请求受理」
+- 任务流程（受理、开工、闸门）：[../../rules/change.md](../../rules/change.md)

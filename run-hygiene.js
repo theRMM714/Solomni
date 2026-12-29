@@ -598,7 +598,7 @@ function contentFindings() {
     }
   }
   for (const f of files) {
-    if (!f.rel.startsWith("docs/") && !/^[^/]+\.md$/.test(f.rel)) continue;
+    if (!f.rel.startsWith("docs/") && !f.rel.startsWith("rules/") && !/^[^/]+\.md$/.test(f.rel)) continue;
     f.lines.forEach((line, n) => {
       for (const m of line.matchAll(/src\/[A-Za-z0-9_/-]+\.rs/g)) {
         if (!fs.existsSync(path.join(ROOT, m[0]))) out.push({ kind: "悬空代码路径", text: f.rel + ":" + (n + 1) + " 引用的 " + m[0] + " 不存在" });

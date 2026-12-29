@@ -114,6 +114,7 @@ function scan(root) {
   const generic = genericFlags(root);
   const files = new Set([
     ...walk(root, "docs", ".md"),
+    ...walk(root, "rules", ".md"),
     ...walk(root, "prompts", ".yaml"),
     ...walk(root, "locales", ".ftl"),
   ]);
