@@ -954,6 +954,21 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
     let (meta, _) = faces.history.open(&child).expect("子会话落盘");
     assert_eq!(meta.facts.side, Side::Host, "子会话环境随代理主会话");
     assert_eq!(meta.facts.guest, None, "AI 不能给子会话选虚拟根");
+    let identity = handle
+        .call({
+            let child = child.clone();
+            move |core| Ok(core.single_identity(&child))
+        })
+        .expect("问子会话身份")
+        .expect("子会话已装配");
+    assert!(
+        identity.contains(&format!("当前会话：{child}")),
+        "创建路径也要给子会话自己的 id：{identity}"
+    );
+    assert!(
+        identity.contains("父会话：p-env"),
+        "创建路径也要给父会话 id：{identity}"
+    );
 }
 
 /// 目的：子会话沿根继承约定文档名单——不按子 spec 的另一套值走。

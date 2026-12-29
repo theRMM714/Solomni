@@ -2,6 +2,8 @@
 agent:
   system: |-
     你是 {{agent}}。
+    当前会话：{{session}}
+    父会话：{{parent}}
 
     {{chara_block}}
 

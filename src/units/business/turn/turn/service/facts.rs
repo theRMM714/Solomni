@@ -280,10 +280,13 @@ impl Turn {
         // 这一会话所在工作区的策略 id 与不透明参数：共享区动作与回合钩子按它开。
         policy: &str,
         workspace: &crate::units::business::session_model::api::WorkspaceDecl,
+        // 父会话 id：None = 顶层会话（身份块据此渲染父会话行）。
+        parent: Option<&str>,
     ) -> (AgentSession, Vec<SessionEvent>) {
         // 形态按登记处解析；通道已在前置判据里解析成功，这里不再有"没有通道"的分支。
         let spec = SingleSpec {
             agent: a,
+            parent: parent.map(str::to_string),
             member: MemberSpec {
                 modules,
                 bench: sb,

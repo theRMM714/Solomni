@@ -18,7 +18,7 @@
 | | `tool_calling_envelope` / `tool_calling_native` / `tool_calling_shell_only` | 工具使用说明**三套，互斥**：标准原生（核心 + `tool_search` / `tool_help` / `tool_call`）、shell-only（同一套人读 `solomni` CLI：按 allowed 派生的命令卡、`--schema` 参数契约与 `--help` 文本）、手写信封；由 `ToolMode` 决定在工具使用说明块注入哪套 |
 | `shared/texts.yaml` | `module_tool_params_header` | `tool_notes.module_tool_params` 素材的小标题（模块工具与常驻服务参数合并成一段）；稳定前缀不再用它，参数走 `tool_help` |
 | | `path_rules` / `module_rules` / `tools_this_turn` / `compact_prompt` | **指令段**（进入模型上下文，但属于"模型被要求做什么"）：路径写法、模块共用的路径/发布/userdata 规矩（身份块只含纯提示词模块时注入一次）、工具卡标题（`{{tools}}` 按能力面分组渲染）、压缩回合指令 |
-| `shared/agent.yaml` | `agent.system` / `agent.chara` | agent 身份骨架（人设块 + 纯提示词模块的 `brief` / `system` + 工作环境；**机制说明、调用约定与工具清单都不在这里**：工具卡与工具使用说明是后面的稳定前缀块，见「四、稳定前缀」）。`system` 的变量只有 agent / chara_block / modules / env；有 `tools` / `services` 的模块不注入身份块，`brief` 成工具卡摘要、`system` 进 `tool_help`。`chara` 是独立人设段（变量 chara，空人设不插入空标题） |
+| `shared/agent.yaml` | `agent.system` / `agent.chara` | agent 身份骨架（人设块 + 纯提示词模块的 `brief` / `system` + 工作环境；**机制说明、调用约定与工具清单都不在这里**：工具卡与工具使用说明是后面的稳定前缀块，见「四、稳定前缀」）。`system` 的变量是 agent / session / parent / chara_block / modules / env：session = 本会话自己的 id，parent = 父会话 id（顶层渲染「无（顶层）」）；有 `tools` / `services` 的模块不注入身份块，`brief` 成工具卡摘要、`system` 进 `tool_help`。`chara` 是独立人设段（变量 chara，空人设不插入空标题） |
 
 > 运行时回执**不在册子**：工具回执与参数错误在 `tools`，信封不合法的修法在 `llm`，围栏/进程收尾在 `kernel`，清单行在 `registry` / `modules` / `tools`，`@` 引用说明在 `prompt/domain/refs.rs`。**文件工具的用法、版本契约与错误码不在册子**：它们由产品 `filetools` 单元的 `commands.yaml` 声明（帮助由统一命令目录投影），可达边界由围栏 / guest 承担。
 

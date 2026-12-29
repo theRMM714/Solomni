@@ -79,6 +79,8 @@ pub struct SingleSpec<'a> {
     pub agent: &'a AgentMeta,
     /// 目的：这一席的工具面事实。
     pub member: MemberSpec<'a>,
+    /// 目的：父会话 id；None = 顶层会话（身份块据此渲染父会话行）。
+    pub parent: Option<String>,
     /// 目的：解析好的模型通道。
     pub channel: Channel,
     /// 目的：虚拟机档的 guest 形态（本机档为 None）。
@@ -236,6 +238,7 @@ pub fn single_session(
     // **会话参数**：身份块每回合由它现渲染（不存进消息列表）。
     let params = SessionParams::from_workspace(&a.name, spec.member.bench, spec.member.modules)
         .with_chara(a.chara.clone())
+        .with_parent(spec.parent.clone())
         .with_guest(spec.guest)
         .with_unfenced(spec.member.env.access.unfenced);
     // 单 agent 工作：用户自己开的那场对话——身份是 single。

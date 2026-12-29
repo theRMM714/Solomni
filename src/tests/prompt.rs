@@ -140,6 +140,33 @@ pub(crate) fn prompt_book_loads_from_yaml() {
     );
 }
 
+/// 目的：身份块写明本会话自己的 id 与父会话 id；环境块里的当前工作仍是树根名。
+#[test]
+pub(crate) fn identity_names_its_own_session_and_parent() {
+    let prompt = test_prompts();
+    let mode = crate::units::pure::registry_model::api::ToolMode::Envelope;
+    let root = test_params("a");
+    let root_identity = root.identity(&prompt, mode);
+    assert!(root_identity.contains("当前会话：demo"), "{root_identity}");
+    assert!(
+        root_identity.contains("父会话：无（顶层）"),
+        "{root_identity}"
+    );
+    let mut sb = test_sandbox("a", &[]);
+    sb.work_name = "p".to_string();
+    sb.session = "p--a".to_string();
+    let child =
+        crate::units::business::agentloop::api::SessionParams::from_workspace("a", &sb, &[])
+            .with_parent(Some("p".to_string()));
+    let identity = child.identity(&prompt, mode);
+    assert!(identity.contains("当前会话：p--a"), "{identity}");
+    assert!(identity.contains("父会话：p"), "{identity}");
+    assert!(
+        identity.contains("当前工作：p"),
+        "环境块的当前工作仍是树根：{identity}"
+    );
+}
+
 /// 目的：身份块的环境行要报告实际会用的 shell 与版本（占位符必须被填掉），不再写“可能是 5.1”。
 #[test]
 pub(crate) fn identity_env_reports_the_detected_shell() {
