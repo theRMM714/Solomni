@@ -54,6 +54,22 @@ function duplicatePolicy(root) {
   return { error: null, allow: Array.isArray(raw.allow) ? raw.allow : [] };
 }
 
+/** 供应链取数预算：每次尝试 90s、网络类失败/超时重试一次（≤2×90s/工具）；advisory 库拉取停滞不许吃满整步 8 分钟。 */
+const SUPPLY_ATTEMPT_MS = 90 * 1000;
+const SUPPLY_ATTEMPTS = 2;
+
+/** 目的：单次供应链命令结果分类——pass / 确凿失败（不重试）/ 取数问题（可重试）。 */
+function supplyOutcome(r) {
+  if (r.code === 0) return "pass";
+  // 有确凿结论（CVE、许可证不合规）= 硬失败，重试没有意义。
+  const findings = /(\d+ vulnerabilit|vulnerabilit(y|ies) found|advisories FAILED|licenses FAILED|bans FAILED|sources FAILED|error\[)/i;
+  if (findings.test(r.out)) return "fail";
+  // 取不到 advisory 数据 / 连不上网 / 超时 = 环境不允许（env-skip；--strict-env 升失败）。
+  const dataIssue = /(could not|couldn't|failed to) (fetch|connect|download)|connection (refused|reset)|dns|network|advisory.db|proxy|timed? ?out/i;
+  if (r.timedOut || dataIssue.test(r.out)) return "data";
+  return "fail";
+}
+
 /** 供应链门禁：已知 CVE（cargo audit）与许可证/禁用/来源策略（cargo deny）；工具缺失 = env-skip。 */
 function supplyChainCheck(ctx) {
   const wanted = [
@@ -69,13 +85,17 @@ function supplyChainCheck(ctx) {
   const failed = [];
   const skipped = [];
   for (const w of has) {
-    const r = ctx.proc.sh("cargo", w.args);
+    let r = null;
+    let outcome = "fail";
+    for (let attempt = 1; attempt <= SUPPLY_ATTEMPTS; attempt++) {
+      r = ctx.proc.sh("cargo", w.args, SUPPLY_ATTEMPT_MS);
+      outcome = supplyOutcome(r);
+      if (outcome !== "data") break;
+      if (attempt < SUPPLY_ATTEMPTS) console.log("    供应链 " + w.tool + " 取数失败/超时，重试一次（" + (SUPPLY_ATTEMPT_MS / 1000) + "s/次）");
+    }
     ran.push(w.tool);
-    if (r.code === 0) continue;
-    // 取不到 advisory 数据 / 连不上网 = 环境不允许（env-skip）；有确凿结论（CVE、许可证不合规）= 硬失败。
-    const findings = /(\d+ vulnerabilit|vulnerabilit(y|ies) found|advisories FAILED|licenses FAILED|bans FAILED|sources FAILED|error\[)/i;
-    const dataIssue = /(could not|couldn't|failed to) (fetch|connect|download)|connection (refused|reset)|dns|network|advisory.db|proxy|timed? ?out/i;
-    if (dataIssue.test(r.out) && !findings.test(r.out)) skipped.push(w.tool + "（取不到数据）");
+    if (outcome === "pass") continue;
+    if (outcome === "data") skipped.push(w.tool + "（取不到数据）");
     else failed.push(w.tool + "：" + ((r.error || "") + "（日志 " + r.log + "）"));
   }
   if (failed.length) return { status: "fail", detail: failed.join("；"), raw: null };
@@ -607,7 +627,7 @@ const OUTCOMES = {
   warnings: { status: ["pass", "quality-fail"], envSkip: null },
   "cross-check": { status: ["pass", "fail", "env-skip", "skip-platform"], envSkip: "可选：该 target 未安装，或本机缺该平台的 C 工具链 / SDK；CI 原生矩阵才是权威，--strict-env 不强制" },
   duplicates: { status: ["pass", "quality-fail", "env-skip"], envSkip: "cargo-tree 不可用（--strict-env 下算失败）" },
-  supply: { status: ["pass", "fail", "env-skip"], envSkip: "cargo-audit / cargo-deny 未安装或取不到 advisory 数据（--strict-env 下算失败）" },
+  supply: { status: ["pass", "fail", "env-skip"], envSkip: "cargo-audit / cargo-deny 未安装或取不到 advisory 数据（取数 90s/次、网络类失败重试一次；--strict-env 下算失败）" },
   unit: { status: ["pass", "fail", "quality-fail"], envSkip: "安全探针在 --fence-live 下跳过；或 strict-env 没带 --fence-live" },
   "target/cross-platform": { status: ["pass", "fail", "quality-fail"], envSkip: "安全探针在 --fence-live 下跳过" },
   "target/windows": { status: ["pass", "fail", "quality-fail", "skip-platform"], envSkip: "非本平台且整目标为空记 skip-platform；安全探针跳过记 quality-fail" },
@@ -668,6 +688,44 @@ function selfTest(root) {
         }
       }
     }
+  }
+  // 供应链取数预算与重试：假 proc 脚本化应答，钉住「确凿结论不重试 / 网络类重试一次 / 超时算取数问题 / 每次 90s」。
+  {
+    const mkCtx = (script) => {
+      const calls = [];
+      return {
+        calls,
+        proc: {
+          toolAvailable: () => true,
+          sh: (cmd, args, timeoutMs) => {
+            calls.push({ cmd, args, timeoutMs });
+            return script[Math.min(calls.length - 1, script.length - 1)];
+          },
+        },
+      };
+    };
+    const ok = { code: 0, out: "", error: null, timedOut: false, log: "x.log" };
+    const dataErr = { code: -1, out: "error: could not fetch advisory database", error: null, timedOut: false, log: "x.log" };
+    const timeout = { code: -1, out: "", error: "spawnSync cargo ETIMEDOUT", timedOut: true, log: "x.log" };
+    const cve = { code: 1, out: "error: 2 vulnerabilities found!", error: null, timedOut: false, log: "x.log" };
+    const hard = { code: 1, out: "error: some unexpected failure", error: null, timedOut: false, log: "x.log" };
+    let ctx = mkCtx([timeout, ok, ok]);
+    let res = supplyChainCheck(ctx);
+    if (res.status !== "pass") bad("供应链超时应重试转绿：" + res.detail);
+    if (ctx.calls.length !== 3) bad("audit 重试一次 + deny 一次 = 3 次调用：" + ctx.calls.length);
+    if (ctx.calls.some((c) => c.timeoutMs !== SUPPLY_ATTEMPT_MS)) bad("供应链要用 90s/次预算");
+    ctx = mkCtx([dataErr, dataErr, ok]);
+    res = supplyChainCheck(ctx);
+    if (res.status !== "pass" || !/取不到数据/.test(res.detail)) bad("audit 两次取数失败要如实记 env-skip，deny 通过照常：" + res.detail);
+    ctx = mkCtx([cve, ok]);
+    res = supplyChainCheck(ctx);
+    if (res.status !== "fail") bad("CVE 必须硬失败");
+    if (ctx.calls.length !== 2) bad("CVE 不重试 audit（只多跑 deny）：" + ctx.calls.length);
+    ctx = mkCtx([hard, ok]);
+    res = supplyChainCheck(ctx);
+    if (res.status !== "fail" || ctx.calls.length !== 2) bad("非网络错误不重试");
+    const ctxNone = { proc: { toolAvailable: () => false, sh: () => ok } };
+    if (supplyChainCheck(ctxNone).status !== "env-skip") bad("工具全缺要 env-skip");
   }
   // 无环：DFS 三色。
   const color = new Map();
