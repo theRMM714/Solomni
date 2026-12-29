@@ -159,7 +159,7 @@ async function openWizard(wsOrDraft) {
   if (!ws) { openWorkspaceWizard(); return; }   // 没有工作区就没有放会话的地方：先建工作区
   // agent 选项来自登记处（含内置 standard / proxy 预设）：选已存 agent，或内联临时 agent。
   const w = resumed ? wsOrDraft : {
-    kind: '', agents: [], task: '', sandbox: '', guest: '', permission: 'offline',
+    agents: [], task: '', sandbox: '', guest: '', permission: 'offline',
     context_docs: defaultDocs(), __wizardDraft: true,
   };
   w.__ws = ws;
@@ -168,6 +168,8 @@ async function openWizard(wsOrDraft) {
   if (!Array.isArray(w.context_docs)) w.context_docs = defaultDocs();
   const fencedOf = (p) => !!(p && p.decl && (p.decl.capabilities || []).includes('fenced'));
   if (!Array.isArray(w.agents)) w.agents = [];
+  // 新会话只带一个根 agent：旧草稿里多出来的项不留在界面上。
+  w.agents = w.agents.slice(0, 1);
   // 名称与需求是**弹层里**输入框的现值（在本作用域之外）：由弹层装好后把取值钩子挂上来。
   let snapshotDraft = () => {};
   // 执行环境：可选项、可用性、逐项前置与"能不能补"全部来自后端（GET /api/tiers 的 policies 表）；
@@ -381,31 +383,6 @@ async function openWizard(wsOrDraft) {
     });
     const worktreeField = field('工作树', worktreeBox.wrap, wizardCopy.worktree);
     const fencedNow = () => fencedOf(policyNow());
-    // 选项：内联临时 agent + 登记处里的内置预设与用户 agent（名字、说明都来自登记处）。
-    const inlineKind = '__inline__';
-    const types = [
-      { kind: inlineKind, name: '内联临时 agent', hint: '标准预设 + 任意模块；本次会话专用', flows: false, roster: true },
-      ...(state.agents || []).map((a) => ({
-        kind: a.name, name: a.name, hint: a.note || '', flows: false, roster: true, builtin: !!a.builtin,
-      })),
-    ];
-    if (!w.kind || !types.some((t) => t.kind === w.kind)) w.kind = inlineKind;
-    const typeSel = selectInput(
-      types.map((t) => ({ value: t.kind, label: t.name || t.kind })),
-      w.kind
-    );
-    const typeNow = () => types.find((t) => t.kind === w.kind) || null;
-    function hintText(h) {
-      if (!h) return '';
-      return typeof h === 'object' ? [h.lead, h.detail].filter(Boolean).join('\n\n') : String(h);
-    }
-    const typeHelp = { detail: '' };
-    function syncTypeHelp() {
-      const t = typeNow() || {};
-      typeHelp.detail = hintText(t.hint);
-    }
-    syncTypeHelp();
-    const typeField = field('agent', typeSel, typeHelp);
     const partWrap = doc.createElement('div'); partWrap.className = 'wf-field';
     const partHelp = { detail: '' };
     const modelWrap = doc.createElement('div'); modelWrap.className = 'wf-models';
@@ -413,7 +390,7 @@ async function openWizard(wsOrDraft) {
     if (w.task) taskIn.value = w.task;   // 草稿重开：同上
     // 上面那个「补齐虚拟机依赖」按钮在本作用域之外：把抄草稿的钩子交给它，点击时才读现值。
     snapshotDraft = () => { w.name = nameIn.value; w.task = taskIn.value; };
-    // 需求那一格与推荐按钮都是**非代理形态**才问的：形态一换就收起来（见 renderParts）。
+    // 需求那一格对所有创建表面都适用；推荐按钮当前不显示（保留挂点）。
     const taskField = field('本次需求', taskIn);
     const recBtn = btn('让核心推荐', 'btn btn-lead');
     const createBtn = btn('创建并开始', 'btn btn-primary');
@@ -435,20 +412,8 @@ async function openWizard(wsOrDraft) {
       if (!state.models.length) {
         return '未登记任何模型，不能创建会话：先到「设置 → 模型与核心默认」登记供应商与模型';
       }
-      const t = typeNow();
-      if (!t) {
-        return '还没取到 agent 登记：刷新页面再试';
-      }
-      if (w.kind === inlineKind) {
-        if (!w.agents.length) return '先选或新建一个 agent';
-        const noModel = w.agents.find((a) => !a.model);
-        if (noModel && !state.core) {
-          return 'agent「' + noModel.name + '」没有默认模型，且核心默认未设定：给它指定一个模型，或先选定核心默认';
-        }
-        return '';
-      }
-      const picked = (state.agents || []).find((a) => a.name === w.kind);
-      if (!picked) return '选中的 agent 已不在登记处：请重新选择';
+      const picked = w.agents[0];
+      if (!picked) return '先选或新建一个 agent';
       if (!picked.model && !state.core) {
         return 'agent「' + picked.name + '」没有默认模型，且核心默认未设定：给它指定一个模型，或先选定核心默认';
       }
@@ -515,27 +480,17 @@ async function openWizard(wsOrDraft) {
     }
 
     function cardHandlers(i) {
+      const a = w.agents[i];
+      const edit = a && a.transient ? (current) => {
+        app.openTempAgentSheet({
+          agent: current,
+          title: '编辑临时 agent',
+          onAdd: (val) => { w.agents[i] = val; renderAll(); },
+          onSaveAsAgent: (val) => { w.agents[i] = val; renderAll(); },
+        });
+      } : undefined;
       return {
-        onEdit: (a) => {
-          if (a.transient) {
-            app.openTempAgentSheet({
-              agent: a,
-              title: '编辑临时 agent',
-              onAdd: (next) => { w.agents[i] = next; renderAll(); },
-              onSaveAsAgent: (next) => { w.agents[i] = next; renderAll(); },
-            });
-          } else {
-            // 登记处 agent 的本次 copy：名字与模块由登记处决定，人设 / 模型可就本工作调整。
-            app.openTempAgentSheet({
-              agent: a,
-              title: '编辑本次 agent（不改登记处）',
-              lockedName: true,
-              lockedModules: true,
-              allowSaveAsAgent: false,
-              onAdd: (next) => { w.agents[i] = next; renderAll(); },
-            });
-          }
-        },
+        onEdit: edit,
         onSave: () => saveCard(i),
         onRemove: () => { w.agents.splice(i, 1); renderAll(); },
       };
@@ -551,17 +506,8 @@ async function openWizard(wsOrDraft) {
 
     function renderParts() {
       partWrap.innerHTML = '';
-      syncTypeHelp();
-      ui.attachHelp(typeField, typeHelp);
-      taskField.className = 'wf-field';
-      recBtn.className = 'btn btn-lead hidden';
-      if (w.kind !== inlineKind) {
-        partWrap.className = 'wf-field hidden';
-        partHelp.detail = '';
-        return;
-      }
       partWrap.className = 'wf-field';
-      partHelp.detail = '恰好 1 个；模块数不限。';
+      partHelp.detail = '本次会话只用 1 个 agent：可新建临时 agent（标准预设 + 任意模块），或从登记处加入已有 agent。';
       const lab = doc.createElement('div'); lab.className = 'wf-label';
       lab.textContent = 'agent';
       partWrap.appendChild(lab);
@@ -582,12 +528,7 @@ async function openWizard(wsOrDraft) {
 
     function renderAll() { renderParts(); renderModels(); syncGap(); syncCreateButton(); }
 
-    typeSel.addEventListener('change', () => {
-      w.kind = typeSel.value;
-      renderAll();
-    });
-
-    // 真正下发（重名时先经 choiceModal 让用户裁决，绝不用原生 confirm）
+    // 真正下发（无沙箱等需要确认的决定先经 choiceModal，绝不用原生 confirm）
     // 要等：虚拟机档在这一步里起 guest（拉 QEMU + 等 agent，首次几十秒到几分钟）——按钮转圈 + 说清在等什么。
     async function submit(body) {
       const release = busyButton(createBtn, '正在创建…');
@@ -643,46 +584,35 @@ async function openWizard(wsOrDraft) {
           ['取消', 'btn btn-ghost', () => {}],
         ]);
       };
-      let agents = [];
-      if (w.kind === inlineKind) {
-        if (!w.agents.length) { c.setMsg('先选或新建一个 agent', true); return; }
-        const a = w.agents[0];
-        const mods = (a.modules || []).slice();
-        const nm = (a.name || '').trim() || mods[0] || '';
-        if (!nm) { c.setMsg('给这个 agent 一个名字（或至少 1 个模块）', true); return; }
-        agents = [{
-          name: nm,
-          transient: !!a.transient,
-          modules: mods,
-          model: a.model || undefined,
-          chara: (a.chara || '').trim(),
-        }];
-      }
-      const names = agents.map((a) => a.name);
-      const dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
+      const picked = w.agents[0];
+      if (!picked) { c.setMsg('先选或新建一个 agent', true); return; }
       // 工作树是会话属性：请求里带这条会话的开关；工作区只带 id。
       // 已存/内置 agent 用 agent 字段；临时 agent 用 agents 数组（两种声明表面二选一）。
       const body = { name, sandbox: sandboxDecl, worktree: !!w.worktree };
-      if (w.kind === inlineKind) body.agents = agents;
-      else body.agent = w.kind;
+      if (picked.transient) {
+        const mods = (picked.modules || []).slice();
+        const nm = (picked.name || '').trim() || mods[0] || '';
+        if (!nm) { c.setMsg('给这个 agent 一个名字（或至少 1 个模块）', true); return; }
+        body.agents = [{
+          name: nm,
+          modules: mods,
+          model: picked.model || undefined,
+          chara: (picked.chara || '').trim(),
+        }];
+      } else {
+        body.agent = picked.name;
+      }
       if (networkTierNow()) body.permission = w.permission || 'offline';
       body.context_docs = (w.context_docs || []).slice();
       applyWorkspace(body);
       if (task) body.task = task;
-      if (dup) {
-        app.choiceModal('agent 重名', '本次工作里有同名 agent「' + dup + '」。', [
-          ['按现名继续（后端自动加尾号 -2…）', 'btn btn-primary', () => submitWithConfirm(body)],
-          ['回去改名', 'btn btn-ghost', () => {}],
-        ]);
-        return;
-      }
       submitWithConfirm(body);
     };
 
     c.body.appendChild(field('工作区', workspaceWrap, wizardCopy.workspace));
     c.body.appendChild(worktreeField);
     c.body.appendChild(field('会话名', nameIn));
-    c.body.appendChild(typeField);
+    c.body.appendChild(partWrap);
     c.body.appendChild(sandboxField);
     // 执行环境的拒因、当选档的参数与缺口紧跟选项：不能让人滚过其它字段才看见为什么不能选。
     c.body.appendChild(needBox);
@@ -690,7 +620,6 @@ async function openWizard(wsOrDraft) {
     c.body.appendChild(gapBox);
     c.body.appendChild(docsField);
     c.body.appendChild(profileField);
-    c.body.appendChild(partWrap);
     c.body.appendChild(modelWrap);
     c.body.appendChild(taskField);
     const actions = doc.createElement('div');
