@@ -1,8 +1,9 @@
 /**
  * 开发环境清单：**唯一真相**——setup-dev.js 按它装，run-tests.js 按它查 / 跳过。
  * 管：开发与门禁需要的 Rust 组件、交叉 target、项目内工具（crates）、前端 node 依赖（npm）与只探测的运行时 / 系统前置。
- * 不管：运行环境（那是产品 provision 与 env.js 的事）；安装方式（在 setup-dev.js 一处）。
- * 约束：条目只写「名字 + 为什么 + 是否必装」。required=false 的缺项不阻断 `--check`（`--strict` 才要求全齐）；
+ * 不管：运行环境（那是产品 provision 与 env.js 的事）；安装方式（下载链在 env.js，编排在 setup-dev.js）。
+ * 约束：条目写「名字 + 为什么 + 是否必装」；要下载的（zig / crates）另登记版本与本平台下载源（URL 与校验值成对在 links.yaml）。
+ *      required=false 的缺项不阻断 `--check`（`--strict` 才要求全齐）；
  *      必装 = T0 判据本身（缺了这一步没有结论），可选项 = 提前发现 / 手动模式，CI 另有覆盖。
  */
 "use strict";
@@ -43,12 +44,39 @@ module.exports = {
     },
   },
 
-  // cargo install --locked --root .tools：落 .tools/bin，门禁从 PATH 找。
+  // 预编译钉住安装（env.js 的开发工具安装链）：落 .tools/bin，门禁从 PATH 找。
+  // 版本与本平台下载源登记在此，URL 与 sha256 成对在 links.yaml（devtool 域）；
+  // 上游没发本平台预编译时退路是钉住版本的源码编译（同一落点与旁证）。
+  // 安装写版本旁证（<二进制>.version），与清单版本不符即换装——「存在即已装」会放过旧版本。
   // 供应链是 T0 安全项，必装；覆盖率工具只服务手动模式。
   crates: [
-    { name: "cargo-audit", why: "T0 供应链（cargo audit）", required: true },
-    { name: "cargo-deny", why: "T0 供应链（cargo deny check）", required: true },
-    { name: "cargo-llvm-cov", why: "覆盖率发现模式（--coverage）", required: false },
+    {
+      name: "cargo-audit", version: "0.23.0", why: "T0 供应链（cargo audit）", required: true,
+      sources: {
+        "windows-x86_64": "devtool.cargo-audit.0.23.0.windows-x86_64",
+        "linux-x86_64": "devtool.cargo-audit.0.23.0.linux-x86_64",
+        "macos-x86_64": "devtool.cargo-audit.0.23.0.macos-x86_64",
+        "macos-aarch64": "devtool.cargo-audit.0.23.0.macos-aarch64",
+      },
+    },
+    {
+      name: "cargo-deny", version: "0.22.3", why: "T0 供应链（cargo deny check）", required: true,
+      // 上游 0.22.3 只发 aarch64-apple-darwin，没有 Intel macOS 预编译：那个宿主走源码编译退路。
+      sources: {
+        "windows-x86_64": "devtool.cargo-deny.0.22.3.windows-x86_64",
+        "linux-x86_64": "devtool.cargo-deny.0.22.3.linux-x86_64",
+        "macos-aarch64": "devtool.cargo-deny.0.22.3.macos-aarch64",
+      },
+    },
+    {
+      name: "cargo-llvm-cov", version: "0.9.4", why: "覆盖率发现模式（--coverage）", required: false,
+      sources: {
+        "windows-x86_64": "devtool.cargo-llvm-cov.0.9.4.windows-x86_64",
+        "linux-x86_64": "devtool.cargo-llvm-cov.0.9.4.linux-x86_64",
+        "macos-x86_64": "devtool.cargo-llvm-cov.0.9.4.macos-x86_64",
+        "macos-aarch64": "devtool.cargo-llvm-cov.0.9.4.macos-aarch64",
+      },
+    },
   ],
 
   // 前端 node 依赖：装法是一次 npm ci（方式归 setup-dev.js），版本由 package.json 与 package-lock.json 钉——

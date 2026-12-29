@@ -83,7 +83,7 @@ function gapPaths(root) {
 function links(root) {
   const problems = [];
   const linksFile = path.join(root, "links.yaml");
-  const linkDomains = ["rustup", "winlibs", "release", "guest", "smbd", "toolchain"];
+  const linkDomains = ["rustup", "winlibs", "release", "guest", "smbd", "toolchain", "devtool"];
   if (!fs.existsSync(linksFile)) {
     problems.push("缺外部连接台账：links.yaml");
     return problems;
@@ -116,7 +116,7 @@ function links(root) {
   };
   // 消费点：环境层（rustup / MinGW 引导）与依赖清单的 source（工具链与产品侧下载源都在 dependencies.yaml）。
   scanLinkUses(path.join(root, "env.js"));
-  // 开发环境清单也按名字登记下载源（dev-tools.js 的 zig.sources），由 env.js 解析成 link()：引用了键就算消费点。
+  // 开发环境清单也按名字登记下载源（dev-tools.js 的 zig.sources 与 crates.sources），由 env.js 解析成 link()：引用了键就算消费点。
   const toolsFile = path.join(root, "dev-tools.js");
   if (fs.existsSync(toolsFile)) {
     for (const m of fs.readFileSync(toolsFile, "utf8").matchAll(/"([A-Za-z0-9_.-]+)"/g)) {

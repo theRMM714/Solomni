@@ -2,7 +2,7 @@
 #
 # 规矩：
 # - 扁平的一行一个键：域.用途: https://...
-# - 值必须是 https://；域限于 rustup / winlibs / release / guest / smbd / toolchain（加域要同时改 tests 里的白名单）。
+# - 值必须是 https://；域限于 rustup / winlibs / release / guest / smbd / toolchain / devtool（加域要同时改 tests 里的白名单）。
 # - **校验值（sha256）与它守护的那条链接成对**：键 = 链接键 + `.sha256`，值是 64 位十六进制；
 #   来源（上游同 release 的 `<资产>.sha256`，或 GitHub API 的资产 digest 字段）写在本行上面的注释里。
 #   校验值由 `node pins.js update` 按上游校验源生成，不手抄；`node pins.js check` 只读比对。
@@ -50,6 +50,31 @@ toolchain.zig.0.17.1.macos-aarch64: https://ziglang.org/download/0.17.1/zig-aarc
 toolchain.zig.0.17.1.macos-aarch64.sha256: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
 toolchain.zig.0.17.1.windows-x86_64: https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip
 toolchain.zig.0.17.1.windows-x86_64.sha256: b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e
+# 开发工具预编译（dev-tools.js 的 crates 段消费；setup-dev 经 env.js 装进 .tools/bin）。
+# cargo-audit / cargo-llvm-cov 来源：GitHub API 的资产 digest 字段（上游不发 sidecar）；
+# cargo-deny 来源：同 release 的 <资产>.sha256。校验值由 node pins.js update 生成，不手抄。
+devtool.cargo-audit.0.23.0.windows-x86_64: https://github.com/rustsec/cargo-audit/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-pc-windows-msvc-v0.23.0.zip
+devtool.cargo-audit.0.23.0.windows-x86_64.sha256: aafeb61206730029601a72e669a12231f8674427e6248d02f6cb382cb36d56b4
+devtool.cargo-audit.0.23.0.linux-x86_64: https://github.com/rustsec/cargo-audit/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz
+devtool.cargo-audit.0.23.0.linux-x86_64.sha256: b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59
+devtool.cargo-audit.0.23.0.macos-x86_64: https://github.com/rustsec/cargo-audit/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-apple-darwin-v0.23.0.tgz
+devtool.cargo-audit.0.23.0.macos-x86_64.sha256: 845ec02452dd233c292be887700ac99a38a697299423081ee0d8ea1a0c961464
+devtool.cargo-audit.0.23.0.macos-aarch64: https://github.com/rustsec/cargo-audit/releases/download/cargo-audit/v0.23.0/cargo-audit-aarch64-apple-darwin-v0.23.0.tgz
+devtool.cargo-audit.0.23.0.macos-aarch64.sha256: 84101204e5b8013c9a8d7251766aebdef3e7fa1a3ef040cde44d65b48b8c4056
+devtool.cargo-deny.0.22.3.windows-x86_64: https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-pc-windows-msvc.tar.gz
+devtool.cargo-deny.0.22.3.windows-x86_64.sha256: 244ce1116e926a0c16dec32fffcaac92f6580c14768c8609c3be6861291d724c
+devtool.cargo-deny.0.22.3.linux-x86_64: https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+devtool.cargo-deny.0.22.3.linux-x86_64.sha256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+devtool.cargo-deny.0.22.3.macos-aarch64: https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz
+devtool.cargo-deny.0.22.3.macos-aarch64.sha256: be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9
+devtool.cargo-llvm-cov.0.9.4.windows-x86_64: https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-x86_64-pc-windows-msvc.tar.gz
+devtool.cargo-llvm-cov.0.9.4.windows-x86_64.sha256: 143edde62449357235268790a7a30577636d977100e37e5177b91ded2c84389f
+devtool.cargo-llvm-cov.0.9.4.linux-x86_64: https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz
+devtool.cargo-llvm-cov.0.9.4.linux-x86_64.sha256: d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482
+devtool.cargo-llvm-cov.0.9.4.macos-x86_64: https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-x86_64-apple-darwin.tar.gz
+devtool.cargo-llvm-cov.0.9.4.macos-x86_64.sha256: 00bd9128d1212c7643f7a9251313999f38d4ffa0dc1de309b8a83e92b7c54683
+devtool.cargo-llvm-cov.0.9.4.macos-aarch64: https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-aarch64-apple-darwin.tar.gz
+devtool.cargo-llvm-cov.0.9.4.macos-aarch64.sha256: 9e913b05b0c9760dd1149be824af3f57aa2f5123d546f6a15f200bd24f48ae21
 # 固定日期的 Debian cloud 快照（构建期唯一输入；不从 latest 滚）：20261217-2695。
 guest.debian.snapshot: https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.tar.xz
 guest.debian.snapshot.sha256: 402d907d6a8c8f794e5f25617c830b80dc4c08796222b2f13e9ecde3511ea813

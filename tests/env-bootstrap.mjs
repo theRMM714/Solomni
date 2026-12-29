@@ -3,7 +3,8 @@
  * 管：用**真实子进程**跑 \`<临时根>/env.js setup --yes\`，配一个本地 HTTP 服务器按需应答（206 / 不认 Range / 中途断开）；
  *     借用工具的"能构建"门槛（\`probeBuild\`）、POSIX 的"宿主 cc 可用就不下载 / 缺失才自举"、
  *     \`--target=\` 翻译、\`node env.js\` 的自诊断输出、工具链注入判据（active.json → PATH 前置 / nodeBin / 在场事实）、
- *     python/node 安装链与跨语言身份钉住，以及入口 re-exec（项目内 node 接管 / 守卫 / 回退）。
+ *     python/node 安装链与跨语言身份钉住、开发工具预编译安装链（sha256 闸 / 版本旁证 / 同意闸），
+ *     以及入口 re-exec（项目内 node 接管 / 守卫 / 回退）。
  * 不管：Rust 侧 provision 的校验（在 \`provision\` 的单元用例里）、dev.js 的子命令表（在 \`tests/dev-loop.mjs\`）。
  * 判据：见 \`rules/testing/execution-ci.md\` 的「环境引导自检」。dlltool 只在 Windows；Zig 只在 POSIX。
  * 约束：只写 \`target/test-scratch/\`（不入库）；不碰真实 \`.tools/\`、不碰外网、不起 Rust 安装。
@@ -1146,12 +1147,149 @@ function statusSelfCheck() {
   }
 }
 
+// ---------- 开发工具预编译安装链（三平台同一套；本地应答源，不碰外网） ----------
+
+/** 目的：跑一次夹具里的 ensureDevCrate（输出落文件；应答源在本进程事件循环里，必须异步 spawn）。 */
+function runDevCrate(dir, name, consent, extraEnv) {
+  return new Promise((resolve, reject) => {
+    const logPath = path.join(dir, "crate-run.log");
+    const fd = fs.openSync(logPath, "w");
+    const env = { ...process.env, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost", ...(extraEnv || {}) };
+    delete env.SOLOMNI_ACCEPT_ASSET_CHANGE;
+    const child = spawn(process.execPath, ["driver.cjs", name, consent], { cwd: dir, env, stdio: ["ignore", fd, fd] });
+    const timer = setTimeout(() => { try { child.kill(); } catch {} reject(new Error("ensureDevCrate 超时（60s）")); }, 60000);
+    child.on("error", (e) => { clearTimeout(timer); fs.closeSync(fd); reject(e); });
+    child.on("exit", (code) => { clearTimeout(timer); fs.closeSync(fd); resolve({ code, out: fs.readFileSync(logPath, "utf8") }); });
+  });
+}
+
+/** 目的：钉住开发工具预编译安装链——sha256 闸、版本旁证、同意闸、未登记本平台源如实报缺。 */
+async function devCrateCases() {
+  const hostKey = (IS_WIN ? "windows-" : IS_MAC ? "macos-" : "linux-") + ARCH;
+  const devTools = require(path.join(ROOT, "dev-tools.js"));
+  const entry = devTools.crates.find((c) => c.name === "cargo-audit");
+  assert.ok(entry && entry.sources[hostKey], "清单要登记本平台的 cargo-audit 预编译源");
+  const sourceKey = entry.sources[hostKey];
+  const dir = path.join(SCRATCH, "dev-crate-prebuilt");
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(path.join(ROOT, "env.js"), path.join(dir, "env.js"));
+  fs.copyFileSync(path.join(ROOT, "dev-tools.js"), path.join(dir, "dev-tools.js"));
+  fs.writeFileSync(path.join(dir, "driver.cjs"),
+    'const env = require("./env.js");\n' +
+    'env.ensureDevCrate(process.argv[2], process.argv[3] === "yes").then((ok) => { console.log("RESULT=" + ok); process.exit(ok ? 0 : 1); });\n');
+  // 夹具归档：Windows 用 zip（System32 bsdtar 读），POSIX 用 tar；包内一层目录 + 精确名字的二进制。
+  const binName = IS_WIN ? "cargo-audit.exe" : "cargo-audit";
+  const binBody = Buffer.from(IS_WIN ? "fake-cargo-audit" : "#!/bin/sh\necho 'cargo-audit " + entry.version + "'\n");
+  let body;
+  if (IS_WIN) {
+    body = makeZip([{ name: "cargo-audit-pkg/" + binName, data: binBody }]);
+  } else {
+    const src = path.join(dir, "crate-src");
+    fs.mkdirSync(path.join(src, "cargo-audit-pkg"), { recursive: true });
+    fs.writeFileSync(path.join(src, "cargo-audit-pkg", binName), binBody, { mode: 0o755 });
+    const tarFile = path.join(dir, "crate-fixture.tar");
+    const t = spawnSync("tar", ["-cf", tarFile, "-C", src, "cargo-audit-pkg"], { encoding: "utf8" });
+    assert.equal(t.status, 0, "夹具 tar 要造得出来：" + t.stderr);
+    body = fs.readFileSync(tarFile);
+  }
+  const sha = crypto.createHash("sha256").update(body).digest("hex");
+  const { server, requests, base } = await startBodyServer(body);
+  const url = base + (IS_WIN ? "/crate.zip" : "/crate.tar");
+  const rewriteLinks = (shaVal) => {
+    const text = fs.readFileSync(path.join(ROOT, "links.yaml"), "utf8").split(/\r?\n/).map((l) =>
+      l.startsWith(sourceKey + ":") ? sourceKey + ": " + url
+      : l.startsWith(sourceKey + ".sha256:") ? sourceKey + ".sha256: " + shaVal : l).join("\n");
+    fs.writeFileSync(path.join(dir, "links.yaml"), text + "\n");
+  };
+  const binPath = path.join(dir, ".tools", "bin", binName);
+  const markerPath = binPath + ".version";
+  const archivePath = path.join(dir, ".tools", IS_WIN ? "dev-cargo-audit.zip" : "dev-cargo-audit.tar.gz");
+  try {
+    // ① 首装：过 sha256 闸、二进制与版本旁证就位、归档删掉、只请求一次。
+    rewriteLinks(sha);
+    let r = await runDevCrate(dir, "cargo-audit", "yes");
+    assert.equal(r.code, 0, "首装要成功：" + tail(r.out));
+    assert.match(r.out, /sha256 verified/, "要过完整性闸");
+    assert.ok(fs.existsSync(binPath), "二进制要落 .tools/bin");
+    assert.equal(fs.readFileSync(markerPath, "utf8").trim(), entry.version, "版本旁证要记清单版本");
+    assert.ok(!fs.existsSync(archivePath), "装完要删归档");
+    assert.equal(requests.length, 1, "首装只请求一次");
+    // ② 已装且版本一致：零请求。
+    requests.length = 0;
+    r = await runDevCrate(dir, "cargo-audit", "yes");
+    assert.equal(r.code, 0, "已装要直接可用：" + tail(r.out));
+    assert.equal(requests.length, 0, "版本一致不重复下载");
+    // ③ 清单版本变了：旁证不符 → 换装。
+    const bump = entry.version === "9.9.9" ? "9.9.8" : "9.9.9";
+    fs.writeFileSync(path.join(dir, "dev-tools.js"),
+      fs.readFileSync(path.join(dir, "dev-tools.js"), "utf8").replace('version: "' + entry.version + '"', 'version: "' + bump + '"'));
+    requests.length = 0;
+    r = await runDevCrate(dir, "cargo-audit", "yes");
+    assert.equal(r.code, 0, "版本不符要换装成功：" + tail(r.out));
+    assert.equal(requests.length, 1, "版本不符要重新下载");
+    assert.equal(fs.readFileSync(markerPath, "utf8").trim(), bump, "旁证要更新到新清单版本");
+    fs.copyFileSync(path.join(ROOT, "dev-tools.js"), path.join(dir, "dev-tools.js"));
+    // ④ sha256 不符：退出 1、保留归档（与其余下载链同一口径）。
+    fs.rmSync(binPath, { force: true });
+    fs.rmSync(markerPath, { force: true });
+    rewriteLinks("0".repeat(64));
+    requests.length = 0;
+    r = await runDevCrate(dir, "cargo-audit", "yes");
+    assert.equal(r.code, 1, "sha256 不符要失败：" + tail(r.out));
+    assert.match(r.out, /sha256 不符/, "要报出台账值与实际值");
+    assert.ok(fs.existsSync(archivePath), "不符时保留归档");
+    // ⑤ 无同意（无 TTY）：不下载、如实返回不可用。
+    fs.rmSync(archivePath, { force: true });
+    rewriteLinks(sha);
+    requests.length = 0;
+    r = await runDevCrate(dir, "cargo-audit", "no");
+    assert.equal(r.code, 1, "没同意不算装好");
+    assert.match(r.out, /RESULT=false/, "要如实返回不可用");
+    assert.equal(requests.length, 0, "没同意不下载");
+    // ⑥ 清单根本没登记这个工具：如实报缺，不猜、不下载。
+    r = await runDevCrate(dir, "cargo-nonexistent", "yes");
+    assert.equal(r.code, 1, "没登记的工具要如实报缺");
+    assert.match(r.out, /没有登记/, "要明说清单没有这个工具");
+    assert.equal(requests.length, 0, "没登记不下载");
+    // ⑦ 本平台没有预编译源：退路是钉住清单版本的源码编译（假 cargo 记录参数并落二进制；POSIX 夹具）。
+    if (!IS_WIN) {
+      const noSrc = fs.readFileSync(path.join(dir, "dev-tools.js"), "utf8")
+        .replace('"' + hostKey + '": "' + sourceKey + '"', '"unused-host": "' + sourceKey + '"');
+      fs.writeFileSync(path.join(dir, "dev-tools.js"), noSrc);
+      fs.rmSync(binPath, { force: true });
+      fs.rmSync(markerPath, { force: true });
+      const fakeBin = path.join(dir, "fakebin");
+      fs.mkdirSync(fakeBin, { recursive: true });
+      fs.writeFileSync(path.join(fakeBin, "cargo"),
+        '#!/bin/sh\necho "$@" > cargo-args.txt\nmkdir -p .tools/bin\nprintf "#!/bin/sh\\necho fake\\n" > .tools/bin/cargo-audit\nchmod +x .tools/bin/cargo-audit\nexit 0\n',
+        { mode: 0o755 });
+      requests.length = 0;
+      r = await runDevCrate(dir, "cargo-audit", "yes", { PATH: fakeBin + path.delimiter + (process.env.PATH || "") });
+      assert.equal(r.code, 0, "退路源码编译要成功：" + tail(r.out));
+      const args = fs.readFileSync(path.join(dir, "cargo-args.txt"), "utf8");
+      assert.ok(args.includes("install"), "要走 cargo install：" + args);
+      assert.ok(args.includes("--version " + entry.version), "要钉住清单版本，不装 latest：" + args);
+      assert.ok(args.includes("--locked"), "要 --locked：" + args);
+      assert.equal(fs.readFileSync(markerPath, "utf8").trim(), entry.version, "退路也要写版本旁证");
+      assert.equal(requests.length, 0, "退路不走预编译下载源");
+    } else {
+      console.log("[探针] Windows 夹具执行不了假 cargo.exe：源码编译退路只在 POSIX 夹具验");
+    }
+    console.log("PASS dev-crate-prebuilt");
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 if (!IS_WIN) {
   // Windows 的 MinGW 用例不适用；POSIX 走 Zig cc 自举用例（本地夹具，不连外网）。
   await runPosixCases();
   toolchainIdentityPin();
   rustVersionGateSelfCheck();
   await toolchainInstallCases();
+  await devCrateCases();
   toolchainInjectionSelfCheck();
   reexecSelfCheck();
   statusSelfCheck();
@@ -1162,6 +1300,7 @@ if (!IS_WIN) {
   toolchainIdentityPin();
   rustVersionGateSelfCheck();
   await toolchainInstallCases();
+  await devCrateCases();
   toolchainInjectionSelfCheck();
   reexecSelfCheck();
   statusSelfCheck();

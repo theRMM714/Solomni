@@ -22,7 +22,6 @@ const CHECK = process.argv.includes("--check");
 const STRICT = process.argv.includes("--strict");
 const YES = process.argv.includes("--yes");
 const OFFLINE = process.argv.includes("--offline");
-const TOOLS_ROOT = path.join(ROOT, ".tools");
 // 宿主 key 取 env.js 那一处推导：交叉 target 该不该装由它判（见下面的 hosts 过滤）。
 const OS_KEY = env.osKey;
 
@@ -53,9 +52,6 @@ function componentPresent(set, name, listed) {
 }
 function installedTargets(e) {
   return new Set(lines(probe("rustup", ["target", "list", "--installed"], e).text));
-}
-function crateBin(name) {
-  return path.join(TOOLS_ROOT, "bin", process.platform === "win32" ? name + ".exe" : name);
 }
 function probeRunnable(name, e) {
   const candidates = name === "python" ? ["python", "python3"] : [name];
@@ -108,7 +104,8 @@ function probeRunnable(name, e) {
     if (!zigReady) missing.push({ kind: "zig", id: "Zig " + zigDep.version, why: "交叉静态检查：其它平台的 #[cfg] 在本机也能 clippy", required: false });
   }
   for (const c of DEV.crates) {
-    if (!fs.existsSync(crateBin(c.name))) missing.push({ kind: "crate", id: c.name, why: c.why, required: c.required !== false });
+    // 版本旁证与清单不符（含旧装法没有旁证）= 缺：换装成钉住的版本。
+    if (!env.devCrateReady({ name: c.name, version: c.version })) missing.push({ kind: "crate", id: c.name, why: c.why, required: c.required !== false });
   }
   // 前端 node 依赖：一次 npm ci 覆盖整组，缺哪个列哪个（npm ci 会清 node_modules 重装，不逐包装）。
   const npmMissing = DEV.npm.filter((pkg) => !fs.existsSync(path.join(ROOT, "node_modules", pkg.name)));
@@ -172,10 +169,18 @@ function probeRunnable(name, e) {
       }
       continue;
     }
+    if (m.kind === "crate") {
+      // 预编译钉住安装（env.js 的 sha256 闸）；上游无本平台预编译时 env.js 走钉住版本的源码编译退路。
+      const ok = await env.ensureDevCrate(m.id, YES, e);
+      if (!ok) {
+        if (m.required || STRICT) die("装 " + m.id + " 失败（必装项；重跑 node setup-dev.js --yes，项目内不改系统）。");
+        bad(m.id + " 没有装好（可选项）：用到它的手动模式会如实报缺。");
+      }
+      continue;
+    }
     const ok =
       m.kind === "component" ? run("rustup", ["component", "add", m.id], e)
-      : m.kind === "target" ? run("rustup", ["target", "add", m.id], e)
-      : run("cargo", ["install", "--locked", "--root", TOOLS_ROOT, m.id], e);
+      : run("rustup", ["target", "add", m.id], e);
     if (!ok) die("装 " + m.id + " 失败（可单独重跑，项目内不改系统）。");
   }
   log("开发环境同步完成。");

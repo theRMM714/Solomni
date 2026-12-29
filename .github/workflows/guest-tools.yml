@@ -90,7 +90,13 @@ jobs:
           fi
           archive="guest-tools-linux-x86_64.tar.xz"
           tar -C "$tools_dir" -cJf "$archive" current.json "$version"
-          gh release create "$tag" "$dir/guest-tools.qcow2" "$dir/guest-tools.json" "$dir/SHA256SUMS" "$archive" \
+          # tar.xz 也是发布资产：它的校验值必须进 SHA256SUMS（pins.js 按 sums 刷新 pin，缺条目 = 这条 pin 永远刷不动）。
+          # 不改产品生成的 $dir/SHA256SUMS（归档内与频道步骤用那份）：发布用副本追加归档行，上传名仍是 SHA256SUMS。
+          sums_upload="$RUNNER_TEMP/guest-tools-SHA256SUMS"
+          cp "$dir/SHA256SUMS" "$sums_upload"
+          archive_sha=$(sha256sum "$archive" | awk '{print $1}')
+          printf '%s  %s\n' "$archive_sha" "$archive" >> "$sums_upload"
+          gh release create "$tag" "$dir/guest-tools.qcow2" "$dir/guest-tools.json" "$sums_upload#SHA256SUMS" "$archive" \
             --prerelease --title "guest-tools linux-x86_64（当前 $version）" \
             --notes "独立 guest-tools 层（base_abi=debian-13）：只装工具链并自证；不包含 solomni-mini / guest helper。tar.xz 是 --provision 的基线归档（含 current.json）。这是单一滚动 release，版本字段见 guest-tools.json。"
       - name: 更新统一 guest 频道（guest-tools）
@@ -110,8 +116,10 @@ jobs:
           fi
           version=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version)' data/.vm/guest/debian-13/tools/current.json)
           dir="data/.vm/guest/debian-13/tools/$version"
-          read -r disk_sha _ < "$dir/SHA256SUMS"
-          read -r manifest_sha _ < <(tail -n 1 "$dir/SHA256SUMS")
+          # 按文件名取哈希，不按行序：sums 的行数与顺序随发布资产变化，位置取法会静默拿错值。
+          disk_sha=$(awk '$2=="guest-tools.qcow2"{print $1}' "$dir/SHA256SUMS")
+          manifest_sha=$(awk '$2=="guest-tools.json"{print $1}' "$dir/SHA256SUMS")
+          test -n "$disk_sha" && test -n "$manifest_sha"
           size=$(stat -c%s "$dir/guest-tools.qcow2")
           prefix="https://github.com/${REPO}/releases/download/guest-tools/linux-x86_64"
           node - "$channel_dir/entry.json" "$dir/guest-tools.json" "$version" "$prefix" "$disk_sha" "$manifest_sha" "$size" <<'NODE'

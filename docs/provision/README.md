@@ -84,7 +84,7 @@
 
 - 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`，guest 虚拟根用 `guest/debian-13-<快照>`，guest-tools 用单一滚动 `guest-tools/<target>`，solomni-mini 用单一滚动 `solomni-mini/<target>`；各自独立 workflow，更新节奏互不绑定。三个发布 workflow 都更新同一个固定 `guest-tools-channel` release 的 `stable.json` 的对应段（基础虚拟根 / guest-tools / solomni-mini），并递增 generation。
 - 清单写 `source: release:<tag>/<资产>`；`links.yaml` 的 `release.base` 只是下载根，不带具体版本。
-- 每个 release 带 `SHA256SUMS`；QEMU 的 release 同时带 GPL 对应源码与打包源码，virtiofsd 的 release 带许可证副本，guest 虚拟根带 Debian 快照来源 / 许可说明（见 `dependencies/THIRD-PARTY-NOTICES.md`）。
+- 每个 release 带 `SHA256SUMS`，覆盖该 release 的**全部发布资产**（含 `--provision` 基线归档 tar.xz——`pins.js` 按 sums 刷新它的 pin，缺条目这条 pin 就刷不动）；QEMU 的 release 同时带 GPL 对应源码与打包源码，virtiofsd 的 release 带许可证副本，guest 虚拟根带 Debian 快照来源 / 许可说明（见 `dependencies/THIRD-PARTY-NOTICES.md`）。
 - QEMU / virtiofsd 的旧 release 不删、不覆盖：升级时新增版本标签，旧版本保留；guest 虚拟根的 `guest/debian-13-<快照>` 每次源码快照新标签；guest-tools 与 solomni-mini 每类只留一个滚动 release tag，新版本覆盖资产并刷新统一频道对应段与 generation。
 - 哈希仍由 `node pins.js update` 生成；`pins.js check` 只读比对当前 pin，不判断是否有新版本。
 
