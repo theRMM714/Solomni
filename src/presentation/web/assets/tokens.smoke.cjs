@@ -191,7 +191,7 @@ function ruleBody(css, selector) {
   return end < 0 ? null : css.slice(at + needle.length, end);
 }
 const NO_STRUCTURAL_BORDER = {
-  "style.css": [".topbar", ".sidebar", ".tabs", ".loop + .loop", ".flow", ".session-status", ".composer",
+  "style.css": [".center-topbar", ".sidebar", ".tabs", ".loop + .loop", ".flow", ".session-status", ".composer",
     ".sidebar-foot", ".form-actions", ".form-sec-title", ".settings-foot", ".settings-core",
     ".gate-card", ".reg-item", ".mod-card", ".agent-item", ".mod-tile", ".history-item",
     ".work-row", ".work-detail", ".cfg-sec", ".prompt-row"],
