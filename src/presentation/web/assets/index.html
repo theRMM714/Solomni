@@ -12,10 +12,11 @@
 </head>
 <body>
 <div id="app">
-  <!-- 顶栏：品牌 + 状态 + 侧栏开关（桌面收起 / 移动端抽屉） -->
+  <!-- 顶栏：品牌 + 会话标签 + 连接状态 + 侧栏开关（桌面收起 / 移动端抽屉） -->
   <header class="topbar">
     <button id="btn-drawer" class="icon-btn" aria-label="收起或展开侧栏" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <div class="brand">Solomni <span class="brand-sub">转录中心</span></div>
+    <nav id="tabs" class="tabs" aria-label="会话标签"></nav>
     <button id="conn-state" class="conn-state" type="button" title="连接状态" aria-label="连接状态" aria-expanded="false"><span class="dot dot-warn"></span><span id="conn-text" aria-live="polite">连接中…</span></button>
   </header>
 
@@ -56,9 +57,8 @@
     <div id="sidebar-splitter" class="splitter splitter-v" aria-label="调整侧栏宽度"></div>
     <div id="drawer-mask" class="drawer-mask"></div>
 
-    <!-- 主区：会话标签 + 转录流 + 输入区 + 弹层 -->
+    <!-- 主区：转录流 + 输入区 + 弹层 -->
     <main class="main">
-      <nav id="tabs" class="tabs" aria-label="会话标签"></nav>
       <div id="stream" class="stream" aria-live="polite"></div>
       <div id="gate" class="gate"></div>
       <!-- 流程视图：任务链节点一次列全（可展开收起），状态栏上方的一条执行进度。 -->

@@ -87,6 +87,7 @@ function renderTabs() {
   const tabs = $('#tabs');
   if (!tabs) return;
   tabs.innerHTML = '';
+  let activeEl = null;
   const path = activePath().reverse(); // 根 → … → 活跃
   const roots = [...state.sessions.values()]
     .filter((s) => !(s.parent || sessionParent(s.sid)))
@@ -107,6 +108,7 @@ function renderTabs() {
       const el = doc.createElement('button');
       el.type = 'button';
       el.className = 'tab' + (name === state.activeSid ? ' active' : '') + (opened ? '' : ' ghost');
+      if (name === state.activeSid) activeEl = el;
       el.dataset.tip = name;
       el.setAttribute('aria-selected', name === state.activeSid ? 'true' : 'false');
       const pending = tabPendingDeep(name) && name !== state.activeSid;
@@ -138,6 +140,10 @@ function renderTabs() {
       rowEl.appendChild(el);
     }
     tabs.appendChild(rowEl);
+  }
+  // 标签现在与顶栏同行并横向滚动：切换 / 重建后把活跃标签滚进视野（手机上尤其需要）。
+  if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+    activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }
 

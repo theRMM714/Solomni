@@ -16,7 +16,7 @@ const icons = createIcons(dom);
 const { btn, busyButton, iconButton, statusChip } = createButtons(dom, icons);
 const overlays = createOverlays(dom, icons);
 const { fold, menu, toast, popover, detail } = overlays;
-const { field, sectionTitle, textInput, numberInput, selectInput, checkbox, checkRow, radio, hint, emptyHint } = createForms(dom, overlays, icons);
+const { field, sectionTitle, textInput, numberInput, selectInput, checkbox, checkRow, radio, hint, emptyHint, chipGroup } = createForms(dom, overlays, icons);
 const { callout } = createCallout(dom, icons, btn);
 
 const root = document.querySelector('#gallery');
@@ -117,6 +117,14 @@ const colors = [
   s.appendChild(callout({ tone: 'info', title: '正在等待确认', text: '提示色只出现在图标与标题，正文仍保持纸面可读。' }));
   s.appendChild(callout({ tone: 'ok', title: '已保存', text: '成功状态同样以图标与标题区分，不铺整块绿色。' }));
   s.appendChild(emptyHint('（空态提示）'));
+}
+
+/* 只读枚举：统一用 chip 组，超过上限时保留头尾，中间省略。 */
+{
+  const s = section('只读 chip 组', '工具、模块、模型属性等枚举统一走 chip 组；最多显示 6 枚，超出时保留头尾，中间用省略 chip 承载完整列表。');
+  s.appendChild(chipGroup(['shell', 'multi_node', 'filetools_read', 'filetools_list', 'filetools_grep', 'filetools_diff', 'filetools_write', 'filetools_edit', 'tool_help'], { label: '系统工具', max: 6 }));
+  s.appendChild(chipGroup(['agent', 'harvest', 'indexer'], { label: '模块', max: 6 }));
+  s.appendChild(chipGroup([], { label: '模块', emptyText: '（无模块）' }));
 }
 
 /* 浮层。 */

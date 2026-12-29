@@ -1,7 +1,7 @@
-/* 目的：表单类组件（文本 / 数字 / 多行 / 下拉 / 勾选 / 单选、带标签的字段、字符串名单的 chips 编辑件、空态提示）。
+/* 目的：表单类组件（文本 / 数字 / 多行 / 下拉 / 勾选 / 单选、带标签的字段、字符串名单的 chips 编辑件、只读枚举 chip 组、空态提示）。
  * 管：建节点；下拉原地换选项并保留当前选中（值已不在选项里时退回第一个）。
  * 不管：校验规则、选项从哪来、保存。
- * 联动：样式类 `.field-input` / `.wf-field` / `.chk` / `.chk-box` / `.chip-list` / `.reg-empty` 在 `assets/style.css` 与 `assets/ui.css`。 */
+ * 联动：样式类 `.field-input` / `.wf-field` / `.chk` / `.chk-box` / `.chip-list` / `.chip-group` / `.reg-empty` 在 `assets/style.css` 与 `assets/ui.css`。 */
 
 export function createForms(dom, overlays, icons) {
   const doc = dom.doc;
@@ -270,5 +270,59 @@ export function createForms(dom, overlays, icons) {
     };
   }
 
-  return { div, hint, textInput, field, sectionTitle, attachHelp, unitInput, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, radio, emptyHint, chipList };
+  /**
+   * 只读枚举 chip 组：超过上限时保留头尾，中间用省略 chip；悬停看未显示项，读屏带未显示数量。
+   * items: (string | {label, tip})[]；opts: { label?, max?, cls?, emptyText? }；max 缺省 6，传 0 关闭上限。
+   */
+  function chipGroup(items, opts) {
+    const o = opts || {};
+    const node = doc.createElement('div');
+    node.className = 'chip-group' + (o.cls ? ' ' + o.cls : '');
+    if (o.label) {
+      const label = doc.createElement('span');
+      label.className = 'chip-group-label';
+      label.textContent = o.label;
+      node.appendChild(label);
+    }
+    const list = (Array.isArray(items) ? items : []).map((it) => {
+      if (it && typeof it === 'object') return { label: String(it.label == null ? '' : it.label), tip: it.tip || '' };
+      return { label: String(it == null ? '' : it), tip: '' };
+    }).filter((it) => it.label);
+    if (!list.length) {
+      const empty = doc.createElement('span');
+      empty.className = 'chip-group-empty';
+      empty.textContent = o.emptyText || '（无）';
+      node.appendChild(empty);
+      return node;
+    }
+    const wanted = o.max === undefined || o.max === null ? 6 : Number(o.max);
+    const max = wanted > 0 ? Math.floor(wanted) : 0;
+    const capped = max >= 3 && list.length > max;
+    const tail = capped ? Math.floor((max - 1) / 2) : 0;
+    const head = capped ? max - 1 - tail : list.length;
+    const chip = (it) => {
+      const c = doc.createElement('span');
+      c.className = 'chip chip-static';
+      c.textContent = it.label;
+      if (it.tip) c.dataset.tip = it.tip;
+      return c;
+    };
+    for (const it of list.slice(0, head)) node.appendChild(chip(it));
+    if (capped) {
+      const hidden = list.slice(head, list.length - tail);
+      const more = doc.createElement('span');
+      more.className = 'chip chip-static chip-more';
+      more.textContent = '…';
+      more.dataset.tip = '还有 ' + hidden.length + ' 项：' + hidden.map((it) => it.label).join('、');
+      const sr = doc.createElement('span');
+      sr.className = 'sr-only';
+      sr.textContent = '还有 ' + hidden.length + ' 项';
+      more.appendChild(sr);
+      node.appendChild(more);
+    }
+    for (const it of list.slice(list.length - tail)) node.appendChild(chip(it));
+    return node;
+  }
+
+  return { div, hint, textInput, field, sectionTitle, attachHelp, unitInput, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, radio, emptyHint, chipList, chipGroup };
 }
