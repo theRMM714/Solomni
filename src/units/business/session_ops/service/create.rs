@@ -92,7 +92,8 @@ impl SessionOpsService {
         self.commit_work(turn, registry, probe.as_ref(), prepared)
     }
 
-    /// 目的：按载荷选 agent 与工具面：`agent` 取已存/内置预设并带它的工具面；内联 agent 用标准基座工具面。
+    /// 目的：按载荷选 agent 与工具面：`agent` 取已存/内置预设并带它的工具面；
+    ///   人类内联临时 agent 取载荷给的完整清单，agent 侧内联（tools 为空）才回退标准基座。
     /// 约束：一次会话只接受一个 agent；持久 agent 与内联 agents 只能二选一。
     fn resolve_agent_and_tools(
         &self,

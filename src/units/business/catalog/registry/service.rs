@@ -65,7 +65,7 @@ pub struct RegistryService {
     /// **状态**：登记处的内存形态。私有——别的单元只经 `Registry` 读。
     settings: Settings,
     store: Arc<dyn SettingsStore + Send + Sync>,
-    /// 内置 agent 预设（随包只读资源）：标准与代理；用户 agent 继承它的基座工具面。
+    /// 内置 agent 预设（随包只读资源）：标准与代理；内联临时 agent 用标准基座。
     presets: AgentPresets,
     /// 通道探测（原生工具调用 / 发送形状）与模型发现：**调 llm 的用例面**，不持它的端口（R12）。
     llm: Arc<dyn Llm + Send + Sync>,
@@ -201,26 +201,21 @@ pub fn save_model(r: &mut dyn Registry, draft: ModelDraft) -> Result<(), String>
     r.model_upsert(draft)
 }
 
-/// 目的：保存 agent：目录保留名与模块存在性都在这一处校验，再交给登记处写。
-/// 参数：`r` 登记处入站面；`draft` 用户给的定义；`roster` 清单事实（模块校验用）；`reserved` 目录保留名。
+/// 目的：保存 agent：目录保留名、模块存在性与系统工具合法性都在这一处校验，再交给登记处写。
+/// 参数：`r` 登记处入站面；`draft` 用户给的定义；`roster` 清单事实（模块校验用）；`reserved` 目录保留名；
+///   `allowed_tools` = 当前命令簿声明的 agent 工具目录（`agent: true`）。
 /// 返回：写入并落盘成功返回 `()`。
-/// 错误：名字是保留名、模块不在清单里、模型不存在——都不写入。
-/// 约束：清单归 `modules`、保留名归 `tools`，本函数只取调用方给的事实，不自己去找。
+/// 错误：名字是保留名、模块不在清单里、模型不存在、工具不在 agent 工具目录——都不写入。
+/// 约束：清单归 `modules`、保留名归 `tools`、工具目录归命令声明，本函数只取调用方给的事实，不自己去找。
 pub fn save_agent(
     r: &mut dyn Registry,
     draft: &crate::units::pure::registry_model::api::AgentDraft,
     roster: &Roster,
     reserved: &[String],
+    allowed_tools: &[String],
 ) -> Result<(), String> {
     agents::check_reserved(&draft.name, reserved)?;
-    r.agent_upsert(
-        &draft.name,
-        &draft.modules,
-        &draft.model,
-        &draft.note,
-        &draft.chara,
-        roster,
-    )
+    r.agent_upsert(draft, allowed_tools, roster)
 }
 
 impl Registry for RegistryService {
@@ -235,11 +230,7 @@ impl Registry for RegistryService {
 
     fn agent_views(&self) -> Vec<AgentView> {
         let mut out = self.presets.views();
-        for mut view in agents::views(&self.settings.agents) {
-            view.tools = self.presets.base_tools();
-            view.builtin = false;
-            out.push(view);
-        }
+        out.extend(agents::views(&self.settings.agents));
         out
     }
 
@@ -464,39 +455,50 @@ impl Registry for RegistryService {
 
     fn agent_upsert(
         &mut self,
-        name: &str,
-        module_ids: &[String],
-        model: &str,
-        note: &str,
-        chara: &str,
+        draft: &crate::units::pure::registry_model::api::AgentDraft,
+        allowed_tools: &[String],
         roster: &Roster,
     ) -> Result<(), String> {
-        agents::validate_name(name)?;
-        if let Some(p) = self.presets.get(name) {
+        agents::validate_name(&draft.name)?;
+        if let Some(p) = self.presets.get(&draft.name) {
             return Err(format!(
                 "内置 agent 预设不可修改：{}（{}；请换一个名字）",
                 p.id, p.name
             ));
         }
-        for id in module_ids {
+        for id in &draft.modules {
             if !roster.modules.iter().any(|m| &m.manifest.id == id) {
                 return Err(format!("无此模块：{}", id));
             }
         }
-        if !model.is_empty() && !self.settings.models.contains_key(model) {
-            return Err(format!("无此模型：{}", model));
+        if !draft.model.is_empty() && !self.settings.models.contains_key(&draft.model) {
+            return Err(format!("无此模型：{}", draft.model));
+        }
+        let mut clean_tools: Vec<String> = Vec::new();
+        for tool in &draft.tools {
+            if !allowed_tools.iter().any(|a| a == tool) {
+                return Err(format!(
+                    "无此系统工具：{}（可选：{}）",
+                    tool,
+                    allowed_tools.join(" · ")
+                ));
+            }
+            if !clean_tools.iter().any(|t| t == tool) {
+                clean_tools.push(tool.clone());
+            }
         }
         self.settings.agents.insert(
-            name.to_string(),
+            draft.name.clone(),
             agents::Agent {
-                modules: module_ids.to_vec(),
-                model: if model.is_empty() {
+                modules: draft.modules.clone(),
+                model: if draft.model.is_empty() {
                     None
                 } else {
-                    Some(model.to_string())
+                    Some(draft.model.clone())
                 },
-                note: note.to_string(),
-                chara: chara.trim().to_string(),
+                note: draft.note.clone(),
+                chara: draft.chara.trim().to_string(),
+                tools: clean_tools,
             },
         );
         self.save("registry::agent_upsert")

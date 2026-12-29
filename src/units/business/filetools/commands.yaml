@@ -14,7 +14,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: true
+    agent: true
     visibility: user
     cli: [filetools, read]
     params:
@@ -40,7 +41,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: true
+    agent: true
     visibility: user
     cli: [filetools, list]
     params:
@@ -61,7 +63,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: true
+    agent: true
     visibility: user
     cli: [filetools, grep]
     params:
@@ -112,7 +115,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: true
+    agent: true
     visibility: user
     cli: [filetools, diff]
     params:
@@ -143,7 +147,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: true
+    agent: true
     visibility: user
     cli: [filetools, write]
     params:
@@ -172,7 +177,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: true
+    agent: true
     visibility: user
     cli: [filetools, edit]
     params:
@@ -226,7 +232,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: true
+    agent: true
     visibility: user
     cli: [filetools, patch]
     params:
@@ -244,7 +251,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: true
+    agent: true
     visibility: user
     cli: [filetools, delete]
     params:
@@ -264,7 +272,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: true
+    agent: true
     visibility: user
     cli: [filetools, move]
     params:

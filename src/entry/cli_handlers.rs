@@ -16,7 +16,7 @@ pub(crate) fn registry() -> &'static CoreRegistry {
 }
 
 /// 目的：显式绑定：runtime 两个注册入口 + presentation 的三条会话流。
-/// 约束：顺序固定——先专门 handler，runtime 再把所有 `tool: true` 的命令补上通用动作 handler。
+/// 约束：顺序固定——先专门 handler，runtime 再把所有出现在人类或 agent 表面的命令补上通用动作 handler。
 fn build() -> CoreRegistry {
     let mut registry: CoreRegistry = HandlerRegistry::new();
     crate::units::business::runtime::api::register_command_handlers(&mut registry)

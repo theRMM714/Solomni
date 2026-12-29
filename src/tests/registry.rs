@@ -249,6 +249,66 @@ pub(crate) fn agent_crud_and_work_with_agents() {
     );
 }
 
+#[test]
+pub(crate) fn agent_tools_are_exact_saved_and_used_by_session() {
+    let mut core = core_with(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    agent_upsert_with_tools(
+        &mut core,
+        "工具甲",
+        &["a"],
+        "",
+        "",
+        "",
+        &["shell", "filetools_read"],
+    )
+    .unwrap();
+    let view = core
+        .registry()
+        .agent_views()
+        .into_iter()
+        .find(|v| v.name == "工具甲")
+        .expect("用户 agent");
+    assert_eq!(
+        view.tools,
+        vec!["shell".to_string(), "filetools_read".to_string()]
+    );
+    assert!(
+        agent_upsert_with_tools(&mut core, "工具甲", &["a"], "", "", "", &["ghost_tool"])
+            .unwrap_err()
+            .contains("无此系统工具"),
+        "不在 agent 工具目录里的 id 必须拒绝"
+    );
+    // 零系统工具是合法清单：用户没加就没有。
+    agent_upsert(&mut core, "零工具", &["a"], "", "").unwrap();
+    let empty = core
+        .registry()
+        .agent_views()
+        .into_iter()
+        .find(|v| v.name == "零工具")
+        .expect("零工具 agent");
+    assert!(empty.tools.is_empty(), "用户 agent 不继承标准基座工具");
+    let spec = SessionSpec {
+        context_docs: None,
+        worktree: true,
+        name: "工具会话".to_string(),
+        agent: Some("工具甲".to_string()),
+        tools: None,
+        agents: Vec::new(),
+        task: None,
+        permission: None,
+        sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
+        workspace: None,
+        root: None,
+    };
+    core.create_work(spec).unwrap();
+    let meta = core.lifecycle.history_open("工具会话").unwrap().0;
+    assert_eq!(
+        meta.spec.tools,
+        vec!["shell".to_string(), "filetools_read".to_string()],
+        "建会话快照取用户 agent 的完整工具清单"
+    );
+}
+
 // ---------- 模块清单（内存来源） ----------
 #[test]
 pub(crate) fn a_probe_writes_back_only_conclusive_results() {

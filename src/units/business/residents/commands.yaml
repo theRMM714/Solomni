@@ -38,7 +38,8 @@ commands:
         desc: 操作参数（call 时，整段 JSON；吃光操作名之后剩下的词）
     cli:
     - resident
-    tool: false
+    human: true
+    agent: false
   - name: control_resident
     brief: 控制一个常驻服务的生命周期：start（拉起并发现操作）/ stop / enable（落盘启用并立即拉起）/ disable（立即停掉并落盘停用）。服务清单是独立只读视图。
     desc: 控制一个常驻服务的生命周期：start（拉起并发现操作）/ stop / enable（落盘启用并立即拉起）/ disable（立即停掉并落盘停用）。服务清单是独立只读视图。
@@ -47,7 +48,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       module:
         type: string

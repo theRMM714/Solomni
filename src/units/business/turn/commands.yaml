@@ -10,7 +10,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     params:
       nodes:
         type: array
@@ -26,7 +27,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: false
+    engine: true
     params:
       summary:
         type: string

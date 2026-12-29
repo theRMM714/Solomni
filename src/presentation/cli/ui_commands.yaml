@@ -17,7 +17,8 @@ commands:
         desc: 监听端口（省略 = 缺省端口）
     cli:
     - web
-    tool: false
+    human: true
+    agent: false
   - name: exit
     group: exit
     phase: core
@@ -26,5 +27,6 @@ commands:
     brief: 退出转录中心，回到系统 shell
     cli:
     - exit
-    tool: false
+    human: true
+    agent: false
     visibility: local

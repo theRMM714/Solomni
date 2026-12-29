@@ -145,7 +145,7 @@ pub trait CliActionHost {
     fn emit_line(&self, line: &str);
 }
 
-/// 目的：所有没有专门 CLI handler 的 `tool: true` 命令共用的 runtime 动作 handler。
+/// 目的：所有没有专门 CLI handler 的人类/agent 表面命令共用的 runtime 动作 handler。
 /// 约束：参数已由同一条声明校验；这里只造调用、执行、按结果排版退出码。
 pub fn cli_action_handler<C: CliActionHost + ?Sized>(
     ctx: &C,

@@ -6,7 +6,9 @@
 use crate::units::business::catalog::modules::api::{Module, Modules, Roster};
 use crate::units::business::catalog::packages::api::Packages;
 use crate::units::business::catalog::registry::api::Registry;
-use crate::units::business::catalog::registry::api::{AppSettings, LimitSettings, RegistryOps};
+use crate::units::business::catalog::registry::api::{
+    AgentToolView, AppSettings, LimitSettings, RegistryOps,
+};
 use crate::units::business::conversation::session::api::subtree_of;
 use crate::units::business::proxy::api as d;
 

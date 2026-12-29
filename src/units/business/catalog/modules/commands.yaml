@@ -30,7 +30,8 @@ commands:
     cli:
     - module
     - config
-    tool: false
+    human: true
+    agent: false
   - name: modules
     group: module
     phase: core
@@ -40,7 +41,8 @@ commands:
     cli:
     - module
     - list
-    tool: false
+    human: true
+    agent: false
   - name: rescan
     group: module
     phase: core
@@ -50,7 +52,8 @@ commands:
     cli:
     - module
     - rescan
-    tool: false
+    human: true
+    agent: false
   - name: set_module_config
     brief: 保存模块声明的配置表单：非秘密字段落模块私有区 config.json；秘密字段落 .home/secrets.yaml，只经环境变量注入该模块的工具 / 服务进程，永不回显。
     desc: 保存模块声明的配置表单：非秘密字段落模块私有区 config.json；秘密字段落 .home/secrets.yaml，只经环境变量注入该模块的工具 / 服务进程，永不回显。
@@ -59,7 +62,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       module:
         type: string
@@ -85,7 +89,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       module:
         type: string
@@ -102,7 +107,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       module:
         type: string
@@ -125,7 +131,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       module:
         type: string
@@ -144,7 +151,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       module:
         type: string

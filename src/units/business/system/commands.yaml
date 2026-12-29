@@ -17,7 +17,8 @@ commands:
     cli:
     - system
     - prompts
-    tool: false
+    human: true
+    agent: false
   - name: doctor
     group: system
     phase: boot
@@ -28,7 +29,8 @@ commands:
     cli:
     - system
     - doctor
-    tool: false
+    human: true
+    agent: false
   - name: provision
     group: system
     phase: boot
@@ -48,7 +50,8 @@ commands:
     cli:
     - system
     - provision
-    tool: false
+    human: true
+    agent: false
   - name: update
     group: system
     phase: boot
@@ -69,7 +72,8 @@ commands:
     cli:
     - system
     - update
-    tool: false
+    human: true
+    agent: false
   - name: storage
     group: system
     phase: boot
@@ -80,7 +84,8 @@ commands:
     cli:
     - system
     - storage
-    tool: false
+    human: true
+    agent: false
   - name: gc
     group: system
     phase: boot
@@ -102,7 +107,8 @@ commands:
     cli:
     - system
     - gc
-    tool: false
+    human: true
+    agent: false
   - name: build
     group: system
     phase: boot
@@ -123,7 +129,8 @@ commands:
     cli:
     - system
     - build
-    tool: false
+    human: true
+    agent: false
   - name: setup
     group: system
     phase: boot
@@ -146,7 +153,8 @@ commands:
     cli:
     - system
     - setup
-    tool: false
+    human: true
+    agent: false
   - name: prompt_history
     brief: 查看最近实际发给供应商的请求结构（全局保留最近 N 条；省略 seq = 列列表，给出 seq = 看这一条的完整请求）。
     desc: 查看最近实际发给供应商的请求结构（全局保留最近 N 条；省略 seq = 列列表，给出 seq = 看这一条的完整请求）。
@@ -155,7 +163,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       seq:
         type: integer

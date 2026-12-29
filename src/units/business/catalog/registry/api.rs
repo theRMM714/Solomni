@@ -8,7 +8,7 @@ pub use crate::units::business::catalog::registry::domain::providers::{
     AppSettings, LimitSettings, Settings, validate_context_list,
 };
 pub use crate::units::pure::registry_model::api::{
-    AgentView, ModelDraft, ModelView, ProviderView, ToolMode,
+    AgentDraft, AgentToolView, AgentView, ModelDraft, ModelView, ProviderView, ToolMode,
 };
 
 #[allow(unused_imports)]
@@ -33,6 +33,8 @@ pub trait RegistryOps: Send + Sync {
     fn remove_model(&self, id: &str) -> Result<bool, String>;
     fn set_core_model(&self, id: &str) -> Result<bool, String>;
     fn agents(&self) -> Result<Vec<AgentView>, String>;
+    /// 用户 agent 可自由组合的系统工具目录（命令声明中的 `agent: true`）。
+    fn agent_tools(&self) -> Result<Vec<AgentToolView>, String>;
     /// 点名：按名字取 agent 视图；**不猜、不代选**——名字不在登记处就如实报错。
     fn pick_agents(&self, names: &[String]) -> Result<Vec<AgentView>, String>;
     fn upsert_agent(
@@ -42,6 +44,7 @@ pub trait RegistryOps: Send + Sync {
         model: &str,
         note: &str,
         chara: &str,
+        tools: &[String],
     ) -> Result<(), String>;
     fn remove_agent(&self, name: &str) -> Result<bool, String>;
     fn settings(&self) -> Result<AppSettings, String>;
@@ -70,7 +73,7 @@ pub trait Registry: Send + Sync {
     fn model_views(&self) -> Vec<ModelView>;
     /// agent 视图（内置预设 + 用户 agent）。
     fn agent_views(&self) -> Vec<AgentView>;
-    /// 用户 agent 继承的基座工具面。
+    /// 内联临时 agent 的基座工具面（用户 agent 的 tools 不继承它）。
     fn base_agent_tools(&self) -> Vec<String>;
     /// 点名：按名字取 agent 视图；不猜、不代选，名字不在册就如实报错。
     fn pick_agents(&self, names: &[String]) -> Result<Vec<AgentView>, String>;
@@ -120,14 +123,11 @@ pub trait Registry: Send + Sync {
     fn model_remove(&mut self, id: &str) -> Result<bool, String>;
     /// 设定核心默认模型；模型不存在 = false（不改动）。
     fn core_set_model(&mut self, id: &str) -> Result<bool, String>;
-    /// 新建/覆盖一个 agent（模块按**调用方给的清单**校验，模型必须真实存在）。
+    /// 新建/覆盖一个 agent（模块按**调用方给的清单**校验，模型必须真实存在；工具按**调用方给的 agent 工具目录**校验）。
     fn agent_upsert(
         &mut self,
-        name: &str,
-        modules: &[String],
-        model: &str,
-        note: &str,
-        chara: &str,
+        draft: &AgentDraft,
+        allowed_tools: &[String],
         roster: &Roster,
     ) -> Result<(), String>;
     /// 删除 agent。

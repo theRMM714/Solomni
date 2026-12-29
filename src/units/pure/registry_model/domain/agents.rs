@@ -68,10 +68,21 @@ pub struct Agent {
     /// 目的：人设 / 身份（给模型看）：进入这个 agent 的身份提示词；可选、可多行。
     #[serde(default)]
     pub chara: String,
+    /// 目的：用户加入的系统工具（完整清单，不继承内置基座）；空 = 不开放任何系统工具。
+    #[serde(default)]
+    pub tools: Vec<String>,
 }
 
 /// 目的：agent 登记处（agents.yaml 的内存形态）。
 pub type Agents = BTreeMap<String, Agent>;
+
+/// 目的：用户 agent 可选的一条系统工具：来自 `commands.yaml` 的 `agent: true` 声明。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AgentToolView {
+    pub id: String,
+    pub group: String,
+    pub brief: String,
+}
 
 /// 目的：展示视图。
 #[derive(Debug, Clone, serde::Serialize)]
@@ -81,7 +92,7 @@ pub struct AgentView {
     pub model: Option<String>,
     pub note: String,
     pub chara: String,
-    /// 目的：该 agent 的工具面；用户 agent 来自内置基座预设，内置预设来自自身声明。
+    /// 目的：该 agent 的工具面；用户 agent 是保存的完整清单（空 = 没有系统工具），内置预设来自自身声明。
     #[serde(default)]
     pub tools: Vec<String>,
     /// 目的：是不是随包只读的内置预设（不可改、不可删）。
@@ -129,7 +140,7 @@ pub struct AgentPreset {
 /// 目的：内置 agent 预设表（`agents/presets.yaml` 的顶层形状）。
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct AgentPresets {
-    /// 目的：用户 agent 继承的内置预设 id。
+    /// 目的：内联临时 agent 使用的标准基座预设 id（用户 agent 的 tools 不继承它）。
     pub base: String,
     /// 目的：全部内置预设。
     pub presets: Vec<AgentPreset>,
@@ -141,12 +152,12 @@ impl AgentPresets {
         self.presets.iter().find(|p| p.id == id)
     }
 
-    /// 目的：用户 agent 继承的基座预设。
+    /// 目的：内联临时 agent 使用的标准基座预设。
     pub fn base(&self) -> Option<&AgentPreset> {
         self.get(&self.base)
     }
 
-    /// 目的：用户 agent 的工具面（基座预设）。
+    /// 目的：内联临时 agent 的工具面（基座预设）；用户 agent 不继承它。
     pub fn base_tools(&self) -> Vec<String> {
         self.base().map(|p| p.tools.clone()).unwrap_or_default()
     }
@@ -221,6 +232,8 @@ pub struct AgentDraft {
     pub model: String,
     pub note: String,
     pub chara: String,
+    /// 目的：用户选定的系统工具完整清单（可以含空，表示不开放系统工具）。
+    pub tools: Vec<String>,
 }
 
 /// 目的：agent 名即将成为目录名（工作区 `trees/<树>/` 下的私沙）：非空、不含路径分隔符与 Windows 非法字符、不是保留名。
@@ -252,7 +265,7 @@ pub fn views(agents: &Agents) -> Vec<AgentView> {
             model: a.model.clone(),
             note: a.note.clone(),
             chara: a.chara.clone(),
-            tools: Vec::new(),
+            tools: a.tools.clone(),
             builtin: false,
         })
         .collect()

@@ -17,7 +17,8 @@ commands:
     executor: core
     boundary: fenced_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     params:
       command:
         type: string

@@ -218,7 +218,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         }
     };
     if command_book.toolbook().is_empty() {
-        eprintln!("[装配失败] 工具总表里一个工具都没有（命令簿里的 tool: true 条目）");
+        eprintln!("[装配失败] 工具总表里一个工具都没有（命令簿里的 human/agent 条目）");
         std::process::exit(1);
     }
     if !command_book.problems().is_empty() {

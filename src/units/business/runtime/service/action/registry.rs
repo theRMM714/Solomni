@@ -103,7 +103,23 @@ impl Handle {
                             .collect()
                     })
                     .unwrap_or_default();
-                self.upsert_agent(&s("name"), &modules, &s("model"), &s("note"), &s("chara"))?;
+                let tools: Vec<String> = args
+                    .get("tools")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.upsert_agent(
+                    &s("name"),
+                    &modules,
+                    &s("model"),
+                    &s("note"),
+                    &s("chara"),
+                    &tools,
+                )?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "remove_agent" => {

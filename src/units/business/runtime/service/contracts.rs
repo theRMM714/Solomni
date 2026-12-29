@@ -307,6 +307,19 @@ impl RegistryOps for Handle {
         self.call(|core| Ok(core.registry().agent_views()))
     }
 
+    fn agent_tools(&self) -> Result<Vec<AgentToolView>, String> {
+        Ok(self
+            .commands
+            .agent_tools()
+            .into_iter()
+            .map(|c| AgentToolView {
+                id: c.name.clone(),
+                group: c.group.clone(),
+                brief: c.brief.clone(),
+            })
+            .collect())
+    }
+
     fn pick_agents(&self, names: &[String]) -> Result<Vec<AgentView>, String> {
         let names = names.to_vec();
         self.call(move |core| core.registry().pick_agents(&names))
@@ -319,28 +332,37 @@ impl RegistryOps for Handle {
         model: &str,
         note: &str,
         chara: &str,
+        tools: &[String],
     ) -> Result<(), String> {
-        let (name, modules, model, note, chara) = (
+        let (name, modules, model, note, chara, tools) = (
             name.to_string(),
             modules.to_vec(),
             model.to_string(),
             note.to_string(),
             chara.to_string(),
+            tools.to_vec(),
         );
-        // 保留名与模块存在性都在 registry 的保存用例里；清单与保留名两样事实由这里取一份给它。
+        // 保留名、模块存在性与系统工具合法性都在 registry 的保存用例里；
+        // 清单、保留名与 agent 工具目录三样事实由这里各取一份给它。
         self.call(move |core| {
             let roster = core.modules_handle().roster();
             let reserved = core.reserved_agents();
+            let allowed_tools = core.commands_handle().agent_tool_ids();
             let draft = crate::units::pure::registry_model::api::AgentDraft {
                 name,
                 modules,
                 model,
                 note,
                 chara,
+                tools,
             };
             core.registry_write(|r| {
                 crate::units::business::catalog::registry::api::save_agent(
-                    r, &draft, &roster, &reserved,
+                    r,
+                    &draft,
+                    &roster,
+                    &reserved,
+                    &allowed_tools,
                 )
             })
         })

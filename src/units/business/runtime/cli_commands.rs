@@ -959,7 +959,7 @@ where
     Ok(())
 }
 
-/// 目的：把所有声明为 `tool: true` 且暂无专门 handler 的命令接到 runtime 通用动作 handler。
+/// 目的：把所有出现在人类或 agent 表面（`human || agent`）且暂无专门 handler 的命令接到 runtime 通用动作 handler。
 /// 参数：`book` 由组合根在装配期交来（runtime 不自己去读呈现层的命令目录）。
 pub fn register_action_handlers<C, A>(
     registry: &mut solomni_cli::HandlerRegistry<C, A>,
@@ -970,7 +970,7 @@ where
     A: ?Sized,
 {
     for cmd in book.commands() {
-        if cmd.tool && !registry.contains(&cmd.name) {
+        if (cmd.human || cmd.agent || cmd.engine) && !registry.contains(&cmd.name) {
             registry.bind(
                 cmd.name.clone(),
                 |ctx: &C, _aux: &A, op: &Op, args: &Value| cli_action_handler(ctx, op, args),

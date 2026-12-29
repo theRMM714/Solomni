@@ -772,7 +772,7 @@ pub(crate) fn work_upload_enforces_size_and_chunk_limits() {
     );
 }
 
-/// 目的：上传协议必须能经 Handle 的动作分发走通（Book 校验用 ToolBook，tool:false 会先报未知动作）。
+/// 目的：上传协议必须能经 Handle 的动作分发走通（人类协议动作不在 agent ToolBook，但 Handle::execute 仍按命令目录校验 schema）。
 #[test]
 pub(crate) fn upload_protocol_commands_dispatch_through_the_handle() {
     use crate::units::business::runtime::api::{

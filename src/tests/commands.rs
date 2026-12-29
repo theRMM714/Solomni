@@ -358,11 +358,11 @@ fn dispatch_words_and_argv_flags_are_declared() {
     }
 }
 
-/// 目的：Handle 的 execute 用 ToolBook（tool: true）校验动作 id。上传协议五步动作必须在可执行条目里，
-///   否则会先于 execute_action 报「未知动作」；visibility: internal 仍让它们不进人的命令面。
+/// 目的：上传协议五步动作只走人类协议表面（`human`），不开放给 agent；
+///   `Handle::execute` 仍按命令目录校验 schema，所以它们能走通动作分发。
 #[test]
-fn upload_protocol_actions_are_in_the_execution_toolbook() {
-    let toolbook = book().toolbook();
+fn upload_protocol_actions_are_human_surface_only() {
+    let book = book();
     for id in [
         "upload_begin",
         "upload_chunk",
@@ -370,9 +370,16 @@ fn upload_protocol_actions_are_in_the_execution_toolbook() {
         "upload_finish",
         "upload_abort",
     ] {
+        let cmd = book
+            .commands()
+            .iter()
+            .find(|c| c.name == id)
+            .unwrap_or_else(|| panic!("命令簿里没有 {id}"));
+        assert!(cmd.human, "上传动作 {id} 是人类协议动作");
+        assert!(!cmd.agent, "上传动作 {id} 不能开放给 agent");
         assert!(
-            toolbook.contains_key(id),
-            "上传动作 {id} 要在工具总表的可执行条目里（tool: true）"
+            !book.toolbook().contains_key(id),
+            "上传动作不进 agent 工具总表"
         );
     }
 }
@@ -383,7 +390,10 @@ fn core_commands_match_cli_dispatch() {
     let registered = crate::entry::cli_handlers::registry().ids();
     for op in phase(Phase::Core) {
         let literal = format!("\"{}\"", op.id);
-        let generic = op.tool || matches!(op.id.as_str(), "tool" | "tools" | "tool_show");
+        let generic = op.human
+            || op.agent
+            || op.engine
+            || matches!(op.id.as_str(), "tool" | "tools" | "tool_show");
         assert!(
             registered.contains(&op.id.as_str()) || CLI.contains(&literal) || generic,
             "转录相命令 {} 没有 handler 或界面分派",
@@ -499,12 +509,12 @@ fn global_flags_work_on_both_sides_of_a_boot_command() {
     assert!(bare.positionals.is_empty(), "启动相之后不该再进位置参数");
 }
 
-/// 目的：工具与人的动作共用同一目录；工具条目都投影进 ToolBook，不再存在只给人用的名单。
+/// 目的：agent 工具与引擎注入工具共用 ToolBook；人类协议动作不借此进入 agent 工具表。
 #[test]
 fn tool_entries_share_one_catalog() {
     let book = book();
     let toolbook = book.toolbook();
-    for cmd in book.commands().iter().filter(|c| c.tool) {
+    for cmd in book.tool_commands() {
         assert!(
             toolbook.contains_key(&cmd.name),
             "工具条目 {} 没进入 ToolBook",
@@ -512,6 +522,49 @@ fn tool_entries_share_one_catalog() {
         );
     }
     assert!(!toolbook.is_empty(), "目录里应当有工具");
+    assert!(
+        book.agent_tools().iter().all(|c| c.agent),
+        "agent 工具目录只收 agent: true 的命令"
+    );
+    assert!(
+        book.agent_tools().iter().all(|c| !c.engine),
+        "engine 注入工具不在用户可自由组合的目录里"
+    );
+}
+
+/// 目的：内置 standard / proxy 预设用到的每个工具都必须是 commands.yaml 声明的 agent 表面；
+///   工作台策略与引擎注入工具不进入用户可自由组合的目录。
+#[test]
+fn preset_tools_are_declared_agent_surface() {
+    let presets = crate::tests::doubles::test_presets();
+    let book = book();
+    let ids = book.agent_tool_ids();
+    for preset in &presets.presets {
+        for tool in &preset.tools {
+            assert!(
+                ids.contains(tool),
+                "预设 {} 的工具 {} 没有声明 agent: true",
+                preset.id,
+                tool
+            );
+        }
+    }
+    for id in ["work_add", "work_status", "compact", "submit_report"] {
+        assert!(
+            !ids.iter().any(|x| x == id),
+            "{id} 不能进入用户 agent 工具目录"
+        );
+    }
+    let cmd = book
+        .commands()
+        .iter()
+        .find(|c| c.name == "submit_report")
+        .expect("submit_report 声明");
+    assert!(cmd.engine, "submit_report 是引擎注入工具");
+    assert!(
+        !cmd.human && !cmd.agent,
+        "submit_report 不由人/用户 agent 直接选择"
+    );
 }
 
 /// 目的：一条命令声明的参数名（没有参数时为空）。
@@ -632,7 +685,7 @@ fn filetools_commands_are_fenced_model_tools() {
             .iter()
             .find(|c| c.name == name)
             .unwrap_or_else(|| panic!("命令簿里没有 {name}"));
-        assert!(cmd.tool, "{name} 应进工具总表");
+        assert!(cmd.human && cmd.agent, "{name} 应同时是人类与 agent 工具");
         assert_eq!(cmd.visibility, "user");
         assert_eq!(cmd.runtime, Runtime::Services);
         assert_eq!(
@@ -742,7 +795,7 @@ fn work_cli_commands_are_declarations_of_the_standalone_work_cli() {
             .iter()
             .find(|c| c.name == id)
             .unwrap_or_else(|| panic!("命令簿里没有 {id}"));
-        assert!(!cmd.tool, "{id} 不应进工具总表");
+        assert!(!cmd.agent, "{id} 不应进 agent 工具面");
         assert_eq!(cmd.runtime, Runtime::None);
         assert_eq!(cmd.cli, vec!["work".to_string(), name.to_string()]);
     }
@@ -751,7 +804,11 @@ fn work_cli_commands_are_declarations_of_the_standalone_work_cli() {
         .iter()
         .find(|c| c.name == "work_status")
         .expect("会话 work_status 仍在");
-    assert!(session.tool);
+    assert!(session.human, "work_* 是人类动作");
+    assert!(
+        !session.agent,
+        "work_* 由独立工作树策略注入，不开放到 agent 工具目录"
+    );
     assert!(session.cli.is_empty(), "会话 work_* 不占 work CLI 的词");
     let op = ops().find("work_cli_add").expect("work_cli_add 有 op");
     let paths = &op.schema.params.as_ref().unwrap()["paths"];
@@ -789,7 +846,7 @@ fn command_boundaries_are_declared_and_match_the_execution_surface() {
             .find(|c| c.name == id)
             .unwrap_or_else(|| panic!("命令簿里没有 {id}"));
         assert_eq!(cmd.boundary, Boundary::FencedProcess, "{id}");
-        assert!(cmd.tool, "{id} 必须在工具面");
+        assert!(cmd.agent, "{id} 必须在 agent 工具面");
     }
     for id in ["work_cli_init", "work_cli_pull"] {
         assert_eq!(b.boundary_of(id), Some(Boundary::HostCli), "{id}");
@@ -812,13 +869,13 @@ fn command_boundaries_are_declared_and_match_the_execution_surface() {
     );
     for c in b.commands() {
         assert!(
-            !(c.tool && c.boundary == Boundary::HostCli),
-            "{} 是 host_cli 不能在工具面",
+            !(c.agent && c.boundary == Boundary::HostCli),
+            "{} 是 host_cli 不能在 agent 工具面",
             c.name
         );
         assert!(
-            !(c.boundary == Boundary::FencedProcess && !c.tool),
-            "{} 是 fenced_process 必须在工具面",
+            !(c.boundary == Boundary::FencedProcess && !c.agent),
+            "{} 是 fenced_process 必须在 agent 工具面",
             c.name
         );
     }

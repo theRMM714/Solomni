@@ -26,9 +26,9 @@ use crate::units::business::catalog::modules::api::{ModulesOps, Roster};
 use crate::units::business::catalog::registry::api::AppSettings;
 use crate::units::business::catalog::registry::api::RegistryOps;
 use crate::units::business::sandbox::api::SandboxDecl;
-use crate::units::pure::registry_model::api::AgentView;
 use crate::units::pure::registry_model::api::ModelView;
 use crate::units::pure::registry_model::api::ProviderView;
+use crate::units::pure::registry_model::api::{AgentToolView, AgentView};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -679,6 +679,14 @@ impl RuntimeOps for FakeFaces {
     }
 }
 impl RegistryOps for FakeFaces {
+    fn agent_tools(&self) -> Result<Vec<AgentToolView>, String> {
+        self.guard()?;
+        Ok(vec![AgentToolView {
+            id: "shell".to_string(),
+            group: "shell".to_string(),
+            brief: "执行命令".to_string(),
+        }])
+    }
     fn pick_agents(&self, names: &[String]) -> Result<Vec<AgentView>, String> {
         self.guard()?;
         Ok(names
@@ -763,6 +771,7 @@ impl RegistryOps for FakeFaces {
         _model: &str,
         _note: &str,
         _chara: &str,
+        _tools: &[String],
     ) -> Result<(), String> {
         self.guard()
     }
@@ -1431,6 +1440,9 @@ fn state_carries_worktree_not_bench_policies() {
     assert!(!text.contains("\"bench_policies\""), "{text}");
     assert!(!text.contains("\"workspace_policy\""), "{text}");
     assert!(text.contains("\"worktree\":true"), "{text}");
+    let s: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(s["agent_tools"][0]["id"], json!("shell"), "{text}");
+    assert_eq!(s["agent_tools"][0]["brief"], json!("执行命令"), "{text}");
 }
 
 #[test]

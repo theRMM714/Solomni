@@ -1,5 +1,5 @@
 # 内置 agent 预设（随包只读）：标准与代理。
-# id = CLI / 落盘用；tools = 该预设的工具面；base = 用户 agent 继承的内置预设。
+# id = CLI / 落盘用；tools = 该预设的固定工具面；base = 内联临时 agent 使用的标准基座（用户 agent 的 tools 不继承它）。
 # 内置预设不可改、不可删；用户 agent 写在 data/.home/agents.yaml。
 base: standard
 presets:

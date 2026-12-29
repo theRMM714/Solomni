@@ -92,6 +92,17 @@ function addTempAgentWithModule(root) {
   const ok = find((n) => n.tag === "button" && n.textContent === "确定");
   if (!ok) return "模块选择器没有「确定」";
   ok.onclick();
+  const addTool = find((n) => n.tag === "button" && n.textContent === "+ 添加系统工具");
+  if (!addTool) return "没有「+ 添加系统工具」";
+  addTool.onclick();
+  const tIdNode = find((n) => String(n.className) === "mod-tile-id" && String(n.textContent) === "shell");
+  let tTile = tIdNode;
+  while (tTile && String(tTile.className).split(" ").indexOf("mod-tile") < 0) tTile = tTile.parentNode;
+  if (!tTile) return "系统工具选择器里没有 shell 卡片";
+  tTile.onclick();
+  const toolOk = find((n) => n.tag === "button" && n.textContent === "确定");
+  if (!toolOk) return "系统工具选择器没有「确定」";
+  toolOk.onclick();
   const join = find((n) => n.tag === "button" && n.textContent === "加入本次（临时）");
   if (!join) return "agent 弹层没有「加入本次（临时）」";
   join.onclick();
@@ -209,6 +220,10 @@ const sandbox = {
         modules: [{ id: "research", brief: "调研" }, { id: "db", brief: "数据库" }],
         providers: [], models: [{ id: "m1", name: "模型一" }, { id: "m2", name: "模型二" }],
         core: "m1", rejected: [],
+        agent_tools: [
+          { id: "shell", group: "shell", brief: "执行命令" },
+          { id: "filetools_read", group: "filetools", brief: "读取文件" },
+        ],
         settings: { streaming: true, show_reasoning: true },
         agents: [
           { name: "standard", note: "标准工作 agent（默认）。", builtin: true },
@@ -625,6 +640,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   guestNameInp.value = 'guest-not-ready';
   const addErr = addTempAgentWithModule(wizGuestRoot);
   check('wizard: 能通过加号新建临时 agent 并选模块', !addErr, addErr);
+  check('wizard: 临时 agent 能加系统工具并显示在卡片', allText(wizGuestRoot).indexOf('系统工具：shell') >= 0, allText(wizGuestRoot).slice(0, 300));
   const createsBefore = calls.filter((c) => /\/api\/commands\/session_create$/.test(c.url)).length;
   findButton(wizGuestRoot, '创建并开始').onclick();
   await sleep(30);
@@ -678,6 +694,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   try { sentCreate = JSON.parse(createCall.body); } catch (e) { sentCreate = {}; }
   check('busy: 建会话体带 agent 人设',
     sentCreate.agents && sentCreate.agents[0] && sentCreate.agents[0].chara === '测试人设',
+    createCall && createCall.body);
+  check('busy: 建会话体带内联临时 agent 的系统工具',
+    sentCreate.agents && sentCreate.agents[0] && JSON.stringify(sentCreate.agents[0].tools) === JSON.stringify(['shell']),
     createCall && createCall.body);
   check('busy: 建会话体只带工作区 id、带工作树（不是工作区策略）',
     sentCreate.workspace === 'ws-versioned' && sentCreate.bench === undefined && sentCreate.worktree === true,

@@ -11,7 +11,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -33,7 +35,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -62,7 +66,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -84,7 +90,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -110,7 +118,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -135,7 +145,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -155,7 +167,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -180,7 +194,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -200,7 +216,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -238,7 +256,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       work:
         type: string
@@ -261,7 +281,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -286,7 +308,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -323,7 +347,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -344,7 +370,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -365,7 +393,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       session_id:
         type: string
@@ -388,7 +418,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","init"]
     params:
@@ -407,7 +438,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","set-upstream"]
     params:
@@ -426,7 +458,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","info"]
     params:
@@ -440,7 +473,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","status"]
     params:
@@ -454,7 +488,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","add"]
     params:
@@ -473,7 +508,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","commit"]
     json: "CommitReport: {id, changes}"
@@ -497,7 +533,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","push"]
     json: "PushReport: {upstream_head, replayed, changes, unpushed}"
@@ -512,7 +549,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","pull"]
     json: "PullReport: {local_head, upstream_head, replayed, aligned}"
@@ -527,7 +565,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","history"]
     json: "HistorySquashReport: {previous_head, head, parent, folded}"
@@ -566,7 +605,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","log"]
     json: "WorkLog"
@@ -591,7 +631,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","show"]
     json: "CommitDetail / CommitFileView"
@@ -617,7 +658,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","diff"]
     json: "DiffReport"
@@ -648,7 +690,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","restore"]
     params:
@@ -667,7 +710,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","ignore"]
     json: "IgnoreReport"
@@ -694,7 +738,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","sync"]
     json: "SyncReport"
@@ -723,7 +768,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","clone"]
     json: "CloneReport: {label, dir, copied, bytes, skipped, missing, method}"
@@ -752,7 +798,8 @@ commands:
     executor: core
     boundary: host_cli
     runtime: none
-    tool: false
+    human: true
+    agent: false
     visibility: user
     cli: ["work","version"]
     params:

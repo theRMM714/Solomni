@@ -10,9 +10,9 @@
 ## 一、形态
 
 - 会话不再有类型：根是一个 agent（已存/内置预设按 `agent` 字段，或内联临时 agent 按 `agents` 数组），agent 决定它的工具面。
-- 内置预设声明在 `agents/presets.yaml`（只读、不可改）：`standard` 是直接干活的标准工具面，`proxy` 在其上带会话工具（`create_session` / `catalog_agents` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`）；用户 agent 声明在 `data/.home/agents.yaml`，工具面继承基座预设 `standard`。
+- 内置预设声明在 `agents/presets.yaml`（只读、不可改）：`standard` 是直接干活的标准工具面，`proxy` 在其上带会话工具（`create_session` / `catalog_agents` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`）；用户 agent 声明在 `data/.home/agents.yaml`，工具面是它自己保存的 `tools` 完整清单（来自 `commands.yaml` 的 `agent: true` 目录，没有缺省继承；空 = 不开放系统工具）。
 - 创建时把 agent 解析成 `ServiceSpec` 落进 `meta.yaml` 的 `spec`：`tools` / `injected_tools`。之后装配只看这份声明（`src/units/business/session_ops/service/create.rs`）。`tools` 是选中 agent 的工具面快照，`injected_tools` 是创建者在创建时注入的工具（multi_node 节点子会话得到 `submit_report`）。
-- **工具面在创建时确定、整场不变**：agent 工具面（内置预设或用户 agent 继承的 `standard`）∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里。细则见 [tools-and-roles.md](../agentloop/tools-and-roles.md)。
+- **工具面在创建时确定、整场不变**：agent 工具面（内置预设固定清单、用户 agent 保存的 `tools`、或人类内联临时 agent 请求里的 `tools`）∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里。细则见 [tools-and-roles.md](../agentloop/tools-and-roles.md)。
 - 会话树：顶层会话由人建；带会话工具的 agent 用 `create_session` 建子会话（只接受内联临时 agent，权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话），`multi_node` 为每个节点建一个单 agent 子会话。子会话在 `data/session/<父会话>/children/<父名>--<名字>/`，可以任意深度嵌套；`meta.parent` 是归属判据。整棵树共用工作区的同一个共享区 `work/`（工作根 = 沿 `meta.parent` 走到顶）。
 - 在世会话只有 `Session::Single` 一种（`src/units/business/turn_state/domain/live.rs`）；单机、代理与节点子会话都是它，走同一套会话机制与同一条轮循环。
 - 落盘布局（机制口径，全项目只在这里画全）：
@@ -115,7 +115,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 一次回复在上下文里是「一条助手消息 + N 条结果」，由唯一的构造函数 `session::api::reply_msgs` 按当前形态产出。
 - **工具声明里的 `parallel` 决定并发**（缺省 false = 独占）：一次回复里连续的可并发调用合成一批并发跑，其余各自独占；工具行与结果消息一律按原始调用顺序回填（`src/units/business/agentloop/domain/session.rs`）。
 - **文件工具不设允许根表**：可达边界是执行它的 `FencePlan`（直调 filetools 工具与 shell 共用同一 plan；虚拟机档在 guest 内执行独立发布的 solomni-mini，不回宿主文件系统）；独立工作树会话的共享主副本不进围栏，要读它先由工作树工具检出到当前沙箱。`work_*` 的提交路径仍按共享区的 `SharedScope` 收口。
-- **文件读写是 `filetools_*` 工具**：由 `src/units/business/filetools/commands.yaml` 声明 `tool: true`、`boundary: fenced_process` 的普通工具；它们用同一份 schema，经 `ExecKind::FileTools` 起受围 helper 子进程执行，不在核心线程读盘。`solomni filetools` 仍是同一命令目录的根前 CLI 入口，shell-only 会话也经 CLI 调用；命令、参数契约与帮助由该声明派生。用法见 [tools-and-roles.md](../agentloop/tools-and-roles.md) 的「文件工具」。
+- **文件读写是 `filetools_*` 工具**：由 `src/units/business/filetools/commands.yaml` 声明 `human: true`、`agent: true`、`boundary: fenced_process` 的普通工具；它们用同一份 schema，经 `ExecKind::FileTools` 起受围 helper 子进程执行，不在核心线程读盘。`solomni filetools` 仍是同一命令目录的根前 CLI 入口，shell-only 会话也经 CLI 调用；命令、参数契约与帮助由该声明派生。用法见 [tools-and-roles.md](../agentloop/tools-and-roles.md) 的「文件工具」。
 - **覆盖 / 编辑 / 删除 / 移动已有文件有严格版本前置**：锁内校验当前整文件版本，不符即拒绝、不写盘；写操作经 `solomni-fs` 的锁内事务（`crates/filetools/src/ops.rs`），检查与发布在同一把锁里，失败不落盘。
 - **多文件 `patch` 全有或全无**：全部输入先校验并暂存，任一文件失败整笔不写（`crates/filetools/src/patch.rs`）。
 - 会话的旁路配置记录（`{"type":"config"}`）只在编辑提交时追加，不进模型上下文，回放与状态派生跳过它。

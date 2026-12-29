@@ -18,7 +18,7 @@ const DEFAULT_SETTINGS = {
 
 export function createState() {
   return {
-    modules: [], providers: [], models: [], core: null, rejected: [], agents: [],
+    modules: [], providers: [], models: [], core: null, rejected: [], agents: [], agent_tools: [],
     // 工作区清单（后端按工作区记录给）：新建向导的"加入哪个工作区"、侧栏分组与删除文案都查它。
     workspaces: [],
     history: [],
@@ -153,6 +153,7 @@ export function projectSnapshot(state, s) {
   state.core = s.core || null;
   state.rejected = s.rejected || [];
   state.agents = s.agents || [];
+  state.agent_tools = s.agent_tools || [];
   state.workspaces = s.workspaces || [];
   state.history = s.history || [];
   state.views = new Map((s.sessions || []).map((v) => [v.sid, v]));

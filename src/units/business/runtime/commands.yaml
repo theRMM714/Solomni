@@ -1,5 +1,5 @@
 # 运行包管理的 CLI 声明：`runtime list|install|remove`。
-# 这些命令只给人用（tool:false）；模型工具表不含它们。
+# 这些命令只给人用（human:true, agent:false）；模型工具表不含它们。
 commands:
   - name: runtime_list
     group: runtime
@@ -12,7 +12,8 @@ commands:
     cli:
     - runtime
     - list
-    tool: false
+    human: true
+    agent: false
   - name: runtime_install
     group: runtime
     phase: core
@@ -35,7 +36,8 @@ commands:
     cli:
     - runtime
     - install
-    tool: false
+    human: true
+    agent: false
   - name: runtime_remove
     group: runtime
     phase: core
@@ -61,7 +63,8 @@ commands:
     cli:
     - runtime
     - remove
-    tool: false
+    human: true
+    agent: false
   - name: tool
     group: tool
     phase: core
@@ -93,7 +96,8 @@ commands:
     cli:
     - tool
     - run
-    tool: false
+    human: true
+    agent: false
   - name: tools
     group: tool
     phase: core
@@ -103,7 +107,8 @@ commands:
     cli:
     - tool
     - list
-    tool: false
+    human: true
+    agent: false
   - name: tool_show
     group: tool
     phase: core
@@ -114,7 +119,8 @@ commands:
     cli:
     - tool
     - show
-    tool: false
+    human: true
+    agent: false
     params:
       id:
         type: string
