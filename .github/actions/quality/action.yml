@@ -60,10 +60,18 @@ runs:
         tar -xzf .tmp/solomni-mini-ci/solomni-mini-linux-x86_64.tar.gz -C data/.vm/guest-cli solomni
         chmod +x data/.vm/guest-cli/solomni
 
+    # 工具链缓存身份：rust-version + 三份清单/台账内容的 sha256（tests/ci-toolchain-key.mjs，与 e2e / cache-seed / coverage 同一计算点）。
+    # 不哈希整份根 Cargo.toml：lints / profile / 注释改动不改工具链身份，不该触发全量冷装。
+    - name: 算工具链缓存身份
+      id: toolchain-key
+      if: ${{ inputs.clean != 'true' }}
+      shell: bash
+      run: echo "key=$(node tests/ci-toolchain-key.mjs)" >> "$GITHUB_OUTPUT"
+
     # 工具链缓存：Rust / cc / python / node / 供应链工具（探针在场即跳过安装）。
     # cargo/bin 里的 rustup 代理与 rustup 里的工具链是**一个整体**：只恢复代理、没有工具链时
     # 项目内 cargo 能打印版本却选不出 toolchain，env.js 会当场停下（缓存版本一变就撞上）。
-    # 缓存身份 = 根 Cargo.toml（rust-version）+ 清单 + 链接台账 + 开发工具清单的哈希：任一版本变动整体失效；
+    # 缓存身份 = rust-version + 三份清单/台账内容的 sha256（上一步算出）：任一工具链版本变动整体失效；
     # 不给 restore-keys——半套工具链比全新安装更坏（身份不符的缓存宁可不要）。
     - name: 恢复项目内工具链缓存（clean 时跳过）
       id: toolchains-cache
@@ -77,7 +85,7 @@ runs:
           .tools/mingw64
           .tools/bin
           .tools/zig
-        key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ steps.toolchain-key.outputs.key }}
 
     # 只缓存依赖（registry / git）与 debug 产物：cargo/bin 归工具链缓存（代理与工具链同进同出），
     # 不缓存 target/ 根——报告与日志来自本次运行，不能被上一次的缓存顶替。
@@ -205,7 +213,7 @@ runs:
 
     # 未命中才保存，且失败结束后也保存已产出的编译缓存；GitHub 按 ref 隔离缓存，PR 的缓存只给该 PR 重跑用。save 失败不挡验收。
     - name: 保存项目内工具链缓存（未命中时）
-      if: ${{ always() && inputs.clean != 'true' && !cancelled() && steps.toolchains-cache.outputs.cache-hit != 'true' }}
+      if: ${{ always() && inputs.clean != 'true' && !cancelled() && steps.toolchain-key.outcome == 'success' && steps.toolchains-cache.outputs.cache-hit != 'true' }}
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -216,7 +224,7 @@ runs:
           .tools/mingw64
           .tools/bin
           .tools/zig
-        key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ steps.toolchain-key.outputs.key }}
 
     - name: 保存依赖与编译产物缓存（未命中时）
       if: ${{ always() && inputs.clean != 'true' && !cancelled() && steps.cargo-cache.outputs.cache-hit != 'true' }}

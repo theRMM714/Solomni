@@ -92,6 +92,11 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
+      # 工具链缓存身份：与 quality 同一计算点（tests/ci-toolchain-key.mjs）。
+      - name: 算工具链缓存身份
+        id: toolchain-key
+        shell: bash
+        run: echo "key=$(node tests/ci-toolchain-key.mjs)" >> "$GITHUB_OUTPUT"
       # 工具链统一项目内：与 test.yml 同一 key（只恢复不保存，保存由 test.yml 的 quality 统一做）。
       - name: 恢复项目内工具链缓存
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -102,7 +107,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ steps.toolchain-key.outputs.key }}
       - name: 装齐项目内工具链（env.js）
         run: |
           mkdir -p platform/linux/cargo
@@ -149,6 +154,11 @@ jobs:
         with:
           node-version: "26"
 
+      # 工具链缓存身份：与 quality 同一计算点（tests/ci-toolchain-key.mjs）。
+      - name: 算工具链缓存身份
+        id: toolchain-key
+        shell: bash
+        run: echo "key=$(node tests/ci-toolchain-key.mjs)" >> "$GITHUB_OUTPUT"
       # 工具链缓存：与 test.yml 同一 key（只恢复不保存，保存由 test.yml 的 quality 统一做）。
       - name: 恢复项目内工具链缓存
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -159,7 +169,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ steps.toolchain-key.outputs.key }}
 
       - name: 装齐项目内工具链（env.js）
         run: |

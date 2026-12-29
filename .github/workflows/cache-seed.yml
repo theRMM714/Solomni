@@ -59,6 +59,12 @@ jobs:
         with:
           node-version: "26"
 
+      # 工具链缓存身份：与 quality 同一计算点（tests/ci-toolchain-key.mjs）。
+      - name: 算工具链缓存身份
+        id: toolchain-key
+        shell: bash
+        run: echo "key=$(node tests/ci-toolchain-key.mjs)" >> "$GITHUB_OUTPUT"
+
       # 与 quality 的恢复 key / path 逐字一致；这里是真恢复（不是 lookup-only），暖缓存前需要工具链在场。
       - name: 恢复项目内工具链缓存
         id: toolchain
@@ -71,7 +77,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ steps.toolchain-key.outputs.key }}
 
       - name: 装齐项目内开发工具链（env.js + setup-dev）
         shell: bash
@@ -81,7 +87,7 @@ jobs:
           node setup-dev.js --yes
 
       - name: 保存项目内工具链缓存（仅 main 未命中时）
-        if: ${{ github.ref == 'refs/heads/main' && steps.toolchain.outputs.cache-hit != 'true' }}
+        if: ${{ github.ref == 'refs/heads/main' && steps.toolchain-key.outcome == 'success' && steps.toolchain.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -91,7 +97,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ steps.toolchain-key.outputs.key }}
 
       # 建项目内 CARGO_HOME（缓存要求目录先存在）。
       - name: 建项目内 CARGO_HOME

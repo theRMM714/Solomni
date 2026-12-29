@@ -24,6 +24,13 @@ inputs:
 runs:
   using: composite
   steps:
+    # 工具链缓存身份：与 quality 同一计算点（tests/ci-toolchain-key.mjs）；reuse-workspace 时前面质量阶段已恢复，这里不重复算。
+    - name: 算工具链缓存身份
+      id: toolchain-key
+      if: ${{ inputs.reuse-workspace != 'true' && inputs.clean != 'true' }}
+      shell: bash
+      run: echo "key=$(node tests/ci-toolchain-key.mjs)" >> "$GITHUB_OUTPUT"
+
     # 工具链缓存：与 quality 同一 key（同机同清单共用一份）；探针在场即跳过安装。
     - name: 恢复项目内工具链缓存（clean 时跳过）
       if: ${{ inputs.reuse-workspace != 'true' && inputs.clean != 'true' }}
@@ -36,7 +43,7 @@ runs:
           .tools/mingw64
           .tools/bin
           .tools/zig
-        key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ steps.toolchain-key.outputs.key }}
 
     # 浏览器 E2E 用项目内 playwright（根 package.json + 锁文件）；不跑安装脚本，浏览器由 CLI 单独下载。
     - name: 安装浏览器 E2E 依赖（npm ci）
