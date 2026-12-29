@@ -657,3 +657,97 @@ fn schema_flag_reports_contract_without_running_command() {
     term::reset_ui();
     drop(handle);
 }
+
+/// 目的：`session tree` 打出父子缩进与目标标记，`session list` 只列顶层会话。
+#[test]
+fn session_tree_and_list_print_the_tree_and_top_level_sessions() {
+    term::test_ui(true, 120, 40, false, true, theme::Level::True);
+    let (handle, faces) =
+        crate::tests::ops_with(vec![crate::tests::doubles::module_of("a")], vec![]);
+    let root = faces
+        .session_ops
+        .create_work(crate::tests::single_work("p", &["a"]))
+        .expect("建根")
+        .0
+        .sid;
+    let child = handle
+        .call(|core| {
+            core.turn
+                .spawn_agent_session("p", "a", core.registry.as_ref(), core.probe.as_ref())
+        })
+        .expect("建子会话");
+    faces
+        .session_ops
+        .create_work(crate::tests::single_work("other", &["a"]))
+        .expect("建另一棵树");
+    let system = crate::tests::boot::Fake::default();
+    let opts = shell::Opts {
+        json: false,
+        help: false,
+        version: false,
+        schema: false,
+        interactive: true,
+        web_port: 49181,
+        workspace: None,
+        workspace_skip: None,
+        no_version_control: false,
+        sandbox: None,
+    };
+    let line = format!("session tree {child}");
+    let (code, lines) = term::capture(|| {
+        match shell::run_line(
+            &faces,
+            &system,
+            &line,
+            &opts,
+            crate::entry::cli_handlers::registry(),
+        ) {
+            shell::Outcome::Done(code) => code,
+            _ => -1,
+        }
+    });
+    assert_eq!(code, 0, "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.contains("[会话树] p（2 个会话）")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l == "p  [a]  空闲"),
+        "根行不带缩进：{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == &format!("  {child}  [a]  空闲  ← 当前")),
+        "子行缩进并标目标：{lines:?}"
+    );
+    let (code, lines) = term::capture(|| {
+        match shell::run_line(
+            &faces,
+            &system,
+            "session list",
+            &opts,
+            crate::entry::cli_handlers::registry(),
+        ) {
+            shell::Outcome::Done(code) => code,
+            _ => -1,
+        }
+    });
+    assert_eq!(code, 0, "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.contains("[主会话] 2 个")),
+        "{lines:?}"
+    );
+    assert!(lines.iter().any(|l| l.starts_with("  p  [a]")), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.starts_with("  other  [a]")),
+        "{lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|l| l.contains(&child)),
+        "主会话清单不含子会话：{lines:?}"
+    );
+    let _ = root;
+    term::reset_ui();
+    drop(handle);
+}

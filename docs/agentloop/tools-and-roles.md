@@ -58,7 +58,7 @@ presets:
 
 | 层 | 提供什么 | 判据 |
 | --- | --- | --- |
-| agent 工具面 | 内置预设（`standard` / `proxy`）的固定清单；用户 agent 保存的完整 `tools`（来自 `commands.yaml` 的 `agent: true`，**没有缺省继承**）；人类内联临时 agent 请求里的完整 `tools`（空 = 无系统工具）。创建时写成 `ServiceSpec.tools` 快照（改登记处不影响已建会话）：`standard` 为 `shell` / `multi_node` / `filetools_*` + `tool_search` / `tool_help` / `tool_call`；`proxy` 额外带 `catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`。agent 侧 `create_session` 与 `multi_node` 节点只从标准预设 + 模块派生，`submit_report` 不在固定工具组里、由 `multi_node` 注入 | `agents/presets.yaml`、`data/.home/agents.yaml`、`src/units/business/catalog/registry/commands.yaml` 与 `src/units/business/session_model/domain/spec.rs` |
+| agent 工具面 | 内置预设（`standard` / `proxy`）的固定清单；用户 agent 保存的完整 `tools`（来自 `commands.yaml` 的 `agent: true`，**没有缺省继承**）；人类内联临时 agent 请求里的完整 `tools`（空 = 无系统工具）。创建时写成 `ServiceSpec.tools` 快照（改登记处不影响已建会话）：`standard` 为 `shell` / `multi_node` / `filetools_*` + `tool_search` / `tool_help` / `tool_call`；`proxy` 额外带 `catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session` / `list_sessions`。agent 侧 `create_session` 与 `multi_node` 节点只从标准预设 + 模块派生，`submit_report` 不在固定工具组里、由 `multi_node` 注入 | `agents/presets.yaml`、`data/.home/agents.yaml`、`src/units/business/catalog/registry/commands.yaml` 与 `src/units/business/session_model/domain/spec.rs` |
 | 工作台策略工具 | `VersionedPolicy::tools()`：只读版本组（`work_status` / `work_log` / `work_show` / `work_diff`）+ 写版本组（`work_add` / `work_commit` / `work_push` / `work_push_squash` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`）；`SharedPolicy` 不给。用户动作 `work_history_targets` / `work_history_page` / `work_history_squash` 不在策略工具组里，agent 不能作为工具调用，shell 的受控 work 端点也拒绝历史重建 | `src/units/business/versions/service/policies.rs` |
 | 模块工具 | 该 agent 已装模块的 `<模块>.<工具>`，以及该模块的常驻服务操作 `<模块>.<服务>.<操作>`（`ServiceDecl.operations` 的静态声明） | `module.yaml` 与 `src/units/business/agentloop/domain/assemble.rs` 的 `service_ops_of` / `serviced_tools` |
 | 创建者注入 | `ServiceSpec.injected_tools`：`multi_node` 建节点子会话时注入 `submit_report` | `src/units/business/turn/turn/service/multi.rs` |
@@ -100,7 +100,7 @@ presets:
 - **版本工具**：版本控制的一级资源是独立 `solomni work`（子命令与参数见对应 `commands.yaml` 及派生 `--help`）；产品内的 `work_*` 作为工具存在，快照 / 克隆类子命令是独立 work CLI，不在工具面。用户历史工作树清单、分页与重建是 Web 动作，不在 agent 白名单。`work_*` 是否进入某会话的工具面由工作台策略 `tools()` 决定（独立工作树有整组，共享工作树没有），处理器由工作台策略 `plan` 挂载。
 - **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；当前不在任何 agent 工具面里，因此不进 Agent 工具面；人经呈现层或 CLI 可调用。guest 诊断只读诊断虚拟机档 guest；请求记录读最近真实请求结构；工具面解释重算工具面报告；常驻服务控制管理常驻服务生命周期。
 - **模块工具与常驻服务操作**：静态模块工具与常驻服务的静态声明操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经呈现层或 CLI 调用，Agent 经该会话工具面调用，共用 `Executor` 与围栏。
-- **读取与视图**：会话列表 / 配置 / 文件清单 / 历史仍是读接口，事实只有事件台一条来路；命令目录只承载行为契约。
+- **读取与视图**：会话配置 / 文件清单 / 历史仍是读接口，事实只有事件台一条来路；会话树与顶层会话清单的只读投影由命令目录承载（`session_tree` / `session_list` 只给人，`list_sessions` 是 agent 工具且只回调用者所在树）。
 
 ## 五、执行类系统工具：shell
 

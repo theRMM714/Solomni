@@ -288,6 +288,11 @@ pub struct Created {
 pub struct Snapshot {
     pub session: String,
     pub state: String,
+    /// 目的：这条会话的根 agent 名。
+    pub agent: String,
+    /// 目的：父会话 id；None = 顶层会话。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]

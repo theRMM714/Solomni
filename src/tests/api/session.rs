@@ -1778,3 +1778,151 @@ fn fork_session_without_worktree_copies_only_message_prefix() {
         "无工作树会话 fork 后仍是无工作树"
     );
 }
+
+/// 目的：会话树与主会话清单的只读动作：树的父子/agent/运行态、列表只留顶层、list_sessions 只给本树。
+#[test]
+fn session_tree_list_and_agent_list_are_scoped_read_only_views() {
+    let (handle, faces) = ops_with(vec![module_of("a")], vec![]);
+    let root = faces
+        .session_ops
+        .create_work(single_work("root", &["a"]))
+        .expect("建根")
+        .0
+        .sid;
+    let child = handle
+        .call(|core| {
+            core.turn
+                .spawn_agent_session("root", "a", core.registry.as_ref(), core.probe.as_ref())
+        })
+        .expect("建子会话");
+    let other = faces
+        .session_ops
+        .create_work(single_work("other", &["a"]))
+        .expect("建另一棵树")
+        .0
+        .sid;
+    let call = |id: &str, args: serde_json::Value, caller: Caller| {
+        faces.commands.execute(CommandCall {
+            id: id.to_string(),
+            args,
+            caller,
+            out: Output::Final,
+        })
+    };
+    let role = Caller::Role {
+        role: "proxy".to_string(),
+        work: child.clone(),
+        agent: "proxy".to_string(),
+    };
+
+    // 人看树：给子会话 id，也能回到工作根看整棵树。
+    let CommandResult::Done(tree) = call(
+        "session_tree",
+        serde_json::json!({ "session": child }),
+        Caller::User,
+    )
+    .expect("session_tree") else {
+        panic!("session_tree 要结构化回执");
+    };
+    assert_eq!(tree["root"].as_str(), Some(root.as_str()));
+    assert_eq!(tree["session"].as_str(), Some(child.as_str()));
+    let rows = tree["sessions"].as_array().expect("树行");
+    assert_eq!(rows.len(), 2, "只有本树的根与子：{tree}");
+    assert_eq!(rows[0]["session"].as_str(), Some("root"));
+    assert!(rows[0]["parent"].is_null());
+    assert_eq!(rows[0]["agent"].as_str(), Some("a"));
+    assert_eq!(rows[0]["run"].as_str(), Some("active"));
+    assert_eq!(rows[0]["running"].as_bool(), Some(false));
+    assert_eq!(rows[1]["session"].as_str(), Some(child.as_str()));
+    assert_eq!(rows[1]["parent"].as_str(), Some("root"));
+
+    // 人看主会话清单：只列顶层（root / other），不含子会话。
+    let CommandResult::Done(list) =
+        call("session_list", serde_json::json!({}), Caller::User).expect("session_list")
+    else {
+        panic!("session_list 要结构化回执");
+    };
+    let top: Vec<&str> = list["sessions"]
+        .as_array()
+        .expect("清单")
+        .iter()
+        .filter_map(|r| r["session"].as_str())
+        .collect();
+    assert!(top.contains(&"root") && top.contains(&"other"));
+    assert!(
+        !top.contains(&child.as_str()),
+        "主会话清单不含子会话：{top:?}"
+    );
+    let row = list["sessions"]
+        .as_array()
+        .expect("清单")
+        .iter()
+        .find(|r| r["session"].as_str() == Some("root"))
+        .expect("root 行");
+    assert_eq!(row["agent"].as_str(), Some("a"));
+    assert!(row["workspace"].as_str().is_some_and(|w| !w.is_empty()));
+    assert_eq!(row["run"].as_str(), Some("active"));
+    assert_eq!(row["running"].as_bool(), Some(false));
+
+    // agent 只看自己所在树：caller = 子会话。
+    let CommandResult::Done(mine) =
+        call("list_sessions", serde_json::json!({}), role.clone()).expect("list_sessions")
+    else {
+        panic!("list_sessions 要结构化回执");
+    };
+    assert_eq!(mine["root"].as_str(), Some("root"));
+    assert_eq!(mine["session"].as_str(), Some(child.as_str()));
+    let mine_ids: Vec<&str> = mine["sessions"]
+        .as_array()
+        .expect("树行")
+        .iter()
+        .filter_map(|r| r["session"].as_str())
+        .collect();
+    assert_eq!(
+        mine_ids,
+        vec!["root", child.as_str()],
+        "agent 只拿自己那棵树"
+    );
+    assert!(!mine_ids.contains(&other.as_str()));
+
+    // 另一个顶层会话的 agent 也只看到它自己那棵树。
+    let other_role = Caller::Role {
+        role: "proxy".to_string(),
+        work: other.clone(),
+        agent: "proxy".to_string(),
+    };
+    let CommandResult::Done(other_view) =
+        call("list_sessions", serde_json::json!({}), other_role).expect("list_sessions")
+    else {
+        panic!("list_sessions 要结构化回执");
+    };
+    assert_eq!(other_view["sessions"].as_array().expect("树行").len(), 1);
+
+    // 人命令不给 agent；agent 工具不给人类；未知会话如实拒绝。
+    assert!(
+        call("session_list", serde_json::json!({}), role.clone())
+            .unwrap_err()
+            .contains("只给人用")
+    );
+    assert!(
+        call(
+            "session_tree",
+            serde_json::json!({ "session": child }),
+            role
+        )
+        .unwrap_err()
+        .contains("只给人用")
+    );
+    assert!(
+        call("list_sessions", serde_json::json!({}), Caller::User)
+            .unwrap_err()
+            .contains("只在会话内给 agent 用")
+    );
+    let err = call(
+        "session_tree",
+        serde_json::json!({ "session": "nope" }),
+        Caller::User,
+    )
+    .unwrap_err();
+    assert!(err.contains("无此会话"), "{err}");
+}

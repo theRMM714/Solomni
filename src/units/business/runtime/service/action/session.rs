@@ -1,5 +1,5 @@
 //! 目的：建会话与控会话的动作：解析参数、补编模块、跑两段式、派发第一轮。
-//! 管：create_session_call（建会话 + 派发）、control_session_call（停 / 继续 / 关闭）、build_new_session（参数解析）。
+//! 管：create_session_call（建会话 + 派发）、control_session_call（停 / 继续 / 关闭）、build_new_session（参数解析）、read_session_view_action（会话树 / 主会话清单 / list_sessions 三个只读视图动作）。
 //! 不管：会话怎么建（work）、guest 怎么拉（activation）、怎么派发（turn）。
 //! 联动：execute_action 的建会话与控会话分支调它；调用者身份由动作表给出。
 
@@ -299,5 +299,56 @@ impl Handle {
                 ),
             },
         })
+    }
+}
+
+impl Handle {
+    /// 目的：三个只读视图动作的唯一实现：`session_tree` / `session_list` 只给人，`list_sessions` 只给会话内的 agent（只回调用者所在树）。
+    /// 约束：不改任何状态、不读转录正文；跨调用者表面的拒绝在这里统一给出。
+    pub(super) fn read_session_view_action(
+        &self,
+        id: &str,
+        caller: &Caller,
+        args: &serde_json::Value,
+    ) -> Result<CommandResult, String> {
+        match id {
+            "session_tree" => {
+                if matches!(caller, Caller::Role { .. }) {
+                    return Err("session_tree 只给人用，不进入 agent 工具面".to_string());
+                }
+                let sid = args
+                    .get("session")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let view = self.call({
+                    let sid = sid.clone();
+                    move |core| core.session_tree(&sid)
+                })?;
+                Ok(CommandResult::Done(
+                    serde_json::to_value(view).map_err(|e| e.to_string())?,
+                ))
+            }
+            "session_list" => {
+                if matches!(caller, Caller::Role { .. }) {
+                    return Err("session_list 只给人用，不进入 agent 工具面".to_string());
+                }
+                let view = self.call(|core| core.session_list())?;
+                Ok(CommandResult::Done(
+                    serde_json::to_value(view).map_err(|e| e.to_string())?,
+                ))
+            }
+            "list_sessions" => {
+                let Caller::Role { work, .. } = caller else {
+                    return Err("list_sessions 只在会话内给 agent 用".to_string());
+                };
+                let work = work.clone();
+                let view = self.call(move |core| core.session_tree(&work))?;
+                Ok(CommandResult::Done(
+                    serde_json::to_value(view).map_err(|e| e.to_string())?,
+                ))
+            }
+            other => Err(format!("不是只读会话视图动作：{other}")),
+        }
     }
 }

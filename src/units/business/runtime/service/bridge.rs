@@ -143,6 +143,12 @@ impl Core {
         Ok(d::Snapshot {
             session: sid.to_string(),
             state: state.to_string(),
+            agent: meta
+                .agents
+                .first()
+                .map(|a| a.name.clone())
+                .unwrap_or_default(),
+            parent: meta.parent.clone(),
             pending,
             artifacts,
             artifacts_total,

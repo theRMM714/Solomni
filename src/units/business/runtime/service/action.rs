@@ -143,6 +143,9 @@ impl Handle {
                     serde_json::json!({ "sid": created.session, "agents": created.agents }),
                 ))
             }
+            "session_tree" | "session_list" | "list_sessions" => {
+                self.read_session_view_action(id, caller, args)
+            }
             "fork_session" => {
                 let sid = s("session_id");
                 let line = args

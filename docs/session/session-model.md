@@ -10,10 +10,10 @@
 ## 一、形态
 
 - 会话不再有类型：根是一个 agent（已存/内置预设按 `agent` 字段，或内联临时 agent 按 `agents` 数组），agent 决定它的工具面。
-- 内置预设声明在 `agents/presets.yaml`（只读、不可改）：`standard` 是直接干活的标准工具面，`proxy` 在其上带会话工具（`create_session` / `catalog_agents` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`）；用户 agent 声明在 `data/.home/agents.yaml`，工具面是它自己保存的 `tools` 完整清单（来自 `commands.yaml` 的 `agent: true` 目录，没有缺省继承；空 = 不开放系统工具）。
+- 内置预设声明在 `agents/presets.yaml`（只读、不可改）：`standard` 是直接干活的标准工具面，`proxy` 在其上带会话工具（`create_session` / `catalog_agents` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session` / `list_sessions`）；用户 agent 声明在 `data/.home/agents.yaml`，工具面是它自己保存的 `tools` 完整清单（来自 `commands.yaml` 的 `agent: true` 目录，没有缺省继承；空 = 不开放系统工具）。
 - 创建时把 agent 解析成 `ServiceSpec` 落进 `meta.yaml` 的 `spec`：`tools` / `injected_tools`。之后装配只看这份声明（`src/units/business/session_ops/service/create.rs`）。`tools` 是选中 agent 的工具面快照，`injected_tools` 是创建者在创建时注入的工具（multi_node 节点子会话得到 `submit_report`）。
 - **工具面在创建时确定、整场不变**：agent 工具面（内置预设固定清单、用户 agent 保存的 `tools`、或人类内联临时 agent 请求里的 `tools`）∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里。细则见 [tools-and-roles.md](../agentloop/tools-and-roles.md)。
-- 会话树：顶层会话由人建；带会话工具的 agent 用 `create_session` 建子会话（只接受内联临时 agent，权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话），`multi_node` 为每个节点建一个单 agent 子会话。子会话在 `data/session/<父会话>/children/<父名>--<名字>/`，可以任意深度嵌套；`meta.parent` 是归属判据。整棵树共用工作区的同一个共享区 `work/`（工作根 = 沿 `meta.parent` 走到顶）。
+- 会话树：顶层会话由人建；带会话工具的 agent 用 `create_session` 建子会话（只接受内联临时 agent，权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话），`multi_node` 为每个节点建一个单 agent 子会话。查看树：人用只读的 `session tree`（某会话所在整棵树）与 `session list`（全部顶层会话），前者 `human: true` / `agent: false` 不进 agent 工具目录；agent 用 `list_sessions` 只看调用者所在的那棵树。子会话在 `data/session/<父会话>/children/<父名>--<名字>/`，可以任意深度嵌套；`meta.parent` 是归属判据。整棵树共用工作区的同一个共享区 `work/`（工作根 = 沿 `meta.parent` 走到顶）。
 - 在世会话只有 `Session::Single` 一种（`src/units/business/turn_state/domain/live.rs`）；单机、代理与节点子会话都是它，走同一套会话机制与同一条轮循环。
 - 落盘布局（机制口径，全项目只在这里画全）：
 

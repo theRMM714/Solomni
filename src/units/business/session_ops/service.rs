@@ -32,7 +32,8 @@ use crate::units::business::session_ops::api::{
     ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView, FilesRootsView,
     FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation,
     ReadyActivation, RuntimeDiagnosis, RuntimeReport, SandboxChoice, SandboxChoices, SessionConfig,
-    SessionEdit, SessionOpened, SessionSpec, SessionView, ThinkingView, WorkspaceView,
+    SessionEdit, SessionListRow, SessionListView, SessionOpened, SessionSpec, SessionTreeRow,
+    SessionTreeView, SessionView, ThinkingView, WorkspaceView,
 };
 use crate::units::business::session_ops::domain::{session_started, validate_work_name};
 use crate::units::business::transcript::api::{OptionView, SessionEvent};

@@ -316,6 +316,49 @@ impl SessionOpsService {
             .collect()
     }
 
+    /// 目的：一棵会话树的只读投影：给任意会话 id，沿父链取工作根，按树序返回该根下的全部会话行。
+    /// 约束：只读元信息，不含转录正文；父子以 `meta.parent` 为准；运行态 = 落盘 run + 此刻在生成。
+    pub fn session_tree(&self, turn: &Turn, sid: &str) -> Result<SessionTreeView, String> {
+        let root = work_root(self.history.as_ref(), sid)?;
+        let in_tree = subtree_of(self.history.as_ref(), &root);
+        let running: std::collections::BTreeSet<String> = turn.running_iter().cloned().collect();
+        let sessions = self
+            .history_list()
+            .into_iter()
+            .filter(|h| in_tree.iter().any(|s| s == &h.name))
+            .map(|h| SessionTreeRow {
+                running: running.contains(&h.name),
+                session: h.name,
+                parent: h.parent,
+                agent: h.agent,
+                run: h.run.as_str().to_string(),
+            })
+            .collect();
+        Ok(SessionTreeView {
+            root,
+            session: sid.to_string(),
+            sessions,
+        })
+    }
+
+    /// 目的：全部主（顶层）会话的只读清单：只留 `parent` 为空的树根。
+    pub fn session_list(&self, turn: &Turn) -> Result<SessionListView, String> {
+        let running: std::collections::BTreeSet<String> = turn.running_iter().cloned().collect();
+        let sessions = self
+            .history_list()
+            .into_iter()
+            .filter(|h| h.parent.is_none())
+            .map(|h| SessionListRow {
+                running: running.contains(&h.name),
+                session: h.name,
+                agent: h.agent,
+                workspace: h.workspace.unwrap_or_default(),
+                run: h.run.as_str().to_string(),
+            })
+            .collect();
+        Ok(SessionListView { sessions })
+    }
+
     pub fn session_exists(&self, turn: &Turn, name: &str) -> bool {
         turn.holds(name)
     }

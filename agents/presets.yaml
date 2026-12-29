@@ -12,4 +12,4 @@ presets:
     name: 代理
     note: 带会话工具的核心代理。
     chara: 你是这条工作的核心代理：可以创建、观察、转达与控制子会话，把决定权用在推进工作上。
-    tools: [shell, catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session, multi_node, filetools_read, filetools_list, filetools_grep, filetools_diff, filetools_write, filetools_edit, filetools_patch, filetools_delete, filetools_move, tool_search, tool_help, tool_call]
+    tools: [shell, catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session, list_sessions, multi_node, filetools_read, filetools_list, filetools_grep, filetools_diff, filetools_write, filetools_edit, filetools_patch, filetools_delete, filetools_move, tool_search, tool_help, tool_call]
