@@ -157,7 +157,7 @@ http.createServer((req, res) => {
       } else {
         content = '服务算出的摘要：' + SHA_SOLOMNI;
       }
-    } else if (sys.includes('你是核心代理')) {
+    } else if (sys.includes('核心代理')) {
       // 代理模式（T5 旅程）：核心代用户挑人 → 建子工作 → 转达，最后收尾。
       // 本场景排在"探针判支持原生"之后，所以用**原生**工具调用槽位（不是正文里的手写信封）。
       const nTools = msgs.filter((m) => m.role === 'tool').length;
@@ -169,9 +169,7 @@ http.createServer((req, res) => {
       } else if (nTools === 1) {
         // 建会话 = 建 + 写开头 + 开工：task 就是它的第一句（不再另发一条消息）。
         calls = call('create_session', {
-          kind: 'single',
-          agents: [{ ref: '代甲' }],
-          sandbox: { policy: 'host', params: {}, pins: {} },
+          agents: [{ name: '代甲', modules: ['render'], model: 'm1' }],
           task: '把这件事做完',
           request_id: 'agency-1',
         });
