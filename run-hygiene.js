@@ -174,6 +174,36 @@ function headers(rels) {
   return out;
 }
 
+/** 行内注释判定（纯函数，门禁与自测共用）：普通 // 串 ≤2 行、单行 ≤150 字、紧跟代码；
+ *  `// SAFETY:` 论证串豁免行数与字数（unsafe 安全论证可多行），仍须紧跟代码、禁历史措辞。 */
+function inlineRuleHits(lines, isComment) {
+  const hits = [];
+  let run = 0;
+  let runStart = -1;
+  let safetyRun = false;
+  const closeRun = (followedByBlank) => {
+    if (!safetyRun && run > 2) hits.push({ line: runStart + 1, rule: "inlineRun" });
+    if (followedByBlank) hits.push({ line: runStart + 1, rule: "inlineBlank" });
+    run = 0;
+    runStart = -1;
+    safetyRun = false;
+  };
+  lines.forEach((rawLine, n) => {
+    const t = rawLine.trim();
+    if (isComment[n] && t.startsWith("//") && !t.startsWith("///") && !t.startsWith("//!")) {
+      const body = t.replace(/^\/\/ ?/, "");
+      if (!run) { runStart = n; safetyRun = /^SAFETY[:：]/.test(body); }
+      if (!safetyRun && body.length > 150) hits.push({ line: n + 1, rule: "inlineLong" });
+      if (COMMENT_FORBIDDEN.some((w) => body.includes(w))) hits.push({ line: n + 1, rule: "inlineWord" });
+      run++;
+      return;
+    }
+    if (run) closeRun(t === "");
+  });
+  if (run) closeRun(false);
+  return hits;
+}
+
 function scanCommentContract() {
   const findings = [];
   const files = rsFiles(path.join(ROOT, "src"), []).concat(rsFiles(path.join(ROOT, "tests"), []));
@@ -212,27 +242,7 @@ function scanCommentContract() {
       if (seen[0] !== "目的") at(start + 1, RULES.itemFirst);
     }
     // ③ 行内注释：只认真正的行注释行（字面量 / 块注释里的不算）；违规报**注释串首行**。
-    let run = 0;
-    let runStart = -1;
-    const closeRun = (followedByBlank) => {
-      if (run > 2) at(runStart + 1, RULES.inlineRun);
-      if (followedByBlank) at(runStart + 1, RULES.inlineBlank);
-      run = 0;
-      runStart = -1;
-    };
-    lines.forEach((rawLine, n) => {
-      const t = rawLine.trim();
-      if (lex.isComment[n] && t.startsWith("//") && !t.startsWith("///") && !t.startsWith("//!")) {
-        const body = t.replace(/^\/\/ ?/, "");
-        if (body.length > 150) at(n + 1, RULES.inlineLong);
-        if (COMMENT_FORBIDDEN.some((w) => body.includes(w))) at(n + 1, RULES.inlineWord);
-        if (!run) runStart = n;
-        run++;
-        return;
-      }
-      if (run) closeRun(t === "");
-    });
-    if (run) closeRun(false);
+    for (const h of inlineRuleHits(lines, lex.isComment)) at(h.line, RULES[h.rule]);
   }
   return { findings: findings, byFileRule: toByFileRule(findings) };
 }
@@ -509,6 +519,9 @@ function commentLexerSelfTest() {
   eq("真块注释要报行号", scanRustLines("let a = 1;\n/* 说明 */\nlet b = 2;").blockAt, [2]);
   eq("raw 串里的 // 不算行注释", scanRustLines('let s = r#"\n// 不是注释\n"#;').isComment.filter(Boolean).length, 0);
   eq("普通 // 是行注释", scanRustLines("let a = 1;\n// 说明\nlet b = 2;").isComment.filter(Boolean).length, 1);
+  eq("SAFETY 多行豁免行数", inlineRuleHits(["// SAFETY: 前提一", "// 前提二", "// 前提三", "unsafe { f(); }"], [true, true, true, false]).filter((h) => h.rule === "inlineRun"), []);
+  eq("普通注释超 2 行报", inlineRuleHits(["// 一", "// 二", "// 三", "let x = 1;"], [true, true, true, false]).filter((h) => h.rule === "inlineRun").length, 1);
+  eq("SAFETY 后空行仍报", inlineRuleHits(["// SAFETY: 前提", "", "unsafe { f(); }"], [true, false, false]).filter((h) => h.rule === "inlineBlank").length, 1);
   return bad;
 }
 
