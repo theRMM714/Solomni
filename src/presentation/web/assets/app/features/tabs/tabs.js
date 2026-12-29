@@ -109,13 +109,21 @@ function renderTabs() {
       el.className = 'tab' + (name === state.activeSid ? ' active' : '') + (opened ? '' : ' ghost');
       el.dataset.tip = name;
       el.setAttribute('aria-selected', name === state.activeSid ? 'true' : 'false');
-      el.dataset.badge = tabPendingDeep(name) && name !== state.activeSid ? '1' : '0';
+      const pending = tabPendingDeep(name) && name !== state.activeSid;
+      el.dataset.badge = pending ? '1' : '0';
       const label = doc.createElement('span');
       label.textContent = tabLabel(name);
       el.appendChild(label);
+      if (pending) {
+        const hint = doc.createElement('span');
+        hint.className = 'sr-only';
+        hint.textContent = '待你确认';
+        el.appendChild(hint);
+      }
       if (tabBusy(name)) {
         const dot = doc.createElement('span');
         dot.className = 'dot dot-ok tab-dot';
+        if (dot.setAttribute) dot.setAttribute('aria-hidden', 'true');
         el.appendChild(dot);
       }
       if (opened) {

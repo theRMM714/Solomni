@@ -317,20 +317,25 @@ async function openWizard(wsOrDraft) {
     needBox.innerHTML = '';
     paramBox.innerHTML = '';
     syncSandboxHelp();
-    // 前置逐项照抄后端：**每个当前不可用的策略**都列（不只选中的——选不中才更需要知道怎么修）。
+    // 前置逐项照抄后端：**每个当前不可用的策略**都列在同一张中性提示卡里（不只选中的——选不中才更需要知道怎么修）。
     // availability 也可能因外部根 / 独立工作树冲突而为 false（needs 全 met），这样的 refusal 同样要说清。
+    const refused = [];
+    const fixable = [];
     for (const p of policies) {
       const unmet = (p.needs || []).filter((n) => !n.met);
       if (p.available && !unmet.length) continue;
       const detail = unmet.map((n) => '· ' + n.label + '：' + n.detail + (n.fix && n.fix.summary ? '（' + n.fix.summary + '）' : '')).join('\n');
-      needBox.appendChild(ui.hint(
+      refused.push(
         '「' + (p.decl.name || p.decl.id) + '」现在不能选：' + (p.refusal || '本机不具备它的前置条件') +
-        (detail ? '\n' + detail : ''),
-        'err'
-      ));
-      if (p.fixable) {
-        needBox.appendChild(app.setupAction(snapshotDraft, { policy: p.decl.id, name: p.decl.name || p.decl.id }, () => openWizard(w)));
-      }
+        (detail ? '\n' + detail : '')
+      );
+      if (p.fixable) fixable.push(p);
+    }
+    if (refused.length) {
+      needBox.appendChild(ui.callout({ tone: 'warn', title: wizardCopy.sandboxUnavailable, text: refused.join('\n') }));
+    }
+    for (const p of fixable) {
+      needBox.appendChild(app.setupAction(snapshotDraft, { policy: p.decl.id, name: p.decl.name || p.decl.id }, () => openWizard(w)));
     }
     const p = policyNow();
     const params = (p && p.decl && p.decl.params) || {};

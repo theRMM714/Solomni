@@ -75,6 +75,7 @@ const colors = [
   row.appendChild(btn('主按钮', 'btn btn-primary'));
   row.appendChild(btn('幽灵', 'btn btn-ghost'));
   row.appendChild(btn('危险', 'btn btn-danger'));
+  const off = btn('不可用'); off.disabled = true; row.appendChild(off);
   row.appendChild(iconButton({ icon: 'gear', label: '设置' }));
   const busy = btn('忙态');
   busy.onclick = () => { const release = busyButton(busy, '处理中…'); setTimeout(release, 1200); };
@@ -85,8 +86,8 @@ const colors = [
 
 /* 表单。 */
 {
-  const s = section('表单', '标签在上，说明在下；焦点只换边框色。');
-  s.appendChild(sectionTitle('分组标题', { detail: '整行居中、比字段标签大一档；帮助图标仍在文字之前。' }));
+  const s = section('表单', '标签与控件两列对齐；控件与按钮共用高度、圆角与 14px 界面字号。');
+  s.appendChild(sectionTitle('分组标题', { detail: '整行抬起、比字段标签大一档；帮助图标仍在文字之前。' }));
   s.appendChild(field('工作名称', textInput('必填，会话落盘目录名')));
   s.appendChild(field('执行档位', selectInput([{ value: 'host', label: '本机档' }, { value: 'vm', label: '虚拟机档' }], 'host')));
   // 帮助图标在标签文字之前；单位跟在输入框后面，不写进标签括号。
@@ -113,6 +114,8 @@ const colors = [
     actions: [{ label: '去处理', onClick: () => {} }],
   }));
   s.appendChild(callout({ tone: 'error', title: '读取失败', text: '后端返回了错误，界面按原文展示。' }));
+  s.appendChild(callout({ tone: 'info', title: '正在等待确认', text: '提示色只出现在图标与标题，正文仍保持纸面可读。' }));
+  s.appendChild(callout({ tone: 'ok', title: '已保存', text: '成功状态同样以图标与标题区分，不铺整块绿色。' }));
   s.appendChild(emptyHint('（空态提示）'));
 }
 

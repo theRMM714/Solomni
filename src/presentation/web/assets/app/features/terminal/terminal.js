@@ -1,5 +1,5 @@
-/* 目的：底部终端面板——xterm.js 渲染 + WS 终端 I/O（开/写/resize/关），从底部顶出。
- * 管：面板 DOM 与开合、xterm 实例与 fit、WS 终端订阅与输入输出、主题取令牌色。
+/* 目的：底部终端面板——xterm.js 按需加载与渲染 + WS 终端 I/O（开/写/resize/关），从底部顶出。
+ * 管：面板 DOM 与开合、xterm 资源按需加载、xterm 实例与 fit、WS 终端订阅与输入输出、主题取令牌色。
  * 不管：WS 传输（core/ws.js）、PTY 业务（后端 terminal 单元）、拖拽尺寸（ui/splitter）。
  * 联动：工具菜单入口（work.js）调 app.openTerminal；WS 经 app.eventStream；装配在 main.js。 */
 
@@ -9,8 +9,42 @@ import { attachSplitter } from '../../ui/splitter.js';
 import { getLayout, setLayout } from '../../core/layout.js';
 
 let doc, state, ui, app, g;
-/** @type {{el: any, container: any, id: string|null, term: any, fit: any, cursor: number, ro: any}|null} */
+/** @type {{el: any, container: any, id: string|null, term: any, fit: any, cursor: number, ro: any, loading: boolean}|null} */
 let panel = null;
+
+const XTERM_CSS = '/assets/vendor/xterm/xterm.css';
+const XTERM_JS = '/assets/vendor/xterm/xterm.js';
+const XTERM_ADDON = '/assets/vendor/xterm/addon-fit.js';
+let xtermLoad = null;
+
+function assetNode(d, tag, attrs) {
+  return new Promise((resolve, reject) => {
+    const node = d.createElement(tag);
+    for (const k of Object.keys(attrs)) node.setAttribute(k, attrs[k]);
+    node.onload = () => resolve(undefined);
+    node.onerror = () => reject(new Error('资源加载失败：' + (attrs.href || attrs.src)));
+    const head = d.head || d.body || d.documentElement;
+    if (!head) { reject(new Error('缺少资源挂载点')); return; }
+    head.appendChild(node);
+  });
+}
+
+/// 按需加载 xterm：首次打开终端才注入样式与脚本，之后复用同一个加载结果。
+export function loadXterm(d, win) {
+  if (typeof win.Terminal === 'function' && fitCtor(win)) return Promise.resolve();
+  if (xtermLoad) return xtermLoad;
+  xtermLoad = Promise.resolve().then(() => {
+    const tasks = [];
+    if (!d.querySelector('link[data-xterm-css]')) {
+      tasks.push(assetNode(d, 'link', { rel: 'stylesheet', href: XTERM_CSS, 'data-xterm-css': '' }));
+    }
+    tasks.push(assetNode(d, 'script', { src: XTERM_JS }).then(() => assetNode(d, 'script', { src: XTERM_ADDON })));
+    return Promise.all(tasks);
+  }).then(() => {
+    if (typeof win.Terminal !== 'function' || !fitCtor(win)) throw new Error('xterm.js 未加载');
+  }).catch((e) => { xtermLoad = null; throw e; });
+  return xtermLoad;
+}
 
 /* addon-fit 的 UMD 导出模块命名空间 {FitAddon: class}，xterm.js 直接铺 Terminal 类；两种形态都解析出构造器。 */
 export function fitCtor(g) {
@@ -67,6 +101,13 @@ async function openTerminal() {
   const el = ensurePanel();
   const container = buildHead(el, (s && s.workspace_name) || terminalCopy.title);
   el.classList.remove('hidden');
+  container.textContent = terminalCopy.starting;
+  panel = { el, container, id: null, term: null, fit: null, cursor: 0, ro: null, loading: true };
+  try { await loadXterm(doc, g); }
+  catch (e) { container.textContent = terminalCopy.failed + '：xterm.js 未加载'; if (panel) panel.loading = false; return; }
+  if (!panel || panel.el !== el) return;
+  panel.loading = false;
+  container.textContent = '';
   const FitCtor = fitCtor(g);
   if (typeof g.Terminal !== 'function' || typeof FitCtor !== 'function') {
     container.textContent = terminalCopy.failed + '：xterm.js 未加载';
@@ -87,7 +128,7 @@ async function openTerminal() {
   term.loadAddon(fit);
   term.open(container);
   fit.fit();
-  panel = { el, container, id: null, term, fit, cursor: 0, ro: null };
+  panel.term = term; panel.fit = fit;
   const h = el.querySelector('.terminal-splitter');
   if (h) {
     el.style.height = (getLayout(g, 'terminalH') || 300) + 'px';

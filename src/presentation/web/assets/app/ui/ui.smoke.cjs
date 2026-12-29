@@ -229,18 +229,23 @@ check("下拉换选项保留选中", ui.syncSelect(sel, [{ value: "c", label: "�
 check("下拉选中值消失退回第一个", ui.syncSelect(sel, [{ value: "d", label: "丁" }], "zz") === "d");
 check("下拉空选项", ui.syncSelect(sel, [], "x") === "");
 const cb = ui.checkbox("流式", true);
-const cbLine = ((cb.wrap.children[1] || { children: [] }).children[0] || { children: [] });
+const cbBox = cb.wrap.children[1] || {};
+const cbText = cb.wrap.children[2] || { children: [] };
+const cbLine = cbText.children[0] || { children: [] };
 const cbLabel = (cbLine.children || []).find((c) => c.className === "chk-label") || {};
-check("勾选框", cb.wrap.tagName === "LABEL" && cb.wrap.className === "chk" && cb.box.type === "checkbox" && cb.box.checked === true && cbLabel.textContent === "流式");
+check("勾选框保留原生 input", cb.wrap.tagName === "LABEL" && cb.wrap.className === "chk" && cb.box.type === "checkbox" && cb.box.checked === true);
+check("勾选框自绘装饰层", cbBox.className === "chk-box" && cbBox.attrs["aria-hidden"] === "true" && cbLabel.textContent === "流式");
 const cbHelp = ui.checkbox("流式", true, "", { detail: "勾选说明" });
-const cbHelpLine = ((cbHelp.wrap.children[1] || { children: [] }).children[0] || { children: [] });
+const cbHelpLine = ((cbHelp.wrap.children[2] || { children: [] }).children[0] || { children: [] });
 check("勾选帮助图标在文字之前", (cbHelpLine.children[0] || {}).className === "help-btn");
 const cr = ui.checkRow("流式", true, { detail: "开关说明" });
 check("开关行：左标签 + 右勾选", cr.wrap.className === "wf-field" && cr.box.type === "checkbox" &&
   (cr.wrap.children[1] || {}).className === "chk chk-only" &&
+  ((cr.wrap.children[1] || {}).children[1] || {}).className === "chk-box" &&
   ((cr.wrap.children[0] || { children: [] }).children[0] || {}).className === "help-btn");
 const rd = ui.radio("虚拟机档", false, "tier", true);
-check("单选", rd.box.type === "radio" && rd.box.name === "tier" && rd.box.checked === false && rd.box.disabled === true);
+check("单选", rd.box.type === "radio" && rd.box.name === "tier" && rd.box.checked === false && rd.box.disabled === true &&
+  (rd.wrap.children[1] || {}).className === "chk-box");
 const eh = ui.emptyHint("还没有模型");
 check("空态提示", eh.className === "reg-empty" && eh.textContent === "还没有模型");
 const dv = ui.div("cfg-sec-title", "服务");

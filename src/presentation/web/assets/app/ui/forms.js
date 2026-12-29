@@ -1,7 +1,7 @@
 /* 目的：表单类组件（文本 / 数字 / 多行 / 下拉 / 勾选 / 单选、带标签的字段、字符串名单的 chips 编辑件、空态提示）。
  * 管：建节点；下拉原地换选项并保留当前选中（值已不在选项里时退回第一个）。
  * 不管：校验规则、选项从哪来、保存。
- * 联动：样式类 `.field-input` / `.wf-field` / `.chk` / `.chip-list` / `.reg-empty` 在 `assets/style.css` 与 `assets/ui.css`。 */
+ * 联动：样式类 `.field-input` / `.wf-field` / `.chk` / `.chk-box` / `.chip-list` / `.reg-empty` 在 `assets/style.css` 与 `assets/ui.css`。 */
 
 export function createForms(dom, overlays, icons) {
   const doc = dom.doc;
@@ -155,13 +155,15 @@ export function createForms(dom, overlays, icons) {
   function choice(type, labelText, checked, note, helpCopy) {
     const wrap = doc.createElement('label'); wrap.className = 'chk';
     const box = doc.createElement('input'); box.type = type; box.checked = !!checked;
+    const mark = doc.createElement('span'); mark.className = 'chk-box';
+    if (mark.setAttribute) mark.setAttribute('aria-hidden', 'true');
     const text = doc.createElement('span'); text.className = 'chk-text';
     text.appendChild(choiceLine(labelText, helpCopy));
     if (note) {
       const small = doc.createElement('span'); small.className = 'chk-note'; small.textContent = note;
       text.appendChild(small);
     }
-    wrap.appendChild(box); wrap.appendChild(text);
+    wrap.appendChild(box); wrap.appendChild(mark); wrap.appendChild(text);
     return { wrap, box };
   }
 
@@ -177,7 +179,9 @@ export function createForms(dom, overlays, icons) {
     box.className = 'field-check';
     if (box.setAttribute) box.setAttribute('aria-label', labelText);
     const control = doc.createElement('label'); control.className = 'chk chk-only';
-    control.appendChild(box);
+    const mark = doc.createElement('span'); mark.className = 'chk-box';
+    if (mark.setAttribute) mark.setAttribute('aria-hidden', 'true');
+    control.appendChild(box); control.appendChild(mark);
     return { wrap: field(labelText, control, helpCopy), box };
   }
 
