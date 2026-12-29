@@ -1,10 +1,14 @@
 /* Solomni 组件库：按钮、图标按钮、提示、表单、弹层、菜单、折叠、toast、空态与骨架。
  * 约束：只引用 /tokens.css 的变量；不写字面量颜色或时长（tokens.smoke.cjs 守着）。
  * 联动：页面布局在 /style.css；组件工厂在 app/ui/。 */
-/* 原生控件（单选圆点 / 滚动条 / 自动填充）跟随深色；不写会让未选中的圆点渲染成实心白点。 */
+/* 原生下拉展开层与滚动条跟随深色；控件外观由本文件接管。 */
 :root { color-scheme: dark; }
 
 .hidden { display: none !important; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 
 /* ---- 统一滚动条：跟随主题，不露出系统白条 ---- */
 * { scrollbar-width: thin; scrollbar-color: var(--color-surface-3) transparent; }
@@ -17,9 +21,6 @@
 *::-webkit-scrollbar-thumb:hover { background: var(--color-border-strong); background-clip: padding-box; }
 *::-webkit-scrollbar-corner { background: transparent; }
 
-/* 原生勾选/单选跟随主题的强调色 */
-input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent); }
-
 /* ---- 焦点可见：键盘走查时的统一反馈 ---- */
 :where(button, a, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--color-focus);
@@ -30,13 +31,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
   gap: var(--sp-2); min-height: var(--h-control);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border);
   background: var(--color-surface-2);
   color: var(--color-text);
-  border-radius: var(--r-2);
+  border-radius: var(--r-1);
   padding: var(--sp-1) var(--sp-3);
   cursor: pointer;
-  font: inherit;
+  font: inherit; font-size: var(--fs-s); font-weight: 500;
   line-height: var(--lh-snug);
   text-align: center;
   white-space: nowrap;
@@ -49,7 +50,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .btn-primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-contrast); }
 .btn-primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
 .btn-primary:active { background: var(--color-accent); }
-.btn-ghost { background: transparent; }
+.btn-ghost { background: transparent; border-color: transparent; }
+.btn-ghost:hover { background: var(--color-surface-2); border-color: var(--color-border); }
 .btn-block { width: 100%; }
 .btn-danger { background: var(--color-err); border-color: var(--color-err); color: var(--color-text-inverse); }
 .btn-danger:hover { background: var(--color-err); border-color: var(--color-text); }
@@ -64,7 +66,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 /* 正在做一件要等的事：按钮上转圈 + 进度光标（避免用户以为点没生效） */
 .btn.busy { cursor: progress; }
 .btn.busy::before {
-  content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px;
+  content: ""; display: inline-block; width: 11px; height: 11px; margin-right: var(--sp-2);
   vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent;
   border-radius: 50%; animation: solomni-spin var(--dur-spin) linear infinite;
 }
@@ -73,14 +75,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 /* ---- 图标按钮 + 悬浮说明 ---- */
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 32px; height: 32px; padding: 0;
+  width: var(--h-control); height: var(--h-control); padding: 0;
   background: none; border: 1px solid transparent; border-radius: var(--r-1);
   color: var(--color-text-dim); cursor: pointer;
   transition: color var(--dur-fast) var(--ease-out),
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
 }
-.icon-btn:hover { color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border-strong); }
+.icon-btn:hover { color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border); }
 .icon-btn:active { transform: scale(.96); }
 .icon-btn.danger:hover { color: var(--color-err); border-color: var(--color-err-line); }
 .ui-icon { display: inline-flex; width: 16px; height: 16px; }
@@ -104,20 +106,58 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--r-1);
   color: var(--color-text);
-  padding: var(--sp-1) var(--sp-2);
-  font: inherit; font-size: var(--fs-base);
+  padding: var(--sp-1) var(--sp-3);
+  font: inherit; font-size: var(--fs-s);
   line-height: var(--lh-snug);
-  transition: border-color var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
 }
+.field-input::placeholder { color: var(--color-text-dim); opacity: 1; }
+.field-input:hover { border-color: var(--color-text-dim); }
 .field-input:focus { border-color: var(--color-accent); }
-textarea.field-input { resize: vertical; min-height: 72px; padding: var(--sp-2); }
-select.field-input { cursor: pointer; }
-.chk { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-s); line-height: var(--lh-snug); cursor: pointer; }
-.chk input { box-sizing: border-box; width: 16px; height: 16px; flex: none; margin: 0.25em 0 0; accent-color: var(--color-accent); }
-/* 不可选的行必须看上去也不可选：原生 disabled 只灰了圆点，标签文字还在骗人点。 */
+textarea.field-input { resize: vertical; min-height: 72px; padding: var(--sp-2) var(--sp-3); }
+/* 闭合态自绘箭头；展开层仍由浏览器原生下拉负责，保留键盘与读屏语义。 */
+select.field-input {
+  cursor: pointer; appearance: none; -webkit-appearance: none;
+  padding-right: var(--sp-6);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-text-dim) 50%),
+    linear-gradient(135deg, var(--color-text-dim) 50%, transparent 50%);
+  background-position: calc(100% - 17px) calc(50% + 1px), calc(100% - 12px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.chk { position: relative; display: flex; align-items: flex-start; gap: var(--sp-2); min-height: var(--sp-5); font-size: var(--fs-s); line-height: var(--lh-snug); cursor: pointer; }
+.chk input[type="checkbox"], .chk input[type="radio"] {
+  position: absolute; width: 18px; height: 18px; margin: 0;
+  opacity: 0; pointer-events: none;
+}
+.chk input[type="checkbox"]:focus-visible, .chk input[type="radio"]:focus-visible { outline: none; }
+.chk-box {
+  box-sizing: border-box; flex: none; width: 18px; height: 18px; margin-top: 1px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--color-border-strong); border-radius: var(--r-1);
+  background: var(--color-surface-2); color: var(--color-accent-contrast);
+  transition: border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.chk input[type="radio"] + .chk-box { border-radius: var(--r-pill); }
+.chk:hover .chk-box { border-color: var(--color-text-dim); }
+.chk input:focus-visible + .chk-box { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.chk input:checked + .chk-box { border-color: var(--color-accent); background: var(--color-accent); }
+.chk input[type="checkbox"]:checked + .chk-box::after {
+  content: ""; width: 5px; height: 9px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-1px) rotate(45deg);
+}
+.chk input[type="radio"]:checked + .chk-box::after {
+  content: ""; width: 8px; height: 8px; border-radius: var(--r-pill); background: currentColor;
+}
+.chk input:disabled + .chk-box { opacity: .55; }
+/* 不可选的行必须看上去也不可选：标签文字与框一起弱化。 */
 .chk:has(input:disabled) { color: var(--color-text-dim); cursor: not-allowed; }
 .chk-text { display: flex; flex-direction: column; gap: 2px; line-height: var(--lh-snug); }
-.chk-note { color: var(--color-text-dim); font-size: var(--fs-s); line-height: var(--lh-base); }
+.chk-note { color: var(--color-text-dim); font-size: var(--fs-s); line-height: var(--lh-snug); }
 
 /* ---- 主区弹层 ---- */
 /* 盖住整个视口（含侧栏与顶栏）：弹层是模态的，下面任何东西都不该还能点。 */
@@ -132,16 +172,16 @@ select.field-input { cursor: pointer; }
 .modal-panel {
   width: min(720px, 100%); margin: auto;
   background: var(--color-surface-3);
-  border-radius: var(--r-2);
+  border-radius: var(--r-3);
   box-shadow: var(--shadow-3);
   display: flex; flex-direction: column;
   animation: panel-in var(--dur-base) var(--ease-out);
 }
 .modal-panel.wide { width: min(880px, 100%); }
 .modal-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
-.modal-title { flex: 1; font-weight: 600; }
+.modal-title { flex: 1; font-weight: 600; font-size: var(--fs-l); line-height: var(--lh-tight); }
 .modal-close { color: var(--color-text-dim); }
-.modal-close:hover { color: var(--color-err); }
+.modal-close:hover { color: var(--color-text); background: var(--color-surface-2); }
 .modal-body { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); overflow-y: auto; max-height: 70vh; }
 .modal-msg { min-height: 1.2em; padding: 0 var(--sp-4) var(--sp-3); font-size: var(--fs-base); color: var(--color-text-dim); }
 .modal-msg.err { color: var(--color-err); }
@@ -162,14 +202,14 @@ select.field-input { cursor: pointer; }
 .notice-panel {
   width: min(460px, 100%);
   background: var(--color-surface-3);
-  border-radius: var(--r-2);
+  border-radius: var(--r-3);
   box-shadow: var(--shadow-3);
   display: flex; flex-direction: column; max-height: 70vh;
   animation: panel-in var(--dur-base) var(--ease-out);
 }
 .notice-panel.notice-warn { background: var(--color-warn-weak); }
 .notice-panel.notice-err { background: var(--color-err-weak); }
-.notice-title { padding: var(--sp-4) var(--sp-4) 0; font-weight: 600; font-size: var(--fs-base); }
+.notice-title { padding: var(--sp-4) var(--sp-4) 0; font-weight: 600; font-size: var(--fs-l); line-height: var(--lh-tight); }
 .notice-text { padding: var(--sp-2) var(--sp-4) var(--sp-1); overflow-y: auto; color: var(--color-text-dim); white-space: pre-wrap; font-size: var(--fs-base); line-height: var(--lh-base); }
 .notice-text.notice-danger { color: var(--color-err); }
 .notice-input { padding: 0 var(--sp-4) var(--sp-2); }
@@ -189,20 +229,19 @@ select.field-input { cursor: pointer; }
 .callout-main { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .callout-title { font-size: var(--fs-s); font-weight: 600; line-height: var(--lh-snug); }
 .callout-text, .callout-note, .callout-item { font-size: var(--fs-s); line-height: var(--lh-base); word-break: break-word; }
+.callout-text { white-space: pre-line; }
 .callout-note { color: var(--color-text-dim); }
 .callout-list { display: flex; flex-direction: column; gap: var(--sp-1); list-style: none; }
 .callout-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); }
 .callout-item-label { font-weight: 600; color: var(--color-text); }
 .callout-item-detail { color: var(--color-text-dim); }
 .callout-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
-.callout-actions .btn { min-height: 28px; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-s); }
-.callout-warn { background: var(--color-warn-weak); border-color: var(--color-warn-line); }
+.callout-actions .btn { min-height: var(--h-control-sm); padding: var(--sp-1) var(--sp-3); font-size: var(--fs-s); }
+.callout-warn { border-color: var(--color-warn-line); }
 .callout-warn .callout-mark, .callout-warn .callout-title { color: var(--color-warn); }
-.callout-error { background: var(--color-err-weak); border-color: var(--color-err-line); }
+.callout-error { border-color: var(--color-err-line); }
 .callout-error .callout-mark, .callout-error .callout-title { color: var(--color-err); }
-.callout-info { background: var(--color-accent-weak); }
 .callout-info .callout-mark, .callout-info .callout-title { color: var(--color-accent); }
-.callout-ok { background: var(--color-ok-weak); }
 .callout-ok .callout-mark, .callout-ok .callout-title { color: var(--color-ok); }
 .callout + .callout { margin-top: var(--sp-2); }
 .callout.callout-banner {
@@ -213,7 +252,8 @@ select.field-input { cursor: pointer; }
 /* ---- 状态 chip + 锚定小卡片（会话状态栏） ---- */
 .status-chip {
   display: inline-flex; align-items: center; gap: var(--sp-1);
-  padding: 3px 9px; background: transparent; border: 1px solid transparent;
+  min-height: var(--h-control-sm); padding: 0 var(--sp-2);
+  background: transparent; border: 1px solid transparent;
   border-radius: var(--r-pill); color: var(--color-text-dim);
   font: inherit; font-size: var(--fs-s); cursor: pointer; white-space: nowrap;
   transition: color var(--dur-fast) var(--ease-out),
@@ -242,10 +282,10 @@ select.field-input { cursor: pointer; }
 .popover-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .popover-title { flex: 1; font-weight: 600; font-size: var(--fs-base); }
 .popover-close {
-  width: 26px; height: 26px; padding: 0; border: none; background: none;
+  width: var(--h-control-sm); height: var(--h-control-sm); padding: 0; border: none; background: none;
   color: var(--color-text-dim); cursor: pointer; border-radius: var(--r-1);
 }
-.popover-close:hover { color: var(--color-err); background: var(--color-surface-2); }
+.popover-close:hover { color: var(--color-text); background: var(--color-surface-2); }
 .popover-row {
   display: flex; align-items: baseline; justify-content: space-between;
   gap: var(--sp-3); padding: var(--sp-1) 0; font-size: var(--fs-s);
@@ -260,7 +300,10 @@ select.field-input { cursor: pointer; }
   position: relative; height: 6px; margin: var(--sp-2) 0 var(--sp-1);
   background: var(--color-surface-2); border-radius: var(--r-pill); overflow: hidden;
 }
-.ctx-fill { height: 100%; width: 0; background: var(--color-accent); transition: width var(--dur-base) var(--ease-out); }
+.ctx-fill {
+  height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center;
+  background: var(--color-accent); transition: transform var(--dur-base) var(--ease-out);
+}
 .ctx-fill.warn { background: var(--color-warn); }
 .ctx-fill.danger { background: var(--color-err); }
 .ctx-mark {
@@ -287,7 +330,7 @@ select.field-input { cursor: pointer; }
   display: flex; align-items: center; gap: var(--sp-2);
   width: 100%; padding: var(--sp-2) var(--sp-3); text-align: left;
   background: none; border: none; border-radius: var(--r-1);
-  color: var(--color-text); font: inherit; font-size: var(--fs-base); cursor: pointer;
+  color: var(--color-text); font: inherit; font-size: var(--fs-s); cursor: pointer;
 }
 .menu-item:hover { background: var(--color-surface-2); }
 .menu-item.danger { color: var(--color-err); }
@@ -364,8 +407,11 @@ select.field-input { cursor: pointer; }
 
 /* 移动端：状态小卡片贴底（状态栏本身在底部，避免顶出屏幕） */
 @media (hover: none) {
-  .icon-btn { width: 40px; height: 40px; }
-  .status-chip { padding: 6px 10px; }
+  .btn { min-height: var(--h-touch); padding: var(--sp-2) var(--sp-4); }
+  .icon-btn { width: var(--h-touch); height: var(--h-touch); }
+  .status-chip { min-height: var(--h-touch); padding: 0 var(--sp-3); }
+  .chk { min-height: var(--h-touch); align-items: center; }
+  .chk .chk-box { margin-top: 0; }
   .history-toggle { width: 32px; height: 32px; }
 }
 
@@ -375,6 +421,11 @@ select.field-input { cursor: pointer; }
     bottom: calc(8px + env(safe-area-inset-bottom));
     width: auto; max-height: 70vh;
   }
+}
+
+/* 系统要求减少动效：装饰性无限动画直接停止，忙态仍由按钮文字与静态图标说明。 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; }
 }
 
 @keyframes overlay-in { from { opacity: 0; } to { opacity: 1; } }

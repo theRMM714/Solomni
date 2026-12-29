@@ -185,7 +185,7 @@ function fillContextCard(body, s) {
     bar.className = 'ctx-bar';
     const fill = doc.createElement('div');
     fill.className = 'ctx-fill' + (pct >= 90 ? ' danger' : (at > 0 && pct >= at ? ' warn' : ''));
-    fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    fill.style.transform = 'scaleX(' + (Math.max(0, Math.min(100, pct)) / 100) + ')';
     bar.appendChild(fill);
     if (at > 0 && at <= 100) {
       const mark = doc.createElement('span');

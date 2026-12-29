@@ -15,10 +15,11 @@ body {
   padding: 0 var(--sp-4); background: var(--color-surface-shell);
 }
 .brand { font-weight: 700; letter-spacing: .5px; }
-.brand-sub { color: var(--color-text-dim); font-weight: 400; font-size: var(--fs-s); margin-left: 6px; }
+.brand-sub { color: var(--color-text-dim); font-weight: 400; font-size: var(--fs-s); margin-left: var(--sp-2); }
 .conn-state {
   margin-left: auto; display: flex; align-items: center; gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-2); background: none; border: 1px solid transparent;
+  min-height: var(--h-control-sm); padding: 0 var(--sp-2);
+  background: none; border: 1px solid transparent;
   border-radius: var(--r-pill); color: var(--color-text-dim);
   font: inherit; font-size: var(--fs-s); cursor: pointer;
 }
@@ -44,7 +45,6 @@ body {
   background: var(--color-surface-shell);
   padding: var(--sp-4); overflow: hidden;
   display: flex; flex-direction: column; gap: var(--sp-4);
-  transition: width var(--dur-base) var(--ease-out);
 }
 .sidebar-main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
 .sidebar-foot { flex: none; padding-top: var(--sp-2); }
@@ -71,28 +71,28 @@ body {
 /* ---- 会话标签：主 → 子 → 子子，按活跃路径逐层展开 ---- */
 .tabs {
   flex: none; display: flex; flex-direction: column; gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-4); background: var(--color-surface);
+  padding: var(--sp-2) var(--sp-4); background: var(--color-surface-shell);
 }
 /* 没有打开任何会话时不占高度。 */
 .tabs:empty { display: none; }
 .tab-row { display: flex; gap: var(--sp-1); overflow-x: auto; }
 .tab-row.sub { padding-left: var(--sp-5); }
-.tab-row.sub .tab { padding: 6px var(--sp-2); font-size: var(--fs-s); }
+.tab-row.sub .tab { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-s); }
 .tab.ghost { opacity: .55; }
 .tab-dot { width: 6px; height: 6px; }
 .tab {
   display: flex; align-items: center; gap: var(--sp-1);
-  padding: 8px var(--sp-3); border-radius: var(--r-1);
+  min-height: var(--h-control-sm); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-1);
   background: transparent; border: none;
   font-size: var(--fs-s); color: var(--color-text-dim); cursor: pointer; white-space: nowrap;
 }
-.tab:hover { background: var(--color-surface-2); color: var(--color-text); }
-.tab.active { color: var(--color-text); background: var(--color-accent-weak); font-weight: 600; }
+.tab:hover { background: var(--color-surface); color: var(--color-text); }
+.tab.active { color: var(--color-accent); background: var(--color-surface-2); font-weight: 500; }
 .tab .close { opacity: .5; display: inline-flex; }
 .tab .close .ui-icon { width: 12px; height: 12px; }
-.tab .close:hover { opacity: 1; color: var(--color-err); }
+.tab .close:hover { opacity: 1; color: var(--color-text); }
 .tab[data-badge="1"]::after {
-  content: ""; width: 4px; height: 4px; border-radius: var(--r-pill);
+  content: ""; width: 6px; height: 6px; border-radius: var(--r-pill);
   background: var(--color-warn); margin-left: 2px;
 }
 
@@ -488,7 +488,7 @@ body {
 
 /* ---- 响应式 ---- */
 @media (max-width: 899px) {
-  /* 移动：侧栏变抽屉；输入区贴底；点按目标 ≥40px */
+  /* 移动：侧栏变抽屉；输入区贴底；触控目标按令牌至少 44px。 */
   .sidebar {
     position: fixed; top: var(--h-topbar); bottom: 0; left: 0; z-index: var(--z-sidebar);
     transform: translateX(-100%); transition: transform var(--dur-slow) var(--ease-out);
@@ -496,7 +496,7 @@ body {
     box-shadow: var(--shadow-2);
   }
   .sidebar.open { transform: translateX(0); }
-  .sidebar-head .icon-btn { width: 40px; height: 40px; }
+  .sidebar-head .icon-btn { width: var(--h-touch); height: var(--h-touch); }
   .sidebar-head { display: flex; justify-content: flex-end; margin: -6px -6px 0; }
   .sidebar.rail { width: min(84vw, var(--w-sidebar)); padding: 12px; }
   .sidebar.rail .sidebar-main { display: flex; }
@@ -511,9 +511,12 @@ body {
   /* 移动端：输入卡占可用宽度；默认最小高度由 --h-composer 降为 80px。 */
   .composer-card { max-width: none; }
   #composer-splitter { max-width: none; }
-  .composer .btn-add { width: 48px; height: 48px; }
-  .btn { padding: 11px 18px; }
-  .topbar .icon-btn { width: 40px; height: 40px; }
+  .composer .btn-add { width: var(--h-touch); height: var(--h-touch); }
+  .topbar .icon-btn { width: var(--h-touch); height: var(--h-touch); }
+}
+
+@media (hover: none) {
+  .tab { min-height: var(--h-touch); }
 }
 
 .wf-field, .form-col { display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -543,6 +546,8 @@ body {
 .wf-field:has(> .wf-label) > :not(.wf-label) { grid-column: 2; }
 .wf-field:has(> .wf-label) > .detail-safety { grid-column: 1 / -1; }
 /* 控件按类型收敛尺寸：数字窄、下拉定宽、文本铺满控件列；不再同一个表单里高矮胖瘦各一套。 */
+.wf-field > input.field-input:not([type="number"]),
+.wf-field > .wf-inline { max-width: var(--w-field); }
 .wf-field > input.field-input[type="number"],
 .wf-field > .wf-unit > input.field-input[type="number"] { max-width: var(--w-num); }
 .wf-field > select.field-input { max-width: var(--w-select); }
@@ -553,12 +558,12 @@ body {
 .wf-label, .wf-hint { font-size: var(--fs-s); color: var(--color-text-dim); }
 /* 勾选 / 单选的文字行与多选组：帮助图标在文字前，整组按行换行。 */
 .chk-line { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.wf-checks { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+.wf-checks { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
 /* 开关行：左标签 + 右勾选（与其它字段同一两列几何，标签文字只出现一次）。 */
-.chk-only { min-height: var(--h-control); align-items: center; }
-.chk-only .field-check { width: 18px; height: 18px; margin: 0; }
+.chk-only { min-height: var(--h-control); align-items: center; gap: 0; }
+.chk-only .chk-box { margin-top: 0; }
 /* 标签比控件小一档、加粗：与说明同色时靠字重分主次，扫读才不糊成一块。 */
-.wf-field > .wf-label { font-size: var(--fs-s); font-weight: 600; color: var(--color-text); }
+.wf-field > .wf-label { font-size: var(--fs-s); font-weight: 500; color: var(--color-text); }
 .wf-inline { display: flex; gap: var(--sp-2); align-items: center; }
 .wf-inline .field-input { flex: 1 1 auto; min-width: 0; }
 .wf-inline .btn { flex: none; }
@@ -597,11 +602,12 @@ body {
 /* ---- 设置中心：左侧分页 + 右侧单页 ---- */
 .settings-hub { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 16px; min-height: 420px; }
 .settings-nav { display: flex; flex-direction: column; gap: 2px; }
-.settings-nav-group { font-size: var(--fs-s); color: var(--color-text-dim); text-transform: uppercase; letter-spacing: 1px; margin: 10px 0 2px 4px; }
+.settings-nav-group { font-size: var(--fs-s); font-weight: 500; color: var(--color-text-dim); margin: 10px 0 2px 4px; }
 .settings-nav-group:first-child { margin-top: 0; }
 .settings-nav-item {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 8px 10px; background: none; border: 1px solid transparent; border-radius: var(--r-1);
+  display: flex; align-items: center; gap: var(--sp-2); width: 100%;
+  min-height: var(--h-control); padding: var(--sp-2) var(--sp-3);
+  background: none; border: 1px solid transparent; border-radius: var(--r-1);
   color: var(--color-text-dim); font: inherit; font-size: var(--fs-s); text-align: left; cursor: pointer;
 }
 .settings-nav-item:hover { color: var(--color-text); background: var(--color-surface-2); }
@@ -954,7 +960,7 @@ body {
 .think-row input.field-input { flex: 1 1 220px; min-width: 120px; }
 .think-row .link-btn { flex: none; font-size: var(--fs-base); line-height: var(--lh-none); }
 .mod-pick-section { display: flex; flex-direction: column; gap: 6px; }
-.mod-pick-title { font-size: var(--fs-s); color: var(--color-text-dim); letter-spacing: .5px; }
+.mod-pick-title { font-size: var(--fs-s); color: var(--color-text-dim); }
 .mod-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 188px));
   justify-content: start; gap: 8px;
@@ -1002,7 +1008,7 @@ body {
 }
 .cfg-sec-head { display: flex; align-items: center; gap: 8px; }
 .cfg-sec-head .cfg-sec-title { flex: 1; }
-.cfg-sec-title { font-size: var(--fs-s); color: var(--color-text-dim); text-transform: uppercase; letter-spacing: 1px; }
+.cfg-sec-title { font-size: var(--fs-s); color: var(--color-text-dim); }
 .cfg-sub { font-size: var(--fs-s); color: var(--color-text-dim); margin-top: 4px; }
 .cfg-line { font-size: var(--fs-s); word-break: break-word; }
 .cfg-line.cfg-ok { color: var(--color-ok); }

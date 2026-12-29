@@ -23,6 +23,7 @@ export const wizardCopy = {
     detail: '它的子会话不会把整份对话推给它；它靠观察与倒查消息决定下一步。想接管就按「停止」：相关的会话会一起停下。',
   },
   gapTitle: '可能缺少运行能力',
+  sandboxUnavailable: '部分执行环境暂不可选',
   gapIntro: '当前虚拟根没有声明这些模块需要的运行能力：',
   gapNote: '可把运行包放进 runtimes/、换一个虚拟根，或改用别的执行环境；创建时后端会按同一份事实再判一次。',
   cannotCreate: '还不能创建',

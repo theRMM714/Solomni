@@ -1159,7 +1159,8 @@ setTimeout(async () => {
       };
       let all = collect();
       let text = all.map((n) => String(n.textContent || "")).join("|");
-      const first = text.indexOf("「本机围栏」现在不能选：共享区在外部目录") >= 0
+      const refusalCard = all.some((n) => String(n.className || "").indexOf("callout-warn") >= 0);
+      const first = refusalCard && text.indexOf("「本机围栏」现在不能选：共享区在外部目录") >= 0
         && text.indexOf("「无沙箱」现在不能选：独立工作树需要带文件围栏的执行环境，请取消独立工作树") >= 0
         && all.filter((n) => n.type === "radio" && n.name === "wf-sandbox").map((n) => n.disabled).join(",") === "true,true,false";
       let unlocked = false, relocked = false;
@@ -1403,6 +1404,29 @@ setTimeout(async () => {
       tabLadder = r.rows === 3 && JSON.stringify(r.labels) === JSON.stringify(['r', 'a', 'n']);
       if (!tabLadder) loadErrors.push('标签梯级检查：' + JSON.stringify(r));
     } catch (e) { loadErrors.push('标签梯级检查失败：' + e.message); }
+  }
+  // 待确认标签：角标同时带读屏文字，避免只靠颜色与圆点表达。
+  let tabPendingA11y = false;
+  if (!loadErrors.length) {
+    try {
+      const r = vm.runInNewContext(
+        "(function () {" +
+          " state.history = [" +
+          "  { name: 'r', parent: null, agent: 'collab', run: 'active' }," +
+          "  { name: 'r--a', parent: 'r', agent: 'single', run: 'active' }];" +
+          " state.sessions.clear(); state.nodeBySid.clear();" +
+          " state.sessions.set('r', { sid: 'r', title: 'r', parent: null, lines: [], live: [], fold: {}, scroll: {}, pending: { id: 'p' } });" +
+          " state.sessions.set('r--a', { sid: 'r--a', title: 'r--a', parent: 'r', lines: [], live: [], fold: {}, scroll: {} });" +
+          " state.activeSid = 'r--a'; renderTabs();" +
+          " const tab = document.querySelector('#tabs').children[0].children[0];" +
+          " const sr = []; for (const c of tab.children) if (c.className === 'sr-only') sr.push(String(c.textContent));" +
+          " return { badge: tab.dataset.badge, sr: sr };" +
+          "})()",
+        sandbox
+      );
+      tabPendingA11y = r.badge === '1' && r.sr.indexOf('待你确认') >= 0;
+      if (!tabPendingA11y) loadErrors.push('待确认标签无障碍检查：' + JSON.stringify(r));
+    } catch (e) { loadErrors.push('待确认标签无障碍检查失败：' + e.message); }
   }
   // **上下文卡片**：只留总量（累计输入/输出 + 缓存读与命中率），后三行压缩设置收成一行可点小字；
   // 窗口没登记时按 128K 兜底算占用（后端同一兜底）。
