@@ -253,6 +253,17 @@ check("说明块", dv.className === "cfg-sec-title" && dv.textContent === "服�
 const nt = ui.hint("读了后端字段", "warn");
 check("旁注带状态类", nt.className === "cfg-hint warn" && nt.textContent === "读了后端字段");
 check("旁注无状态类", ui.hint("纯说明").className === "cfg-hint");
+/* 只读枚举 chip 组：标签、上限、保留头尾、中间省略、悬停与读屏都能拿到未显示项。 */
+const cg = ui.chipGroup(["a", "b", "c", "d", "e", "f", "g"], { label: "系统工具" });
+const cgChips = cg.children.filter((c) => String(c.className).indexOf("chip ") === 0);
+const cgMore = cgChips.find((c) => String(c.className).indexOf("chip-more") >= 0) || {};
+check("chip 组标签与上限", cg.className === "chip-group" && (cg.children[0] || {}).textContent === "系统工具" && cgChips.length === 6, String(cgChips.length));
+check("chip 组保留头尾", cgChips[0].textContent === "a" && cgChips[1].textContent === "b" && cgChips[2].textContent === "c" && cgChips[4].textContent === "f" && cgChips[5].textContent === "g");
+check("chip 组中间省略可查", cgMore.textContent === "…" && cgMore.dataset.tip === "还有 2 项：d、e" && (cgMore.children[0] || {}).className === "sr-only" && (cgMore.children[0] || {}).textContent === "还有 2 项");
+const cgSmall = ui.chipGroup([{ label: "shell", tip: "执行命令" }, "multi_node"], { label: "工具" });
+check("chip 组不超限时全显示", cgSmall.children.length === 3 && cgSmall.children[1].dataset.tip === "执行命令" && cgSmall.children[2].textContent === "multi_node");
+const cgEmpty = ui.chipGroup([], { label: "模块", emptyText: "（无模块）" });
+check("chip 组空态", (cgEmpty.children[1] || {}).className === "chip-group-empty" && (cgEmpty.children[1] || {}).textContent === "（无模块）");
 
 /* 统一提示卡：四态形状、居中类、列表、操作接线与 banner 密度。 */
 let calloutClicks = 0;

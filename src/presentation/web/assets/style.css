@@ -10,18 +10,18 @@ body {
 
 /* ---- 顶栏 ---- */
 .topbar {
-  height: var(--h-topbar); flex: none;
+  min-height: var(--h-topbar); flex: none;
   display: flex; align-items: center; gap: var(--sp-3);
   padding: 0 var(--sp-4); background: var(--color-surface-shell);
 }
-.brand { font-weight: 700; letter-spacing: .5px; }
+.brand { flex: none; font-weight: 700; letter-spacing: .5px; white-space: nowrap; }
 .brand-sub { color: var(--color-text-dim); font-weight: 400; font-size: var(--fs-s); margin-left: var(--sp-2); }
 .conn-state {
-  margin-left: auto; display: flex; align-items: center; gap: var(--sp-2);
+  margin-left: auto; flex: none; display: flex; align-items: center; gap: var(--sp-2);
   min-height: var(--h-control-sm); padding: 0 var(--sp-2);
   background: none; border: 1px solid transparent;
   border-radius: var(--r-pill); color: var(--color-text-dim);
-  font: inherit; font-size: var(--fs-s); cursor: pointer;
+  font: inherit; font-size: var(--fs-s); cursor: pointer; white-space: nowrap;
 }
 .conn-state:hover { color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border); }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
@@ -34,6 +34,14 @@ body {
 .conn-panel-row .k { color: var(--color-text-dim); }
 .conn-panel-row .v { text-align: right; word-break: break-word; }
 .conn-panel .btn { align-self: flex-start; }
+@media (max-width: 700px) {
+  .topbar { gap: var(--sp-2); }
+  .brand-sub { display: none; }
+}
+/* 手机上打开会话后把横向空间让给标签；未打开会话时品牌仍显示。 */
+@media (max-width: 600px) {
+  .topbar:has(.tabs:not(:empty)) .brand { display: none; }
+}
 
 /* ---- 顶部提示状态带：组件在 ui.css，宿主只负责占位与显隐 ---- */
 .callout-host { flex: none; }
@@ -70,24 +78,35 @@ body {
 
 /* ---- 会话标签：主 → 子 → 子子，按活跃路径逐层展开 ---- */
 .tabs {
-  flex: none; display: flex; flex-direction: column; gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-4); background: var(--color-surface-shell);
+  flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: row; align-items: center; gap: var(--sp-1);
+  overflow-x: auto; scrollbar-width: none; background: transparent;
 }
+.tabs::-webkit-scrollbar { display: none; }
 /* 没有打开任何会话时不占高度。 */
 .tabs:empty { display: none; }
-.tab-row { display: flex; gap: var(--sp-1); overflow-x: auto; }
-.tab-row.sub { padding-left: var(--sp-5); }
+.tab-row {
+  flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-1);
+}
+/* 多层沿同一行组成路径：层级之间用 CSS 小斜标分隔，不再下移成第二行。 */
+.tab-row + .tab-row::before {
+  content: ""; flex: none; width: 4px; height: 4px; margin: 0 var(--sp-1);
+  border-top: 1px solid var(--color-text-dim); border-right: 1px solid var(--color-text-dim);
+  transform: rotate(45deg); opacity: .7;
+}
 .tab-row.sub .tab { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-s); }
 .tab.ghost { opacity: .55; }
 .tab-dot { width: 6px; height: 6px; }
 .tab {
-  display: flex; align-items: center; gap: var(--sp-1);
+  flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-1);
   min-height: var(--h-control-sm); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-1);
   background: transparent; border: none;
   font-size: var(--fs-s); color: var(--color-text-dim); cursor: pointer; white-space: nowrap;
 }
 .tab:hover { background: var(--color-surface); color: var(--color-text); }
 .tab.active { color: var(--color-accent); background: var(--color-surface-2); font-weight: 500; }
+.tab-row:not(:last-child) .tab.active { color: var(--color-text); background: transparent; }
+.tab-row:not(:last-child) .tab.active:hover { background: var(--color-surface); }
 .tab .close { opacity: .5; display: inline-flex; }
 .tab .close .ui-icon { width: 12px; height: 12px; }
 .tab .close:hover { opacity: 1; color: var(--color-text); }
@@ -890,7 +909,7 @@ body {
   border-radius: 999px; font-size: var(--fs-s); border: 1px solid var(--color-border); color: var(--color-text-dim);
 }
 .agent-item .agent-badge.is-transient { border-color: var(--color-accent); color: var(--color-accent); }
-.agent-item .agent-mods { font-size: var(--fs-s); }
+.agent-meta { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .agent-item .wf-inline { flex: 0 0 auto; }
 
 /* ---- 模块选择：已选 chips + 可搜索弹层 ---- */
@@ -932,6 +951,14 @@ body {
   padding: 2px 4px 2px 8px; border: 1px solid var(--color-border-strong); border-radius: 999px;
   background: var(--color-surface); font-size: var(--fs-s);
 }
+.chip-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; }
+.chip-group-label { flex: none; color: var(--color-text-dim); font-size: var(--fs-s); line-height: var(--lh-snug); }
+.chip-group-empty { color: var(--color-text-dim); font-size: var(--fs-s); }
+/* 只读 chip：没有移除按钮，内边距左右对称；省略 chip 用虚线轮廓表示还有未显示项。 */
+.chip-static { padding: 2px var(--sp-2); cursor: default; }
+.chip-static:hover { border-color: var(--color-border-strong); color: var(--color-text); }
+.chip-more { color: var(--color-text-dim); border-style: dashed; }
+.reg-chips { margin-top: 2px; }
 .chip-x {
   border: none; background: none; color: var(--color-text-dim);
   cursor: pointer; font-size: var(--fs-base); line-height: var(--lh-none); padding: 0 2px;

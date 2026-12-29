@@ -7,12 +7,12 @@
 import { openModuleConfig } from './config.js';
 
 let doc, state, api, ui, app;
-let btn, emptyHint;
+let btn, emptyHint, chipGroup;
 
 /** 挂载：把本功能的入口登记到 app；跨功能调用一律经 app 晚绑定。 */
 export function mount(root, deps) {
   ({ doc, state, api, ui, app } = deps);
-  ({ btn, emptyHint } = ui);
+  ({ btn, emptyHint, chipGroup } = ui);
   Object.assign(root, { modulesPage, renderModulesPanel, fire });
 }
 
@@ -136,10 +136,11 @@ function pendingCard(ctx, m, reload) {
   const meta = doc.createElement('div');
   meta.className = 'mod-card-meta';
   meta.appendChild(noteLine('来源：' + (m.source || ('modules/' + m.id)) + '。信任只绑这一版；版本变化后需重新确认'));
+  if (m.runtimes && m.runtimes.length) meta.appendChild(chipGroup(m.runtimes, { label: '运行能力', max: 6 }));
+  if (m.tools && m.tools.length) meta.appendChild(chipGroup(m.tools, { label: '工具', max: 6 }));
+  if (m.services && m.services.length) meta.appendChild(chipGroup(m.services, { label: '服务', max: 6 }));
   const caps = [];
-  if (m.runtimes && m.runtimes.length) caps.push('运行能力：' + m.runtimes.join('、'));
-  if (m.tools && m.tools.length) caps.push('工具：' + m.tools.join('、'));
-  if (m.services && m.services.length) caps.push('服务：' + m.services.join('、') + '（以宿主权限运行，full-trust）');
+  if (m.services && m.services.length) caps.push('服务以宿主权限运行（full-trust）');
   // 信任前最该看见的一条：模块自己声明要什么权限（宿主权限 / 读共享区 / 断网）。
   if (m.permissions_text) caps.push('权限：' + m.permissions_text);
   if (m.build && m.build.command) {

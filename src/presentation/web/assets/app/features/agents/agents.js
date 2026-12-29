@@ -4,11 +4,11 @@
  * 联动：settings/pages.js 与向导都用这里的表单与卡片。
  */
 let doc, state, ui, app;
-let btn, textInput, field, areaInput, selectInput, syncSelect, emptyHint;
+let btn, textInput, field, areaInput, selectInput, syncSelect, emptyHint, chipGroup;
 /** 挂载：把本功能的入口登记到 app；跨功能调用一律经 app 晚绑定。 */
 export function mount(root, deps) {
   ({ doc, state, ui, app } = deps);
-  ({ btn, textInput, field, areaInput, selectInput, syncSelect, emptyHint } = ui);
+  ({ btn, textInput, field, areaInput, selectInput, syncSelect, emptyHint, chipGroup } = ui);
   Object.assign(root, { moduleById, moduleMatches, moduleChips, openModulePicker, toolById, toolMatches, toolChips, openToolPicker, cloneAgent, agentPreview, agentForm, openAgentEditor, openTempAgentSheet, openRegistryAgentPicker, agentCard });
 }
 function moduleById(id) {
@@ -483,8 +483,7 @@ function openRegistryAgentPicker(opts) {
         const main = doc.createElement('div'); main.className = 'reg-main';
         const nm = doc.createElement('div'); nm.className = 'reg-id';
         nm.textContent = a.name + (taken.indexOf(a.name) >= 0 ? '（已在本次名单）' : '');
-        const sub = doc.createElement('div'); sub.className = 'reg-sub';
-        sub.textContent = (a.modules || []).join(' + ') + ' · 模型 ' + (a.model || '（核心默认）');
+        const sub = agentMeta(a, { compact: true });
         const line = doc.createElement('div'); line.className = 'reg-note';
         line.textContent = agentPreview(a);
         main.appendChild(nm); main.appendChild(sub); if (line.textContent) main.appendChild(line);
@@ -519,6 +518,26 @@ function openRegistryAgentPicker(opts) {
   }, true);
 }
 
+/** agent 的模块 / 模型 / 系统工具统一走只读 chip 组；每项最多显示 6 枚（保留头尾，中间省略）。 */
+function agentMeta(a, opts) {
+  const o = opts || {};
+  const box = doc.createElement('div'); box.className = 'agent-meta';
+  const mods = (a.modules || []).map((id) => {
+    const m = moduleById(id);
+    return { label: id, tip: m && m.brief ? m.brief : '' };
+  });
+  box.appendChild(chipGroup(mods, { label: '模块', max: 6, emptyText: '（无模块）' }));
+  box.appendChild(chipGroup([{ label: a.model || '（核心默认）', tip: a.model ? '模型' : '使用核心默认模型' }], { label: '模型' }));
+  if (!o.compact && Array.isArray(a.tools)) {
+    const tools = a.tools.map((id) => {
+      const t = toolById(id);
+      return { label: id, tip: t && t.brief ? t.brief : '' };
+    });
+    box.appendChild(chipGroup(tools, { label: '系统工具', max: 6, emptyText: '（无）' }));
+  }
+  return box;
+}
+
 /** 向导 / 设置列表里的一个 agent 卡片。 */
 function agentCard(a, handlers) {
   const h = handlers || {};
@@ -534,14 +553,7 @@ function agentCard(a, handlers) {
   main.appendChild(head);
   const preview = agentPreview(a);
   if (preview) { const p = doc.createElement('div'); p.className = 'agent-preview'; p.textContent = preview; main.appendChild(p); }
-  const mods = doc.createElement('div'); mods.className = 'agent-mods';
-  mods.textContent = (a.modules && a.modules.length ? a.modules.join(' + ') : '（无模块）') + ' · 模型 ' + (a.model || '（核心默认）');
-  main.appendChild(mods);
-  if (Array.isArray(a.tools)) {
-    const tline = doc.createElement('div'); tline.className = 'agent-mods';
-    tline.textContent = '系统工具：' + (a.tools.length ? a.tools.join(' + ') : '（无）');
-    main.appendChild(tline);
-  }
+  main.appendChild(agentMeta(a));
   if (a.why) { const why = doc.createElement('div'); why.className = 'wf-why'; why.textContent = a.why; main.appendChild(why); }
   const acts = doc.createElement('div'); acts.className = 'wf-inline';
   if (a.transient && h.onSave) {

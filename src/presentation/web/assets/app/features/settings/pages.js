@@ -6,11 +6,11 @@
 import { settingsCopy } from './copy.js';
 
 let doc, state, api, ui, app;
-let icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint;
+let icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint, chipGroup;
 /** 挂载：把本功能的入口登记到 app；跨功能调用一律经 app 晚绑定。 */
 export function mount(root, deps) {
   ({ doc, state, api, ui, app } = deps);
-  ({ icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint } = ui);
+  ({ icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint, chipGroup } = ui);
   Object.assign(root, { providersPage, thinkingTagsEditor, thinkingMapEditor, modelsPage, coreModelBlock, settingsForm, parseSettingLines, collectSettings, saveSettings, SETTINGS_PAGES, choiceModal, buildInstallUpdatesPage });
 }
 /* ---------- 设置①：供应商登记（录入 / 修改 / 删除） ---------- */
@@ -405,15 +405,20 @@ function modelsPage(c, coreBody) {
           const badge = doc.createElement('span'); badge.className = 'reg-core'; badge.textContent = '核心';
           id.appendChild(badge);
         }
-        const sub = doc.createElement('div'); sub.className = 'reg-sub';
         const tLevels = Object.keys((m.thinking && m.thinking.levels) || {});
-        const tDesc = tLevels.length
-          ? ('默认 ' + ((m.thinking && m.thinking.default) || '随供应商默认') + '（' + tLevels.join(' / ') + '）')
-          : '未登记（不发思考参数）';
-        sub.textContent = m.name + ' · ' + m.api_model + ' · 供应商 ' + m.provider +
-          ' · 工具调用 ' + (m.tools === 'standard' ? '标准' : m.tools === 'shell-only' ? '仅 shell' : '手写信封') +
-          ' · 窗口 ' + (m.context ? m.context + ' tokens' : '未填（压缩按 128K 兜底）') +
-          ' · 思考 ' + tDesc;
+        const tDefault = (m.thinking && m.thinking.default) || '随供应商默认';
+        const chips = [];
+        if (m.name && m.name !== m.id) chips.push({ label: '名称 ' + m.name });
+        if (m.api_model && m.api_model !== m.id) chips.push({ label: '接口 ' + m.api_model });
+        chips.push({ label: '供应商 ' + (m.provider || '未填') });
+        chips.push({ label: '工具调用 ' + (m.tools === 'standard' ? '标准' : m.tools === 'shell-only' ? '仅 shell' : '手写信封') });
+        chips.push(m.context
+          ? { label: '窗口 ' + app.fmtTokens(m.context) + ' tokens', tip: m.context + ' tokens' }
+          : { label: '窗口 128K 兜底', tip: '未填，压缩按 128K 兜底' });
+        chips.push(tLevels.length
+          ? { label: '思考 ' + tDefault, tip: '默认 ' + tDefault + '（' + tLevels.join(' / ') + '）' }
+          : { label: '思考 未登记', tip: '未登记（不发思考参数）' });
+        const sub = chipGroup(chips, { cls: 'reg-chips', max: 6 });
         const note = doc.createElement('div'); note.className = 'reg-note'; note.textContent = m.note || '';
         main.appendChild(id); main.appendChild(sub); main.appendChild(note);
         const acts = doc.createElement('div'); acts.className = 'reg-acts';
