@@ -265,6 +265,44 @@ pub(crate) fn cut_lines_stay_out_of_the_model_dialogue() {
     assert_eq!(plain_reply, vec![0, 1]);
 }
 
+/// 目的：真实装配里子会话（重建同口径）拿到自己的会话 id 与父会话；顶层标明无父会话。
+#[test]
+pub(crate) fn child_identity_names_its_own_session_and_parent() {
+    let hist = Arc::new(InMemoryHistory::new());
+    let mut core = core_with_all(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), vec!["[]".into()]),
+        Arc::new(SilentRunner),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+        Arc::clone(&hist),
+        Arc::new(MemoryFiles::new()),
+    );
+    let parent = core
+        .create_work(execute_work("p", &["a"], "需求"))
+        .unwrap()
+        .sid;
+    let child = core
+        .turn
+        .spawn_agent_session(&parent, "a", core.registry.as_ref(), core.probe.as_ref())
+        .unwrap();
+    let root_identity = core.single_identity(&parent).expect("顶层身份块");
+    assert!(root_identity.contains("当前会话：p"), "{root_identity}");
+    assert!(
+        root_identity.contains("父会话：无（顶层）"),
+        "{root_identity}"
+    );
+    let child_identity = core.single_identity(&child).expect("子会话身份块");
+    assert!(
+        child_identity.contains(&format!("当前会话：{child}")),
+        "{child_identity}"
+    );
+    assert!(child_identity.contains("父会话：p"), "{child_identity}");
+    assert!(
+        child_identity.contains("当前工作：p"),
+        "环境块的当前工作仍是树根：{child_identity}"
+    );
+}
+
 /// 目的：根编辑不覆盖子收窄；子只能再收窄，不能换更高档。
 #[test]
 pub(crate) fn root_edit_keeps_child_narrowing_and_child_cannot_widen() {

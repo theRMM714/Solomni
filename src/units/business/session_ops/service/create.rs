@@ -579,6 +579,7 @@ impl SessionOpsService {
                     &meta.spec,
                     &policy,
                     &meta.workspace,
+                    meta.parent.as_deref(),
                 );
                 // 名单也装进会话运行态：回合边界的收敛按它判（新建时没写出的文档之后能补上）。
                 s.set_context_docs(meta.context_docs.clone());

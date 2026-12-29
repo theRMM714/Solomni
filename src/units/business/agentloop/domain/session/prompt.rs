@@ -8,6 +8,8 @@
 pub fn agent_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
     agent: &str,
+    session: &str,
+    parent: Option<&str>,
     chara: &str,
     modules: &[ModulePrompt],
     env: &str,
@@ -17,6 +19,8 @@ pub fn agent_system(
         prompt,
         crate::units::business::prompt::api::Segment::AgentSystem,
         agent,
+        session,
+        parent,
         chara,
         modules,
         env,
@@ -30,10 +34,12 @@ pub fn seat_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
     segment: crate::units::business::prompt::api::Segment,
     agent: &str,
+    session: &str,
+    parent: Option<&str>,
     env: &str,
     mode: crate::units::pure::registry_model::api::ToolMode,
 ) -> String {
-    render_system(prompt, segment, agent, "", &[], env, mode)
+    render_system(prompt, segment, agent, session, parent, "", &[], env, mode)
 }
 
 /// 两处身份（agent / 代理）**共用这一份装配**：模板不同，变量与取值口径完全相同——
@@ -43,6 +49,8 @@ fn render_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
     segment: crate::units::business::prompt::api::Segment,
     agent: &str,
+    session: &str,
+    parent: Option<&str>,
     chara: &str,
     modules: &[ModulePrompt],
     env: &str,
@@ -78,6 +86,8 @@ fn render_system(
         segment,
         &[
             ("agent", agent.to_string()),
+            ("session", session.to_string()),
+            ("parent", parent.unwrap_or("无（顶层）").to_string()),
             ("chara_block", chara_block),
             ("modules", modules_block),
             ("env", env.to_string()),
@@ -106,6 +116,10 @@ pub struct SessionParams {
     pub agent: String,
     /// 目的：工作名（环境块的 {{work_name}}）。
     pub work_name: String,
+    /// 目的：这一会话自己的 id（身份块的 {{session}}）：子会话不再只知道树根名。
+    pub session: String,
+    /// 目的：父会话 id（身份块的 {{parent}}）；None = 顶层会话。
+    pub parent: Option<String>,
     /// 目的：共享区（真实根）。
     pub shared: std::path::PathBuf,
     /// 目的：该 agent 的私有沙箱（真实根）。
@@ -138,6 +152,8 @@ impl SessionParams {
         SessionParams {
             agent: agent.to_string(),
             work_name: sb.work_name.clone(),
+            session: sb.session.clone(),
+            parent: None,
             shared: sb.shared.clone(),
             private: sb.private.clone(),
             module_dirs: sb.modules.clone(),
@@ -162,6 +178,12 @@ impl SessionParams {
     /// 目的：接上这个 agent 的人设（建会话时从快照带入；空 = 不产生人设块）。
     pub fn with_chara(mut self, chara: String) -> SessionParams {
         self.chara = chara;
+        self
+    }
+
+    /// 目的：接上父会话 id（身份块的父会话行）；None = 顶层会话。
+    pub fn with_parent(mut self, parent: Option<String>) -> SessionParams {
+        self.parent = parent;
         self
     }
 
@@ -218,8 +240,25 @@ impl SessionParams {
         let env = env_block(prompt, self, mode);
         match self.seat_system {
             // 代理身份（不是 agent 的核心）：同一份机制 / 环境 / 调用约定口径。
-            Some(seg) => seat_system(prompt, seg, &self.agent, &env, mode),
-            None => agent_system(prompt, &self.agent, &self.chara, &self.modules, &env, mode),
+            Some(seg) => seat_system(
+                prompt,
+                seg,
+                &self.agent,
+                &self.session,
+                self.parent.as_deref(),
+                &env,
+                mode,
+            ),
+            None => agent_system(
+                prompt,
+                &self.agent,
+                &self.session,
+                self.parent.as_deref(),
+                &self.chara,
+                &self.modules,
+                &env,
+                mode,
+            ),
         }
     }
 }

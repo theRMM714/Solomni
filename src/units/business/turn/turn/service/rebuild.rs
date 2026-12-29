@@ -100,6 +100,7 @@ impl Turn {
                     &a.name, &sb, &modules,
                 )
                 .with_chara(a.chara.clone())
+                .with_parent(meta.parent.clone())
                 .with_guest(guest_os)
                 .with_unfenced(meta.access.unfenced);
                 let (history, marks, line_reply, line_ids, compacted_upto, compacted_line) =
