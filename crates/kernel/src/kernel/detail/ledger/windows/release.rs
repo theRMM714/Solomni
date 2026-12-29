@@ -110,6 +110,8 @@ fn clean_impl(dir: &Path, include_machine: bool) -> Result<String, String> {
             .encode_wide()
             .chain(std::iter::once(0))
             .collect();
+        // SAFETY: n 是 NUL 结尾的 UTF-16 profile 名，在整个调用期间存活；
+        // DeleteAppContainerProfile 只读该名字串，不保存指针。
         let hr = unsafe { DeleteAppContainerProfile(n.as_ptr()) };
         if hr >= 0 {
             deleted += 1;

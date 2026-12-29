@@ -263,6 +263,9 @@ pub fn spawn_fenced(spec: &str, command: &str) -> Child {
 #[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn kill_like_runtime(child: &mut Child) {
     #[cfg(unix)]
+    // SAFETY: kill(2) 无指针参数；pid 取自本进程 spawn 的 Child（尚未 wait 回收，pid 不会被复用），
+    // 取负即针对 pgid=pid 的进程组（spawn_fenced 用 process_group(0) 让子进程当组长）；组已不存在
+    // 也只是返回 ESRCH，无内存风险。返回值有意忽略：随后 wait 负责收尸。
     unsafe {
         libc::kill(-(child.id() as i32), libc::SIGKILL);
     }
@@ -481,6 +484,10 @@ fn deny_namespaces(cmd: &mut Command) {
     let len = filter.len() as libc::c_ushort;
     // 裸指针不是 Sync，`pre_exec` 的闭包要求 Send + Sync：地址按 usize 带走，进闭包再还原。
     let addr = filter.as_mut_ptr() as usize;
+    // SAFETY: pre_exec 的闭包在 fork 之后、exec 之前的子进程里跑，只许异步信号安全操作：这里只做
+    // prctl 系统调用与 errno 读取（构造 io::Error 不分配、不加锁）；先 PR_SET_NO_NEW_PRIVS 再装过滤器，
+    // 满足非特权装 seccomp 的内核前置；过滤器数组已 Box::leak，子进程继承同一地址空间，指针与 len
+    // （4 条指令）在调用期间恒有效，地址经 usize 往返不改变指向。
     unsafe {
         cmd.pre_exec(move || {
             let prog = libc::sock_fprog {

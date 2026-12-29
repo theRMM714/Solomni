@@ -12,10 +12,13 @@ use windows_sys::Win32::Security::PSID;
 /// 目的：SID → 字符串（写台账用）。
 pub(crate) fn sid_to_string(sid: PSID) -> String {
     let mut out: *mut u16 = std::ptr::null_mut();
+    // SAFETY: sid 由调用方保证是合法 SID 指针且调用期间存活；out 是有效栈上出参。
     if unsafe { ConvertSidToStringSidW(sid, &mut out) } == 0 || out.is_null() {
         return "(未知 SID)".to_string();
     }
     let mut buf: Vec<u16> = Vec::new();
+    // SAFETY: 转换成功且 out 非空，out 是 LocalAlloc 分配的 NUL 结尾 UTF-16 串；逐字读到 NUL 为止不越界，
+    // 读完后 LocalFree 恰好一次，副本已在 buf 里。
     unsafe {
         let mut i = 0isize;
         loop {
@@ -38,6 +41,8 @@ pub(crate) fn sid_from_string(text: &str) -> Result<PSID, String> {
         .chain(std::iter::once(0))
         .collect();
     let mut sid: PSID = std::ptr::null_mut();
+    // SAFETY: w 是 encode_wide 加 NUL 结尾的 UTF-16 串，调用期间存活；sid 是有效栈上出参。
+    // 成功时系统以 LocalAlloc 分配 SID，所有权交调用方（free_sid 释放）。
     if unsafe { ConvertStringSidToSidW(w.as_ptr(), &mut sid) } == 0 || sid.is_null() {
         return Err(format!("SID 不合法：{}", text));
     }

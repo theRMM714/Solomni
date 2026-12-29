@@ -56,7 +56,9 @@ pub(super) fn configure_spawn(cmd: &mut std::process::Command) {
 pub(super) fn kill_tree(child: &mut std::process::Child) {
     #[cfg(unix)]
     {
-        // 负 pid = 整个进程组（守门进程是组长，组员含 shell 与工具本身）。
+        // SAFETY: kill 是纯系统调用，不访问用户态内存；负 pid 按 POSIX 语义发给整个进程组
+        // （configure_spawn 已让守门进程 process_group(0) 成组长，组员含 shell 与工具本身）；
+        // child 尚未 wait 回收，child.id() 的进程号仍有效，组不存在时 kill 只返回 ESRCH。
         unsafe {
             libc::kill(-(child.id() as i32), libc::SIGKILL);
         }

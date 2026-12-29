@@ -7,7 +7,8 @@ use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 
 pub(super) fn now() -> super::Local {
     let mut t = windows_sys::Win32::Foundation::SYSTEMTIME::default();
-    // 安全：GetLocalTime 只写这个本栈上的 SYSTEMTIME，不保存也不回读任何外来指针。
+    // SAFETY: t 是本栈上已默认初始化的 SYSTEMTIME，&mut t 在调用期间有效可写；
+    // GetLocalTime 只写这个结构，不保存也不回读任何外来指针。
     unsafe { GetLocalTime(&mut t) };
     super::Local {
         year: i32::from(t.wYear),

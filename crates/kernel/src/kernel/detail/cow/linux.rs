@@ -19,8 +19,8 @@ pub(crate) fn clone_file(from: &Path, to: &Path) -> bool {
     else {
         return false;
     };
-    // 安全前提：两个 fd 都由 File 持有、有效且会在退出时关闭；FICLONE 第三参是源 fd（int），
-    // 内核据此把源的 extent 整份克隆进目标（同卷、支持 reflink 才成功）。
+    // SAFETY: 两个 fd 都由仍存活的 File 持有，as_raw_fd 借出的 fd 在调用期间有效、退出作用域才关闭；
+    // FICLONE 第三参按 ioctl 契约传源 fd 的 int 值，内核只读源的 extent 克隆进目标，不写用户态内存。
     let ok = unsafe { libc::ioctl(dst.as_raw_fd(), libc::FICLONE, src.as_raw_fd()) } == 0;
     if !ok {
         let _ = std::fs::remove_file(to);

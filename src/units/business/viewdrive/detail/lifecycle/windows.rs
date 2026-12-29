@@ -28,6 +28,9 @@ static ROOT: OnceLock<PathBuf> = OnceLock::new();
 ///   都由默认处理终止进程；原始模式下 Ctrl+C 是按键（`src/presentation/cli/term.rs`），走 CLI 正常退出、
 ///   已在组合根释放，不经过这里。
 /// 安全前提：处理函数只读进程内静态与台账目录里的记录，不碰其它共享状态；注册只发生一次。
+// SAFETY: 本函数由 Windows 控制台分派器在专用线程上按 extern "system" ABI 调用：函数体只读
+// ROOT（OnceLock，装钩子时一次性写入）并调 cleanup 做有界等待的撤登记，不含 unwrap/expect/断言，
+// 不主动栈展开越过 FFI 边界；返回 0 把事件交回默认处理，符合回调契约。
 unsafe extern "system" fn on_console_event(_event: u32) -> i32 {
     if let Some(root) = ROOT.get() {
         cleanup(root);
@@ -46,6 +49,8 @@ fn install_exit_hook(root: &Path) {
     if ROOT.set(root.to_path_buf()).is_err() {
         return;
     }
+    // SAFETY: 只登记本文件自己的 on_console_event（extern "system" ABI 与回调签名一致）；
+    // ROOT.set 成功才走到这里，保证每进程只装一次；Add=1 为追加而非替换。
     let ok = unsafe { SetConsoleCtrlHandler(Some(on_console_event), 1) };
     if ok == 0 {
         eprintln!("[视图盘] 装不上退出清理钩子；盘符残留留给下次启动清扫");

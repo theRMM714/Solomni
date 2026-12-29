@@ -18,3 +18,5 @@ windows-sys = { version = "0.61", features = [
 
 [lints.clippy]
 mod_module_files = "deny"
+undocumented_unsafe_blocks = "warn"
+missing_safety_doc = "warn"

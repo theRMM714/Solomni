@@ -169,6 +169,8 @@ pub(crate) fn system_baseline_sid() -> Result<PSID, String> {
         .chain(std::iter::once(0))
         .collect();
     let mut sid: PSID = std::ptr::null_mut();
+    // SAFETY: s 是常量 SID 文本 encode_wide 加 NUL 结尾的 UTF-16 串，调用期间存活；sid 是有效栈上出参。
+    // 成功时系统以 LocalAlloc 分配 SID，所有权交调用方（文档约定 free_sid 释放）。
     if unsafe { ConvertStringSidToSidW(s.as_ptr(), &mut sid) } == 0 || sid.is_null() {
         return Err("取不到 ALL APPLICATION PACKAGES 的 SID".to_string());
     }

@@ -14,6 +14,8 @@ pub(crate) fn total_free(path: &Path) -> Option<(u64, u64)> {
     let mut free = 0u64;
     let mut total = 0u64;
     let mut total_free = 0u64;
+    // SAFETY: wide 已补尾部 NUL 且调用期间存活；三个输出参数都是本栈上存活的 u64，
+    // &mut 指针有效可写，GetDiskFreeSpaceExW 只写它们。
     let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, &mut total_free) };
     if ok == 0 { None } else { Some((total, free)) }
 }

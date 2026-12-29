@@ -460,6 +460,8 @@ mod imp {
     pub(super) fn query_letter(letter: &str) -> Option<PathBuf> {
         let name = wide(letter);
         let mut buf = [0u16; 1024];
+        // SAFETY: name 是 NUL 结尾的宽字符盘符串、活过调用；buf 是栈上 [u16; 1024]，as_mut_ptr
+        // 按 u16 对齐、可写 1024 个字符且独占借用，传入容量与缓冲一致；返回长度在使用前已按 buf.len() 截断。
         let len = unsafe { QueryDosDeviceW(name.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) };
         if len == 0 {
             return None;
@@ -498,6 +500,8 @@ mod imp {
         let name = wide(letter);
         let target_text = device_target(root);
         let target = wide(&target_text);
+        // SAFETY: name 与 target 都是 wide 构造的 NUL 结尾宽串、活过整个调用；DefineDosDeviceW
+        // 只在调用期间读这两个串，无输出缓冲；flags=0 即建映射。
         if unsafe { DefineDosDeviceW(0, name.as_ptr(), target.as_ptr()) } == 0 {
             let err = std::io::Error::last_os_error();
             return Err(format!(
@@ -517,7 +521,11 @@ mod imp {
         let target_text = device_target(root);
         let target = wide(&target_text);
         let flags = DDD_REMOVE_DEFINITION | DDD_EXACT_MATCH_ON_REMOVE;
+        // SAFETY: 同上：name/target 为活过调用的 NUL 结尾宽串，API 只读这两个串；撤映射标志
+        // 只影响语义，无输出缓冲。
         if unsafe { DefineDosDeviceW(flags, name.as_ptr(), target.as_ptr()) } == 0 {
+            // SAFETY: GetLastError 无参数、只读本线程的最后错误码；紧跟失败的 DefineDosDeviceW，
+            // 中间没有其它 Win32 调用改写错误码。
             let code = unsafe { GetLastError() };
             if code == ERROR_FILE_NOT_FOUND {
                 return Ok(());

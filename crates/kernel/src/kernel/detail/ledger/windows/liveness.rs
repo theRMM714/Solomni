@@ -17,6 +17,9 @@ fn filetime_u64(ft: &FILETIME) -> u64 {
 
 /// 目的：读一个进程的创建时刻（防 PID 复用）；进程不存在或读不到就返回 None。
 fn process_start(pid: u32) -> Option<u64> {
+    // SAFETY: OpenProcess 由内核校验 pid，失败返回 null 并已先行检查；四个 FILETIME 是本栈上
+    // 零初始化的合法结构，&mut 指针在调用期间有效且可写，GetProcessTimes 只写它们；
+    // 非空句柄在本块内 CloseHandle 恰好一次，不逃逸。
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
@@ -64,6 +67,9 @@ fn owner_liveness(o: &Owner) -> Liveness {
     if o.pid == 0 || o.start == 0 {
         return Liveness::Unknown;
     }
+    // SAFETY: OpenProcess 由内核校验 o.pid，null 即失败（只读 last_os_error，不碰句柄）；
+    // 四个 FILETIME 是本栈零初始化的合法结构，&mut 指针在调用期间有效可写，GetProcessTimes 只写它们；
+    // 非空句柄在块内 CloseHandle 恰好一次，不逃逸。
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, o.pid);
         if h.is_null() {

@@ -90,6 +90,8 @@ pub(crate) fn delete_profile(name: &str) -> bool {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
+    // SAFETY: wide 是 NUL 结尾的 UTF-16 profile 名，调用期间存活；
+    // DeleteAppContainerProfile 只读该名字串，不保存指针。
     (unsafe { DeleteAppContainerProfile(wide.as_ptr()) }) >= 0
 }
 

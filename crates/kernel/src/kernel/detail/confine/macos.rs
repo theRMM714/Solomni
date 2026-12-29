@@ -83,6 +83,10 @@ fn seatbelt_confines_probe() -> bool {
     let path = CString::new(canary.to_string_lossy().as_bytes()).expect("临时路径不含 NUL");
     let profile = CString::new("(version 1)(deny default)").expect("字面量不含 NUL");
     // 子进程退出码：0 = 读到了（没约束）、1 = 被挡住（机制有效）、2 = 装不上（无法判定）
+    // SAFETY: fork 只复制调用线程：子分支只做 sandbox_init 与读金丝雀所需的系统调用和堆分配（系统 malloc 经
+    //   atfork 在子进程复位锁），不运行析构，所有路径以 libc::_exit 收尾；profile 是活着的 CString（NUL 结尾），
+    //   flags=0，&mut err 指向已初始化为 null 的合法指针槽，sandbox_init 仅在失败时写入错误串指针；
+    //   父分支 waitpid 独占写 status 后才读（fork 失败时 pid=-1，waitpid(-1) 退化为等任意子进程，无子进程则 ECHILD）。
     let verdict = unsafe {
         let pid = libc::fork();
         if pid == 0 {
@@ -229,14 +233,21 @@ fn install_profile(spec: &FencePlan, command: &str) -> Result<(), String> {
     let c = CString::new(profile)
         .map_err(|_| format!("{}：profile 文本含非法字节", PROFILE_REJECTED_MARK))?;
     let mut errbuf: *mut c_char = std::ptr::null_mut();
+    // SAFETY: c 是刚构造的 CString：NUL 结尾、调用期间活着，as_ptr() 只读；flags=0（无标志位）；
+    //   &mut errbuf 是合法独占的指针槽（已初始化 null）；契约：失败时 sandbox_init 可能写入自分配的错误串指针
+    //   （须交 sandbox_free_error 释放），成功不写；符号可用性已由调用方先过 seatbelt_confines 自检。
     let rc = unsafe { sandbox_init(c.as_ptr(), 0, &mut errbuf) };
     if rc != 0 {
         let why = if errbuf.is_null() {
             "sandbox_init 失败（未给出原因）".to_string()
         } else {
+            // SAFETY: errbuf 非空（is_null 分支已排除）；指向 sandbox_init 失败时分配的 NUL 结尾 C 串，
+            //   在 sandbox_free_error 之前有效；这里立即拷成自有 String，释放后不再借用。
             let s = unsafe { CStr::from_ptr(errbuf) }
                 .to_string_lossy()
                 .into_owned();
+            // SAFETY: errbuf 是 sandbox_init 失败时写入的错误串指针（非空已检查），按契约只能交 sandbox_free_error
+            //   释放；此处唯一释放点，s 已拷成自有 String，释放后无使用。
             unsafe { sandbox_free_error(errbuf) };
             s
         };

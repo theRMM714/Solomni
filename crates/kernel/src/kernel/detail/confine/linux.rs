@@ -191,6 +191,8 @@ fn install_network_filter() -> Result<(), String> {
         len: filter.len() as libc::c_ushort,
         filter: filter.as_mut_ptr(),
     };
+    // SAFETY: prctl 是变参 FFI：PR_SET_NO_NEW_PRIVS 按内核契约 arg2 传 1（置位）、arg3..arg5 必须为 0（此处显式传 0）；
+    //   无指针参数，内核只修改调用线程的 no_new_privs 位，失败返回 -1 由 errno 报告。
     if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
         return Err(format!(
             "{}：prctl(PR_SET_NO_NEW_PRIVS) 失败：{}",
@@ -198,6 +200,10 @@ fn install_network_filter() -> Result<(), String> {
             std::io::Error::last_os_error()
         ));
     }
+    // SAFETY: prog 是栈上合法的 sock_fprog：len 与 filter.len() 一致，filter 指针来自活着的 Vec，
+    //   调用期间不重分配不 drop；内核在 prctl 返回前同步拷走过滤器，不保留指针。
+    //   前面的 prctl(PR_SET_NO_NEW_PRIVS) 已成功（失败已提前返回）——非特权进程装 seccomp 的内核前置；
+    //   第三参按 PR_SET_SECCOMP/SECCOMP_MODE_FILTER 契约传 sock_fprog 指针。
     if unsafe {
         libc::prctl(
             libc::PR_SET_SECCOMP,
@@ -228,9 +234,14 @@ fn network_confines() -> bool {
 
 /// 子进程退出码：1 = 过滤器有效；0 = 基线不允许 / 装不上 / 过滤器没挡住或误伤 AF_UNIX。
 fn network_confines_probe() -> bool {
+    // SAFETY: fork 在多线程进程里只复制调用线程，子进程在 exec/_exit 前只能做异步信号安全操作：
+    //   下方子分支只做系统调用与构建过滤器所需的堆分配（系统 malloc 经 atfork 在子进程复位自身锁），
+    //   不运行析构、不 flush stdio，所有路径以 libc::_exit 收尾；父分支 pid<0 提前返回，只对有效子 pid waitpid。
     let pid = unsafe { libc::fork() };
     if pid == 0 {
-        // fork 之后只做系统调用：失败一律 _exit(0)（不能执行 Rust 的析构/分配）。
+        // SAFETY: 本块运行在 fork 出的单线程子进程（pid==0）：socket/close 与 install_network_filter 里的
+        //   prctl 都是内核校验参数的系统调用，过滤器构建的堆分配走 fork 安全的系统 malloc（atfork 复位锁）；
+        //   不触碰其它线程可能持有的 Rust 内部锁，每条路径以 libc::_exit 结束，绝不返回父进程的 Rust 栈。
         unsafe {
             let baseline = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
             if baseline < 0 {
@@ -257,6 +268,8 @@ fn network_confines_probe() -> bool {
         return false;
     }
     let mut status: c_int = 0;
+    // SAFETY: pid 是刚 fork 出的子进程（pid<0 已提前返回）；status 是独占可写的 c_int，由内核写入退出状态；
+    //   本进程是该子进程的唯一收尸者，options=0 阻塞到它退出，返回后才读 status。
     unsafe {
         libc::waitpid(pid, &mut status, 0);
     }
@@ -283,10 +296,16 @@ struct PathBeneathAttr {
 }
 
 fn sys_create_ruleset(attr: *const RulesetAttr, size: usize, flags: u32) -> i32 {
+    // SAFETY: 变参 syscall 按 landlock_create_ruleset 契约传参：attr/size 由调用方配对——版本查询传 null/0/VERSION，
+    //   建规则集传指向 repr(C) RulesetAttr（单 u64，与内核 UAPI 布局一致）的指针与 size_of；
+    //   内核只在调用期间读取该结构，返回 fd 或负错误码。
     unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, attr, size, flags) as i32 }
 }
 
 fn sys_add_rule(ruleset_fd: i32, rule_type: u32, attr: *const PathBeneathAttr, flags: u32) -> i32 {
+    // SAFETY: ruleset_fd 是 create_ruleset 成功返回的有效 fd；attr 指向栈上 repr(C) PathBeneathAttr
+    //   （allowed_access/parent_fd 偏移与 UAPI 一致，内核按 UAPI 大小读取），其 parent_fd 是有效 O_PATH fd；
+    //   flags=0；内核在调用期间同步读取结构，不保留指针。
     unsafe {
         libc::syscall(
             libc::SYS_landlock_add_rule,
@@ -299,6 +318,8 @@ fn sys_add_rule(ruleset_fd: i32, rule_type: u32, attr: *const PathBeneathAttr, f
 }
 
 fn sys_restrict_self(ruleset_fd: i32, flags: u32) -> i32 {
+    // SAFETY: ruleset_fd 由调用方保证有效（创建失败已提前返回）；flags=0；调用方已先置 PR_SET_NO_NEW_PRIVS
+    //   （内核前置）；无指针参数，内核把规则集应用到当前线程。
     unsafe { libc::syscall(libc::SYS_landlock_restrict_self, ruleset_fd, flags) as i32 }
 }
 
@@ -341,6 +362,10 @@ fn landlock_confines_probe() -> bool {
     if std::fs::write(&canary, "canary").is_err() {
         return false;
     }
+    // SAFETY: fork 只复制调用线程：子分支（pid==0）只做系统调用与读金丝雀所需的堆分配（系统 malloc 经 atfork
+    //   在子进程复位锁），不运行析构，所有路径以 libc::_exit 收尾；RulesetAttr 是 repr(C) 且与 UAPI 布局一致，
+    //   按 size_of 传入，内核只在调用期间读取；restrict_self 前已置 PR_SET_NO_NEW_PRIVS；
+    //   父分支 pid<0 不 waitpid，否则对有效子 pid 独占写 status，waitpid 返回后才读。
     let verdict = unsafe {
         let pid = libc::fork();
         if pid == 0 {
@@ -483,6 +508,8 @@ fn run_local(
 ) -> i32 {
     let mut fs_ok = true;
     let ruleset = match build_ruleset(spec, command).and_then(|fd| {
+        // SAFETY: fd 是 build_ruleset 刚交出的有效 ruleset fd；grant_relay_exec 失败时这里是唯一关闭点，
+        //   `?` 随即把错误传出闭包，fd 不再被使用（Ok(fd) 分支不会到达），无二次关闭。
         grant_relay_exec(fd).inspect_err(|_| unsafe {
             libc::close(fd);
         })?;
@@ -509,6 +536,9 @@ fn run_local(
     }
     let outcome = container::run_relay(spec, command, ports, ruleset);
     if let Some(fd) = ruleset {
+        // SAFETY: fd 来自 build_ruleset 成功且 grant_relay_exec 成功的 ruleset；run_relay 已返回，无论成败
+        //   父进程这份 fd 副本都不再被使用（成功路径里子进程已在 pre_exec 应用 ruleset 并被 wait 收尸）；
+        //   这里是唯一关闭点（grant_relay_exec 失败路径的 close 只在 ruleset=None 时发生）。
         unsafe {
             libc::close(fd);
         }
@@ -542,6 +572,8 @@ fn spawn_tool(spec: &FencePlan, command: &str, report: &Sink) -> i32 {
     let mut cmd = shell_command(command);
     cmd.current_dir(&spec.cwd);
     // 父进程（守门进程）一死，工具进程跟着死——不留孤儿。
+    // SAFETY: pre_exec 闭包在 fork 后 exec 前的子进程单线程上下文运行：只做 prctl(PR_SET_PDEATHSIG, SIGKILL)
+    //   这一个异步信号安全系统调用（arg3..arg5 显式传 0），无捕获、无分配、无锁。
     unsafe {
         cmd.pre_exec(|| {
             libc::prctl(
@@ -688,6 +720,8 @@ fn build_ruleset(spec: &FencePlan, command: &str) -> Result<i32, String> {
 /// 错误：Landlock 要求先设「不许再提权」；任一步失败都带稳定标记（自检过了还失败 = 我们写错了）。
 fn apply_ruleset(fd: i32) -> Result<(), String> {
     // Landlock 的前置条件：不许再提权。
+    // SAFETY: prctl 是变参 FFI：PR_SET_NO_NEW_PRIVS 按内核契约 arg2 传 1、arg3..arg5 必须为 0（此处显式传 0）；
+    //   无指针参数，内核只修改调用线程的 no_new_privs 位（Landlock 的前置），失败返回 -1 由 errno 报告。
     if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
         return Err(rules_rejected(format!(
             "prctl(PR_SET_NO_NEW_PRIVS) 失败：{}",
@@ -700,6 +734,8 @@ fn apply_ruleset(fd: i32) -> Result<(), String> {
             std::io::Error::last_os_error()
         )));
     }
+    // SAFETY: fd 是 build_ruleset 交出、restrict_self 已成功应用的有效 ruleset fd；Landlock 约束挂在进程上，
+    //   关闭 fd 不会解除已生效的规则；apply_ruleset 是该 fd 的唯一关闭点，关后不再使用。
     unsafe {
         libc::close(fd);
     }
@@ -722,6 +758,8 @@ fn grant_relay_exec(fd: i32) -> Result<(), String> {
 fn add_rule(ruleset_fd: i32, path: &Path, access: u64) -> Result<(), String> {
     let c = CString::new(path.as_os_str().as_encoded_bytes())
         .map_err(|_| format!("路径含非法字节：{}", path.display()))?;
+    // SAFETY: c 是由路径字节构造的 CString：保证 NUL 结尾且无内嵌 NUL，as_ptr() 在调用期间有效、内核只读；
+    //   O_PATH 只取文件引用不做访问检查，O_CLOEXEC 防继承；返回 fd 或 -1（下方已检查）。
     let parent = unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_CLOEXEC) };
     if parent < 0 {
         return Err(format!(
@@ -736,6 +774,8 @@ fn add_rule(ruleset_fd: i32, path: &Path, access: u64) -> Result<(), String> {
         Ok(m) if m.is_dir() => access,
         Ok(_) => access & !DIR_ONLY,
         Err(e) => {
+            // SAFETY: parent 是上方 open 成功（>=0 已检查）的有效 O_PATH fd；此早退分支是唯一关闭点，
+            //   return 后不会再走到 add_rule 之后的 close，无二次关闭。
             unsafe {
                 libc::close(parent);
             }
@@ -747,6 +787,8 @@ fn add_rule(ruleset_fd: i32, path: &Path, access: u64) -> Result<(), String> {
         parent_fd: parent,
     };
     let rc = sys_add_rule(ruleset_fd, LANDLOCK_RULE_PATH_BENEATH, &rule, 0);
+    // SAFETY: parent 是有效的 O_PATH fd；sys_add_rule 已在调用期间把规则拷入内核（规则持有文件引用而非 fd 号），
+    //   关闭 fd 不影响已挂规则；此路径唯一关闭点（metadata 失败的早退分支已另行关闭并返回）。
     unsafe {
         libc::close(parent);
     }

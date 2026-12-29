@@ -83,7 +83,7 @@ mod tests {
     /// 目的：原语只是薄薄一层——设过的读得回来，没设过的是 None，原始值不丢字节。
     #[test]
     fn a_set_variable_round_trips_and_an_unset_one_is_none() {
-        // SAFETY：测试进程里独占一个只在本用例出现的名字，读写都在同一线程内完成。
+        // SAFETY: 测试进程里独占一个只在本用例出现的名字，读写都在同一线程内完成。
         unsafe { std::env::set_var("SOLOMNI_ENV_SURFACE_PROBE", "值-✓") };
         assert_eq!(
             super::var("SOLOMNI_ENV_SURFACE_PROBE").as_deref(),
@@ -95,6 +95,7 @@ mod tests {
         );
         assert!(super::var("SOLOMNI_ENV_SURFACE_ABSENT").is_none());
         assert!(super::os("SOLOMNI_ENV_SURFACE_ABSENT").is_none());
+        // SAFETY: 同上，清掉本用例自己注入的探针变量，无并发环境访问。
         unsafe { std::env::remove_var("SOLOMNI_ENV_SURFACE_PROBE") };
         assert!(super::os("SOLOMNI_ENV_SURFACE_PROBE").is_none());
     }

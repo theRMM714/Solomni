@@ -80,3 +80,6 @@ lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "x
 # （http::Response<Option<String>>）体积超 result_large_err 阈值；这是 tungstenite 的 trait 契约，
 # 无法 Box 化，按 docs/architecture/rust-dev.md 在 lints 段逐条登记放宽。
 result_large_err = "allow"
+# unsafe 块/impl 必须紧邻 // SAFETY: 论证；pub unsafe fn 须安全前置文档。
+undocumented_unsafe_blocks = "warn"
+missing_safety_doc = "warn"

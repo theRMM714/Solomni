@@ -245,6 +245,8 @@ fn guard_helper_spawns_a_guarded_child() {
     guard(&mut cmd);
     let mut child = spawn_raw(cmd).expect("起受保护的长命令");
     let Some(pidfile) = std::env::var_os("SOLOMNI_TEST_GUARD_PIDFILE") else {
+        // SAFETY: child 刚 spawn 尚未 wait，pid 有效；getpgid 纯查询无副作用；Linux pid 上限（默认 4194304）内
+        //   u32→i32 无损。
         let pgid = unsafe { libc::getpgid(child.id() as i32) };
         let _ = terminate(child.id());
         let _ = child.wait();
@@ -410,9 +412,13 @@ fn assign_rejects_a_handle_without_the_rights() {
         .spawn()
         .expect("起一个长命令");
     let pid = child.id();
+    // SAFETY: pid 来自刚 spawn、尚未收尸的 child，进程活着；OpenProcess 只申请 PROCESS_QUERY_LIMITED_INFORMATION，
+    //   返回句柄或 null（下方断言非空）；句柄在下文恰好关闭一次。
     let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     assert!(!h.is_null(), "拿得到只带查询权的句柄");
     let r = super::windows::assign(h);
+    // SAFETY: h 非空已断言，是上方 OpenProcess 开出的有效句柄；assign 只把它交给 Win32 校验、不接管所有权；
+    //   此处唯一关闭点，关后不再使用。
     unsafe { CloseHandle(h) };
     assert!(r.is_err(), "权不够的句柄不该绑得进去：{:?}", r);
     let _ = terminate(pid);

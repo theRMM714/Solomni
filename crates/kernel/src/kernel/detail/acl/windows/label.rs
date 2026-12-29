@@ -133,6 +133,8 @@ pub(crate) fn integrity_label(path: &Path) -> Result<IntegrityLabel, String> {
     let mut sacl: *mut ACL = std::ptr::null_mut();
     let mut sd: PSID = std::ptr::null_mut();
     let w = wide(path);
+    // SAFETY: w 是 wide() 产的 NUL 结尾 UTF-16 路径，调用期间存活；sacl 与 sd 是有效栈上出参，其余出参按约定给空。
+    // 成功时系统以 LocalAlloc 分配 SD，sacl 指向其内部；下方读完 SACL 字节后才 LocalFree(sd)。
     let rc = unsafe {
         GetNamedSecurityInfoW(
             w.as_ptr(),
@@ -155,12 +157,17 @@ pub(crate) fn integrity_label(path: &Path) -> Result<IntegrityLabel, String> {
     let parsed = if sacl.is_null() {
         Ok(UNLABELED)
     } else {
+        // SAFETY: sacl 非空已判，指向 SD 内的有效 ACL；ACL 头前 4 字节必在分配内，只读第 2、3 字节取 AclSize。
         let size = unsafe {
             u16::from_le_bytes([*(sacl as *const u8).add(2), *(sacl as *const u8).add(3)])
         } as usize;
+        // SAFETY: size 是 SACL 头自带的 AclSize，系统写入时保证它与 ACL 实际字节一致，切片落在 SD 分配内；
+        // 切片只读，parse_label_sacl 内部再按切片边界逐条校验。
         let bytes = unsafe { std::slice::from_raw_parts(sacl as *const u8, size) };
         parse_label_sacl(bytes)
     };
+    // SAFETY: sd 来自成功的 GetNamedSecurityInfoW（LocalAlloc 分配）；SACL 解析结果已复制为纯数据，
+    // 此处是唯一一次释放。
     unsafe {
         LocalFree(sd);
     }

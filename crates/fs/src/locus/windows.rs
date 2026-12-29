@@ -20,6 +20,9 @@ pub(super) fn locus_of(path: &Path) -> std::io::Result<Locus> {
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)?;
     let mut info = std::mem::MaybeUninit::<FILE_ID_INFO>::zeroed();
+    // SAFETY: 句柄来自刚成功打开且仍在作用域内的 file（调用期间有效）；info 是本地
+    // MaybeUninit<FILE_ID_INFO>，as_mut_ptr 给出按 FILE_ID_INFO 对齐、可写 size_of 字节的独占缓冲，
+    // 传入长度恰为结构体大小，满足 FileIdInfo 类的缓冲契约；调用是同步的，缓冲活过整个调用。
     let ok = unsafe {
         GetFileInformationByHandleEx(
             file.as_raw_handle(),
@@ -31,6 +34,8 @@ pub(super) fn locus_of(path: &Path) -> std::io::Result<Locus> {
     if ok == 0 {
         return Err(std::io::Error::last_os_error());
     }
+    // SAFETY: 仅在 GetFileInformationByHandleEx 返回非零（成功）后到达：按 Win32 契约此时
+    // FILE_ID_INFO 已被完整写入；该类型只有 u64 与 [u8; 16] 纯数据，任意位模式均合法、无 Drop。
     let info = unsafe { info.assume_init() };
     Ok(Locus {
         volume: info.VolumeSerialNumber,
@@ -55,5 +60,7 @@ pub(super) fn network_path(path: &Path) -> bool {
         _ => return false,
     };
     let root = [letter as u16, b':' as u16, b'\\' as u16, 0];
+    // SAFETY: root 是栈上 [u16; 4] 的盘符根串（字母 + 冒号 + 反斜杠 + NUL），NUL 结尾 UTF-16、
+    // 活过整个调用；字母来自路径前缀解析，GetDriveTypeW 只读到 NUL 为止，无其它前置条件。
     unsafe { GetDriveTypeW(root.as_ptr()) == DRIVE_REMOTE }
 }
