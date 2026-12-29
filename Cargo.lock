@@ -2211,6 +2211,7 @@ dependencies = [
  "serde",
  "serde_json",
  "solomni-fs",
+ "solomni-shell",
  "tar",
  "tiny_http",
  "tokio",
@@ -2221,6 +2222,10 @@ dependencies = [
  "zeroize",
  "zip",
 ]
+
+[[package]]
+name = "solomni-shell"
+version = "0.1.0"
 
 [[package]]
 name = "solomni-work"

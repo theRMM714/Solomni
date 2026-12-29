@@ -56,6 +56,7 @@
 | `content`（内容盘资源，`data/modules` 与 `data/runtimes`） | [README.md](content/README.md)、[unit-map.md](content/unit-map.md) |
 | `assets`（随包只读内容，`prompts/` 与 `systools/`） | [README.md](assets/README.md)、[unit-map.md](assets/unit-map.md) |
 | `kernel`（地基库 crate） | [README.md](kernel/README.md)、[unit-map.md](kernel/unit-map.md) |
+| `solomni-shell`（产品无关 shell 库 crate：解释器选择、脚本包装、宿主描述与一次性执行） | [README.md](../crates/shell/README.md) |
 | 根（启动 / 组合根 / 探针 / 守门进程） | [README.md](entry/README.md)、[unit-map.md](entry/unit-map.md) |
 | 前端 / 交付机制（`cli` 与 `web`） | [README.md](presentation/README.md)、[contracts.md](presentation/contracts.md)、[cli/README.md](presentation/cli/README.md)、[web/README.md](presentation/web/README.md) |
 ## 横向：测试与质量

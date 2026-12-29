@@ -1,0 +1,10 @@
+# 产品无关的 shell 库：平台解释器选择、脚本包装、宿主描述与一次性执行。
+[package]
+name = "solomni-shell"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "Apache-2.0"
+description = "产品无关的 shell 库：解释器选择、脚本包装、宿主描述与一次性执行"
+
+[dependencies]

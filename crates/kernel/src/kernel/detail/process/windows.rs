@@ -6,7 +6,9 @@
 use super::*;
 use crate::kernel::domain::render::render;
 use crate::kernel::ports::{FenceCase, FenceVerdict, ShellRun};
-use std::os::windows::fs::MetadataExt;
+#[cfg(test)]
+pub(super) use solomni_shell::{ExeFact, looks_like_app_exec_alias};
+use solomni_shell::{ScriptError, exe_fact, pick_powershell};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -181,11 +183,7 @@ pub(super) fn run_shell(
         Ok(v) => v,
         Err(e) => return RunOutcome::failed(e),
     };
-    let command = format!(
-        "{} -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {}",
-        tools.powershell_program_for(policy),
-        name
-    );
+    let command = solomni_shell::powershell_invocation(tools.powershell_program_for(policy), &name);
     // shell 的脚本不在命令行里，解释器基线看不到 node：Windows 容器里 node 需要跳过 realpath。
     let env = vec![(
         "NODE_OPTIONS".to_string(),
@@ -252,61 +250,6 @@ impl ProcTools {
     }
 }
 
-/// 目的：一个候选解释器在 PATH 上是什么（判据在 `exe_fact`，决策在 `pick_powershell`——两者都便于三态覆盖）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ExeFact {
-    /// 目的：PATH 里找不到这个程序。
-    Missing,
-    /// 目的：真实可执行文件（本机安装的 pwsh 7）。
-    Real,
-    /// 目的：应用执行别名（Microsoft Store 的 0 字节重解析点）——cmd 起不来它，进不了围栏。
-    AppAlias,
-}
-
-/// 目的：选这次 shell 的解释器：显式覆盖优先；无沙箱档允许 pwsh 别名（它能真起），围栏档只有真身才用。
-/// 约束：纯函数——事实由 `exe_fact` 给出，这里不碰文件系统；显式覆盖不做判据（只给真机验 5.1 回退）。
-fn pick_powershell(
-    override_program: Option<&'static str>,
-    pwsh: ExeFact,
-    unfenced: bool,
-) -> &'static str {
-    if let Some(program) = override_program {
-        return program;
-    }
-    match pwsh {
-        ExeFact::Real => "pwsh",
-        ExeFact::AppAlias if unfenced => "pwsh",
-        ExeFact::Missing | ExeFact::AppAlias => "powershell",
-    }
-}
-
-/// 目的：把 `find_exe` 的结果按「能不能真起进程」分类：应用执行别名不算解释器。
-fn exe_fact(path: Option<&std::path::Path>) -> ExeFact {
-    let Some(path) = path else {
-        return ExeFact::Missing;
-    };
-    let Ok(meta) = std::fs::symlink_metadata(path) else {
-        return ExeFact::Missing;
-    };
-    if looks_like_app_exec_alias(
-        meta.file_attributes(),
-        meta.file_type().is_symlink(),
-        meta.len(),
-    ) {
-        ExeFact::AppAlias
-    } else {
-        ExeFact::Real
-    }
-}
-
-/// 目的：应用执行别名的判据本体（纯函数）：带重解析点、不是符号链接、0 字节。
-/// 约束：符号链接（同样是重解析点，但指向真身）按真身用；目录不会走到这里（`find_exe` 只认文件）。
-fn looks_like_app_exec_alias(attributes: u32, is_symlink: bool, len: u64) -> bool {
-    /// 目的：`FILE_ATTRIBUTE_REPARSE_POINT`——重解析点（应用执行别名与符号链接都有）。
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
-    attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 && !is_symlink && len == 0
-}
-
 /// 目的：这次 shell 用哪个 PowerShell：显式覆盖优先，否则 pwsh 7 优先、powershell 5.1 回退（围栏档别名不算 pwsh 7）。
 fn resolve_powershell(tools: &ProcTools, unfenced: bool) -> &'static str {
     let found = crate::kernel::detail::host_probe::find_exe("pwsh");
@@ -317,102 +260,7 @@ fn resolve_powershell(tools: &ProcTools, unfenced: bool) -> &'static str {
     )
 }
 
-/// 目的：当前宿主实际会用哪个 PowerShell、版本多少——提示词环境块只说事实，不再猜“可能是 5.1”。
-/// 约束：与 `pick_powershell` 同一条判据；版本探测失败只如实写“版本未探明”，不虚构版本号。
-pub(super) fn host_shell_description(unfenced: bool) -> String {
-    let found = crate::kernel::detail::host_probe::find_exe("pwsh");
-    let program = pick_powershell(None, exe_fact(found.as_deref()), unfenced);
-    let version = probe_powershell_version(program);
-    match (program, version) {
-        ("pwsh", Some(v)) => format!("PowerShell {v}（pwsh；支持 `&&` / `||`）"),
-        ("pwsh", None) => "PowerShell 7（pwsh；版本未探明；支持 `&&` / `||`）".to_string(),
-        (_, Some(v)) => format!(
-            "Windows PowerShell {v}（powershell；不支持 `&&` / `||`，用 `;` 或 `if (...)`）"
-        ),
-        (_, None) => {
-            "Windows PowerShell（powershell；版本未探明；不支持 `&&` / `||`，用 `;` 或 `if (...)`）"
-                .to_string()
-        }
-    }
-}
-
-/// 目的：跑一次只读版本探针（pwsh --version / powershell $PSVersionTable）；失败返回 None。
-fn probe_powershell_version(program: &str) -> Option<String> {
-    let args: Vec<String> = if program == "pwsh" {
-        vec!["--version".to_string()]
-    } else {
-        vec![
-            "-NoLogo".to_string(),
-            "-NoProfile".to_string(),
-            "-NonInteractive".to_string(),
-            "-Command".to_string(),
-            "$PSVersionTable.PSVersion.ToString()".to_string(),
-        ]
-    };
-    let found = crate::kernel::detail::host_probe::find_exe(program);
-    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
-    if let Some(p) = found {
-        candidates.push(p);
-    }
-    // 别名路径若在探针进程起不来，退回按 PATH 名字再试一次；真起不来就返回 None。
-    candidates.push(std::path::PathBuf::from(program));
-    for path in candidates {
-        let run = super::Run {
-            program: &path,
-            args: &args,
-            env: &[],
-            cwd: None,
-            timeout: std::time::Duration::from_secs(8),
-            stdin: None,
-            owner: "shell-version",
-        };
-        let Ok(done) = super::run_to_end(&run) else {
-            continue;
-        };
-        if !done.ok() {
-            continue;
-        }
-        let text = done.stdout_text();
-        let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
-        let version = if program == "pwsh" {
-            line.strip_prefix("PowerShell")
-                .unwrap_or(line)
-                .trim()
-                .to_string()
-        } else {
-            line.to_string()
-        };
-        if !version.is_empty() {
-            return Some(version);
-        }
-    }
-    None
-}
-
-/// 目的：PowerShell 脚本前导的固定头部——Windows PowerShell 5.1 在容器里自动加载内核模块会带非终止错误；
-///   先按 Continue 载入常用模块，再开 Stop（否则 Stop 会把加载错误变终止，Set-Location 之类就成了「命令不存在」）。
-///   当前定位切不过去的报告行在写脚本时由回执码 shell.ps-locate-failed 渲染，嵌在 HEAD 与 TAIL 之间。
-const PS_PRELUDE_HEAD: &str = concat!(
-    "try { Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility -ErrorAction SilentlyContinue } catch { }\n",
-    "$ErrorActionPreference = 'Stop'\n",
-    // UTF8 必须无 BOM：Windows PowerShell 5.1 的 [Text.Encoding]::UTF8 带 BOM，管道给原生程序会污染输入。
-    "try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }\n",
-    "$OutputEncoding = New-Object System.Text.UTF8Encoding($false)\n",
-    // 当前定位必须落在脚本所在目录（即工具进程的工作目录）：切不过去就如实报到 stderr。
-    "try { Set-Location -LiteralPath $PSScriptRoot -ErrorAction Stop }\n",
-    "catch {\n",
-    "    if ((Get-Location).Path -ne $PSScriptRoot) {\n",
-);
-
-/// 目的：前导里当前定位切换失败分支的收尾；中间报告行的 {0}/{1} 由 PowerShell 的 -f 在运行时填
-///   （$PSScriptRoot / 异常消息）。
-const PS_PRELUDE_TAIL: &str = concat!("    }\n", "}\n");
-
-/// 目的：PowerShell 脚本的退出码尾巴——原生进程的码原样带出。
-const PS_TAIL: &str = "\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }\n";
-
-/// 目的：把 shell 脚本写进 cwd 下的临时 .ps1（UTF-8 BOM + 错误即止 / 输出编码前导 + 退出码尾巴）；返回相对名与全路径。
-/// 约束：create_new 防跟随同名符号链接；名字由本进程生成，不含模型内容。
+/// 目的：把 shell 脚本写成临时 .ps1；临时文件格式与解释器规则在 solomni-shell，本处只做错误回执映射。
 fn write_shell_script(run: &ShellRun<'_>) -> Result<(String, PathBuf), String> {
     let dir = if !run.fence.cwd.as_os_str().is_empty() {
         run.fence.cwd.clone()
@@ -422,51 +270,21 @@ fn write_shell_script(run: &ShellRun<'_>) -> Result<(String, PathBuf), String> {
     if dir.as_os_str().is_empty() {
         return Err(render(&Note::error(codes::SHELL_NO_SANDBOX)));
     }
-    let pid = std::process::id();
-    for n in 0..100u32 {
-        let name = format!(".solomni-shell-{}-{}.ps1", pid, n);
-        let path = dir.join(&name);
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(mut f) => {
-                use std::io::Write;
-                // 未处理错误由包装器收成 exit 1：不依赖宿主进程对"未捕获终止错误"的收场路径。
-                // 当前定位失败报告行按回执码渲染；渲染出的 {0}/{1} 嵌进脚本由 PowerShell 的 -f 填。
-                let locate_failed = render(
-                    &Note::info(codes::SHELL_PS_LOCATE_FAILED)
-                        .arg("p0", "{0}")
-                        .arg("p1", "{1}"),
-                );
-                let prelude = format!(
-                    "{}        [Console]::Error.WriteLine((\"{}\" -f $PSScriptRoot, $_.Exception.Message))\n{}",
-                    PS_PRELUDE_HEAD, locate_failed, PS_PRELUDE_TAIL
-                );
-                let body = format!(
-                    "{}try {{\n{}\n}} catch {{\n    [Console]::Error.WriteLine(($_ | Out-String))\n    exit 1\n}}\n{}",
-                    prelude, run.script, PS_TAIL
-                );
-                let mut bytes = vec![0xEF, 0xBB, 0xBF];
-                bytes.extend_from_slice(body.as_bytes());
-                if let Err(e) = f.write_all(&bytes) {
-                    let _ = std::fs::remove_file(&path);
-                    return Err(render(
-                        &Note::error(codes::SHELL_WRITE_SCRIPT_FAILED).arg("detail", e),
-                    ));
-                }
-                return Ok((name, path));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => {
-                return Err(render(
-                    &Note::error(codes::SHELL_CREATE_SCRIPT_FAILED).arg("detail", e),
-                ));
-            }
+    let locate_failed = render(
+        &Note::info(codes::SHELL_PS_LOCATE_FAILED)
+            .arg("p0", "{0}")
+            .arg("p1", "{1}"),
+    );
+    solomni_shell::write_script(&dir, run.script, &locate_failed).map_err(|e| match e {
+        ScriptError::NoDir => render(&Note::error(codes::SHELL_NO_SANDBOX)),
+        ScriptError::Create(e) => {
+            render(&Note::error(codes::SHELL_CREATE_SCRIPT_FAILED).arg("detail", e))
         }
-    }
-    Err(render(&Note::error(codes::SHELL_CREATE_SCRIPT_EXHAUSTED)))
+        ScriptError::Write(e) => {
+            render(&Note::error(codes::SHELL_WRITE_SCRIPT_FAILED).arg("detail", e))
+        }
+        ScriptError::Exhausted => render(&Note::error(codes::SHELL_CREATE_SCRIPT_EXHAUSTED)),
+    })
 }
 
 #[cfg(test)]
