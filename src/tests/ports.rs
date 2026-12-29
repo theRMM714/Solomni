@@ -1,7 +1,7 @@
-//! 目的：逐端口验收 docs/testing/doubles.md 的替身语义。
+//! 目的：逐端口验收 rules/testing/doubles.md 的替身语义。
 //! 管：成功、失败传播、空/边界、交互记录、重复调用；Chat/ChatGateway/Settings/ModelCatalog/ModuleSource/Package/Workspace 等替身。
 //! 不管：真实适配器（adapters.rs）与进程/HTTP 真实路径。
-//! 联动：docs/testing/doubles.md、tests/doubles、adapters.rs。
+//! 联动：rules/testing/doubles.md、tests/doubles、adapters.rs。
 
 use super::builders::{RecordingRunner, SilentRunner, versioned_workspace};
 use super::doubles::{

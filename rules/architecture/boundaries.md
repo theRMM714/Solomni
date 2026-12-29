@@ -109,7 +109,7 @@
 - **processSurface**（进程面）：跑外部程序只经 `kernel::api::process`——除 `crates/kernel/src/kernel/` 与测试文件外，`std::process::Command::new` 出现即报错（等待、超时与杀树只有一处实现）（`tests/gates/structure/process-surface.js`）；
 - **diskOwners**（盘主）：一块盘一个主——`layout::<介质>()` 只许主人单元、组合根与内核调用，别的单元走主人单元 api / 端口；主人表与 `layout.rs` 双向比对，改了名不登记即报错（`tests/gates/structure/disk-owners.js`）；
 - **unitBuckets**（单元桶）：`src/units/` 下只许 `pure` / `resource` / `business` 三个桶，每个单元恰好住一个桶，桶的模块根声明与桶内目录双向一致，并与 `units.yaml` 的单元清单双向比对；在顶层新加一个平铺单元即失败（`tests/gates/structure/unit-buckets.js`）；
-- **ioOwners**（IO 面）：入站监听、回环客户端、出站装配各只有一份实现（`crates/kernel/src/kernel/detail/io/net/`）；命中点只能落在实现文件或表里逐条登记过的例外（容器内回环中继绑 `127.0.0.2`、流式栈自建 `reqwest` client），其余一律经 `kernel::api::net`（`tests/gates/structure/io-owners.js`，口径见 [io.md](io.md)）；
+- **ioOwners**（IO 面）：入站监听、回环客户端、出站装配各只有一份实现（`crates/kernel/src/kernel/detail/io/net/`）；命中点只能落在实现文件或表里逐条登记过的例外（容器内回环中继绑 `127.0.0.2`、流式栈自建 `reqwest` client），其余一律经 `kernel::api::net`（`tests/gates/structure/io-owners.js`，口径见 [io.md](../../docs/architecture/io.md)）；
 - **toolPaths**（外部工具位置）：设置里的 `qemu_path` / `virtiofsd_path` / `smbd_path` 只在定义（catalog）、解析（provision）、写入（runtime）、装配（work、entry）读；别处要工具位置问 `provision::api::vm_tools` / `vm_tools_report`（`tests/gates/structure/tool-paths.js`）；
 - **fileSize**（文件粒度）：按角色分档判行数（实现 / 测试用例 / 测试支撑）与内联测试块，软线只回执、硬线失败，无 `EXEMPT`（`tests/gates/structure/size.js`）；
 - **reverse** / **presentation**：单元不反向依赖根或呈现层；呈现层只认入站面——各单元的 `::api`，加上内核的 `kernel::api`（回环端口、环境这类原语只有内核一份实现，屏里不许再写一套），具体哪屏能取哪几个由 [presentation/inbound.yaml](../presentation/inbound.yaml) 定；
@@ -128,7 +128,7 @@
 
 ## 路由
 - 分层与依赖方向：[direction.md](direction.md)
-- 端口画在哪：[ports.md](ports.md)
-- 状态与落盘契约：[state.md](state.md)
+- 端口画在哪：[ports.md](../../docs/architecture/ports.md)
+- 状态与落盘契约：[state.md](../../docs/architecture/state.md)
 - 注释契约：[comments.md](comments.md)
-- 测试层级与替身语义：[../../TESTING.md](../../rules/testing.md)
+- 测试层级与替身语义：[../../TESTING.md](../testing.md)

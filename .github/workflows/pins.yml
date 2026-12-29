@@ -1,6 +1,6 @@
 # 依赖校验值检查：只读比对当前 pin 与上游，不写文件、不开 PR。
 # 触发：手动与每周一；不随 PR 跑（PR 的结构审查只做离线格式与配对检查）。
-# 判据见 docs/testing/execution-ci.md 的「依赖哈希检查」。
+# 判据见 rules/testing/execution-ci.md 的「依赖哈希检查」。
 name: 依赖校验值检查
 
 on:

@@ -550,7 +550,7 @@ pub trait WorkOps: Send + Sync {
 pub trait SessionOps: Send + Sync {
     /// 目的：建工作——回包是（会话与名单）+ **事件台头部**，开场事实只进事件台（命令不携带事实）。
     /// 约束：呈现侧建会话统一走动作表（`create_session`）；这一格保留给契约测试与其它调用方，
-    /// 二进制 crate 里没有调用点会被 dead_code 误报（见 docs/testing/quality-isolation.md 的 allow 清单）。
+    /// 二进制 crate 里没有调用点会被 dead_code 误报（见 rules/testing/quality-isolation.md 的 allow 清单）。
     #[allow(dead_code)]
     fn create_work(&self, spec: SessionSpec) -> Result<(SessionOpened, u64), String>;
     fn config(&self, sid: &str) -> Result<SessionConfig, String>;

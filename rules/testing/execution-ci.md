@@ -4,7 +4,7 @@
 > 效力：规范｜核对：2026-12-24｜依据：`run-tests.js`
 
 ## 适用与判据
-- 跑入口、读报告、认成功标记、发布 CI 报告时以本文为准（`docs/testing/execution-ci.md`）。
+- 跑入口、读报告、认成功标记、发布 CI 报告时以本文为准（`rules/testing/execution-ci.md`）。
 - 违反由 `node run-tests.js` 与 `.github/workflows/test.yml` 的 gate 判定。
 
 ## 一、执行入口与报告
@@ -222,7 +222,7 @@ node run-tests.js --coverage
 # 等价于 node tests/coverage.mjs --collect
 ```
 
-- 统计口径是 `tests/coverage-policy.json` 的三类风险区：产品 80%、平台/进程适配 60%、安全策略 100%；给了 `diff_base` 时另算变更行：新增 Rust 行 90%，安全桶变更行 100%。这些数字只用于报告回执，不是合并判据——覆盖率是风险下限，不是质量目标（[TESTING.md](../../rules/testing.md) 一）。
+- 统计口径是 `tests/coverage-policy.json` 的三类风险区：产品 80%、平台/进程适配 60%、安全策略 100%；给了 `diff_base` 时另算变更行：新增 Rust 行 90%，安全桶变更行 100%。这些数字只用于报告回执，不是合并判据——覆盖率是风险下限，不是质量目标（[TESTING.md](../testing.md) 一）。
 - 只报不拦：`policy.reportOnly` 为 true 时，任一桶或变更行不达标只打印回执、退出码 0。它**不是验收闸门**：`gate` 不读 `coverage` 的结论（`tests/ci-gate.mjs` 的 lane 表里没有它），`continue-on-error` 让这份报告红了也不改变结论。**调度**：独立工作流 `.github/workflows/coverage.yml`（Linux；每周一 UTC 03:00 定时 + `workflow_dispatch`），不再随 PR 运行——只报不拦的观察指标不占 PR 的 critical path，也不再付每 PR 6.3 min 的 runner 成本。要卡线时本地加 `--strict`（`node tests/coverage.mjs --collect --strict` / `--report <txt> --check --strict`），那是一次性的本地判定，不改 CI 口径。
 - 变更行用 `git diff <base>...HEAD -- "*.rs"` 的新侧新增行，只判报告里有执行面的行；测试文件、seam 与注释/空行不计。纯搬运（换文件、换路径限定、rustfmt 重排、统一改名）另作识别，不计入分母，三层判据依次是：整函数在抹掉注释与字符串、去掉路径限定后 token 相似度 ≥0.98；把 rustfmt 拆开的续行并成一条语句、成员链取末段、再按本次 diff 的等长增删块投票得出改名表（票数 ≥5 且占比 ≥80%）后逐字相同；最后才按「归一化后逐字相同、且本次 PR 触及文件的基线版本里出现过」兜底（每个基线键只抵一次）；回执打印不计的行数（`tests/coverage.mjs` 的 `movedLines`）。搬运行不是新逻辑，但新写的行照旧要覆盖——兜底只认基线里已有同形内容的行。`coverage.yml` 取全历史；手动 `workflow_dispatch` 可给 `diff_base`（例如 PR base sha）用于 `COVERAGE_DIFF_BASE` 做变更行统计，定时运行不给基线、只判风险桶。
 - 统计前剔除 `src/tests/**`、`tests/**`、`*tests.rs` 与 `#[cfg(test)]` 到配对右花括号的整段；否则内联测试会把覆盖率抬高。`policy.excludes` 的显式 seam 豁免必须逐条写文件、行段与理由，评估时打印豁免行数。
@@ -509,6 +509,6 @@ git show origin/ci-report:runs/windows/logs/<某一步>.log  # 失败证据原�
 - 质量与隔离：[quality-isolation.md](quality-isolation.md)
 - 缺口账与验收：[gaps-acceptance.md](gaps-acceptance.md)
 - 测试层级与判定：[levels.md](levels.md)
-- 测试门户：[../../TESTING.md](../../rules/testing.md)
+- 测试门户：[../../TESTING.md](../testing.md)
 - 开发回路入口：[../../dev.js](../../dev.js)
 - 环境引导：[../../env.js](../../env.js)

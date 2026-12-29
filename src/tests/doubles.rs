@@ -1,7 +1,7 @@
 //! 目的：测试替身与测试组合根（doubles）——内存适配器、共享夹具与装配辅助。
 //! 管：各出站端口的内存实现、测试用入站面工厂、核心装配变体。
 //! 不管：用例本身（各业务测试文件）、真实适配器（`src/units/*/detail/`）。
-//! 联动：语义规范见 docs/testing/doubles.md；端口契约测试与它同处一层（`src/tests/`）。
+//! 联动：语义规范见 rules/testing/doubles.md；端口契约测试与它同处一层（`src/tests/`）。
 
 use super::builders::SilentRunner;
 use crate::units::business::session_ops::api::SessionSpec;

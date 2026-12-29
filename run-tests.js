@@ -133,7 +133,7 @@ function printList() {
 
 /**
  * 审查车道：只跑纯文本审查，不跑 cargo、单元、平台目标、前端冒烟与 L4；不改源码/受版本管理文件，写本次报告。
- *   唯一例外：`structure/graph` 按设计覆盖被忽略的仓库根 `Structure.html`（见 docs/architecture/direction.md）。
+ *   唯一例外：`structure/graph` 按设计覆盖被忽略的仓库根 `Structure.html`（见 rules/architecture/direction.md）。
  * - all：文档审查 + 结构审查（本地 --docs，也是全量的 T0 结构审查步骤）；
  * - docs：只查文档自身（CI 的 docs job）；
  * - structure：只查代码↔文档结构（CI 的 structure job）。
@@ -279,7 +279,7 @@ function runFull() {
   for (const s of step.steps) {
     console.log("  " + s.status.padEnd(13) + " " + s.step.padEnd(24) + " " + (s.detail || "") + (s.ms ? "  [" + (s.ms / 1000).toFixed(1) + "s]" : "") + (s.slow ? " [slow]" : ""));
   }
-  if (opts.skipE2e) console.log("  [stage] 已跳过 L4 端到端：由独立 e2e job 承担，两份报告在发布时合并（见 docs/testing/execution-ci.md）");
+  if (opts.skipE2e) console.log("  [stage] 已跳过 L4 端到端：由独立 e2e job 承担，两份报告在发布时合并（见 rules/testing/execution-ci.md）");
   if (doctor && doctor.fence) console.log("  [doctor] 围栏 fs=" + doctor.fence.fs + " net=" + doctor.fence.net + " tree=" + doctor.fence.tree + "（" + doctor.fence.note + "）");
   for (const s of envSkips) console.log("  [env-skip] " + s.step + "：" + s.detail);
   for (const s of skips) console.log("  [env-skip] " + s);

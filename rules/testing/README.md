@@ -22,11 +22,11 @@
 | --- | --- |
 | 全局与平台缺口：长期目标与尚未实施的产品 / 机制缺口 | `tests/gaps.yaml`、`tests/cross-platform/gaps.yaml`、`tests/<平台>/gaps.yaml` |
 | 缺口账的格式、目录与命名、验收清单 | [gaps-acceptance.md](gaps-acceptance.md) |
-| 缺口账与测试门禁、报告的关系 | [TESTING.md](../../rules/testing.md) |
+| 缺口账与测试门禁、报告的关系 | [TESTING.md](../testing.md) |
 
 ## 改动时必须同步
 
-- `docs/testing/README.md` → 新增或改名的测试细则页：先在本页路由表登记
+- `rules/testing/README.md` → 新增或改名的测试细则页：先在本页路由表登记
 - `rules/testing.md` → 判据改动：同次改本页与 `docs/testing/` 下对应细则
 - `tests/gaps.yaml` → 记或销缺口：同次改 [gaps-acceptance.md](gaps-acceptance.md) 的清单
 - `docs/README.md` → 本页增删细则入口时同次改它的「横向：测试与质量」分区

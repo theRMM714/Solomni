@@ -12,7 +12,7 @@
 - 任务分支必须从最新 `main` 切；分支名用 `task/<简述>`，`<简述>` 只用 ASCII 小写字母、数字与 `-`（提交信息仍用中文）；合并后删除（`AGENTS.md`）。
 - 提交前必须检查 `.gitignore`，用 `git status` 确认没有意外跟踪文件或无关修改；不得覆盖、删除或提交用户已有且不属于本次范围的修改（`AGENTS.md`）。
 - agent 不得自行 Ready、不得自行合并（`AGENTS.md`）。
-- CI 触发、报告读取与判定见 [../docs/testing/execution-ci.md](../docs/testing/execution-ci.md)（`docs/testing/execution-ci.md`）。
+- CI 触发、报告读取与判定见 [../rules/testing/execution-ci.md](testing/execution-ci.md)（`rules/testing/execution-ci.md`）。
 
 ## 二、提交信息格式
 - 使用中文 commit message，采用约定式提交（Conventional Commits）的中文版（`AGENTS.md`）：
@@ -40,9 +40,9 @@
 
 ## 检查
 - main 保护与分支命名 → 评审判断 + GitHub rulesets（`gh api repos/<owner>/<repo>/rulesets`）。
-- CI 触发与判定 → `docs/testing/execution-ci.md`。
+- CI 触发与判定 → `rules/testing/execution-ci.md`。
 
 ## 路由
 - 修改类受理：[change.md](change.md)
-- CI 细则：[../docs/testing/execution-ci.md](../docs/testing/execution-ci.md)
+- CI 细则：[../rules/testing/execution-ci.md](testing/execution-ci.md)
 - 常驻硬约束：[../AGENTS.md](../AGENTS.md)

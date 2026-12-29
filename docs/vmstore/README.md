@@ -2,7 +2,7 @@
 
 > 定位：`data/.vm` 这块盘的唯一主人——构建缓存、下载缓存、可写层、构建状态、虚拟根、便携引擎、安装台账、回收状态与回收锁的落点。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/resource/vmstore/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
 
@@ -55,7 +55,7 @@
 ## 改动本单元时必须同步
 
 - 落点改名 → [docs/architecture/state.md](../architecture/state.md) 的盘面契约、[storage/README.md](../storage/README.md) 的盘点点位、[builds/README.md](../builds/README.md) 的卷与锁、[provision/README.md](../provision/README.md) 的台账与下载缓存。
-- 新增落点 → 先读 [boundaries.md](../architecture/boundaries.md) 的 R13（跨单元不许同形重复）：同一种形状只准有一处拼法。
+- 新增落点 → 先读 [boundaries.md](../../rules/architecture/boundaries.md) 的 R13（跨单元不许同形重复）：同一种形状只准有一处拼法。
 
 ## 本目录
 

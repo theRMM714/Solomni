@@ -15,7 +15,7 @@
 - 临时材料（讨论稿、探针、日志）一律放仓库根 `.tmp/`，用完即删（`AGENTS.md`）。
 
 ## 二、与文档治理的边界
-- 用户明确启动「审计文档 / 治理文档 / 清理过时描述」时属修改类，必须按 [change.md](change.md) 受理并读 [../docs/workflow/docs-audit.md](../docs/workflow/docs-audit.md)，不套用本文（`docs/workflow/docs-audit.md`）。
+- 用户明确启动「审计文档 / 治理文档 / 清理过时描述」时属修改类，必须按 [change.md](change.md) 受理并读 [../rules/workflow/docs-audit.md](workflow/docs-audit.md)，不套用本文（`rules/workflow/docs-audit.md`）。
 
 ## 检查
 - 咨询或审查不改文件 → 评审判断（无机器判据）。

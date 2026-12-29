@@ -2,7 +2,7 @@
 
 > 定位：argv → 入站面 → 渲染事件流。
 > 效力：规范｜核对：2026-12-28｜依据：`src/presentation/cli.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../architecture/direction.md)，业务边界判据见 [boundaries.md](../../architecture/boundaries.md)，测试规范见 [TESTING.md](../../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -41,7 +41,7 @@
 ## 改动本单元时必须同步
 
 - 入站契约（`Faces` 各面的方法与事件）一改 → 本处渲染与 `src/tests/cli.rs`。
-- 测试缺口：本单元是适配器、不是业务单元，没有独立的缺口账；缺口记在 `tests/gaps.yaml`；格式见 [docs/testing/gaps-acceptance.md](../../../docs/testing/gaps-acceptance.md) 的「缺口账」。
+- 测试缺口：本单元是适配器、不是业务单元，没有独立的缺口账；缺口记在 `tests/gaps.yaml`；格式见 [rules/testing/gaps-acceptance.md](../../../rules/testing/gaps-acceptance.md) 的「缺口账」。
 
 ## 本目录
 

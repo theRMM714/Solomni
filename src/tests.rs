@@ -1,7 +1,7 @@
 //! 目的：装配测试层（T1 单元 + T2 端口契约）的公共前置与替身。
 //! 管：root_dir、test_guest、scratch、ops_with 等夹具；Chat/Probe 替身；slow_ops 等驱动辅助。
 //! 不管：真实 .home/、真实 session/、真实权限或外网；业务断言归各测试文件。
-//! 联动：docs/testing/gaps-acceptance.md、docs/testing/doubles.md、docs/testing/levels.md。
+//! 联动：rules/testing/gaps-acceptance.md、rules/testing/doubles.md、rules/testing/levels.md。
 
 mod access;
 mod api;

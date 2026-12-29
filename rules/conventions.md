@@ -4,14 +4,14 @@
 > 效力：规范｜核对：2026-12-28｜依据：`AGENTS.md`
 
 ## 适用与判据
-- 写或改文档、定术语、写引用时以本文为准（`docs/conventions.md`）。
+- 写或改文档、定术语、写引用时以本文为准（`rules/conventions.md`）。
 - 违反由 `node run-tests.js --docs` 的文档审查与结构审查判定。
 
 ## 一、两层文档
 
 - **根门户**（`README.md`、`docs/architecture.md` 等）只写「这份文档管什么、要做事时读哪一份」，不复述细则正文；例外是 `AGENTS.md`，它承载始终生效的约束与任务受理流程，本身即权威。
-- **细则**在 `docs/<子业务>/`：每个业务子业务与机制单元各一个目录（业务单元本身不另建目录，由 `docs/architecture/direction.md` 的单元表与 `docs/README.md` 索引归纳），目录里的 `README.md` 是唯一入口，`unit-map.md` 是逐文件职责（T0 机器比对）。
-- 不属任何单元的横向内容按事项分：测试与质量在 `docs/testing/`，任务受理与开工在 [../rules/change.md](../rules/change.md)，单 / 多 agent 与文档审计细则在 `workflow/` 目录，文档约定与术语在本文，Rust 源码规范在 [architecture/rust-dev.md](architecture/rust-dev.md)。
+- **细则**在 `docs/<子业务>/`：每个业务子业务与机制单元各一个目录（业务单元本身不另建目录，由 `rules/architecture/direction.md` 的单元表与 `docs/README.md` 索引归纳），目录里的 `README.md` 是唯一入口，`unit-map.md` 是逐文件职责（T0 机器比对）。
+- 不属任何单元的横向内容按事项分：测试与质量在 `docs/testing/`，任务受理与开工在 [../rules/change.md](change.md)，单 / 多 agent 与文档审计细则在 `workflow/` 目录，文档约定与术语在本文，Rust 源码规范在 [architecture/rust-dev.md](architecture/rust-dev.md)。
 - 只有任务引入新的长期领域且现有文档无法承载时，才建新专项文档；不为单次任务创建无长期价值的文档。
 - 细则之间用相对路径互引；门户用 `docs/<领域>/<文件>.md` 引用细则。同一个事实只有一份权威。
 
@@ -25,9 +25,9 @@
 | 门户的节标题或结构 | 该领域细则里的回引、[`AGENTS.md`](../AGENTS.md) 文档路由表、[`README.md`](../README.md) 文档表 |
 | 新增 / 删除 / 改名文档 | [`AGENTS.md`](../AGENTS.md) 文档路由表、[`README.md`](../README.md) 文档表、所有引用它的文档与代码注释 |
 | 代码里被文档机器比对的段落 | 该文档与比对它的测试（路由表 ↔ `src/tests/routes.rs`、提示词键表 ↔ `prompts/**`、`unit-map.md` ↔ 磁盘、根 `*.md` ↔ 文档路由表的表行、`docs/*/README.md` ↔ `docs/README.md` 索引表） |
-| `tests/gaps.yaml` 的条目 | [`rules/testing.md`](../rules/testing.md) 门户与 [`gaps-acceptance.md`](testing/gaps-acceptance.md) 的现状描述 |
+| `tests/gaps.yaml` 的条目 | [`rules/testing.md`](testing.md) 门户与 [`gaps-acceptance.md`](testing/gaps-acceptance.md) 的现状描述 |
 
-- 引用一律用**相对仓库根的路径**（`docs/testing/levels.md`），不写机器路径、不写绝对路径。
+- 引用一律用**相对仓库根的路径**（`rules/testing/levels.md`），不写机器路径、不写绝对路径。
 - 文档里的当前状态必须与代码一致；未实现的内容写进缺口账，不写成当前能力（`tests/gaps.yaml`）。
 - 门户与细则都只保留当前状态，不写变更历史。
 - 内置工具用法只在各单元的 `commands.yaml`，模块工具只在各自 `module.yaml`；提示词 / locale / 文档只链接或指代，不复述参数、旗标、默认值、格式与示例。工具卡、help 与 schema 由声明派生，由结构门禁与提示词测试锁定（`tests/gates/structure/tool-usage.js`、`src/tests/detail/prompt.rs`）。
@@ -41,7 +41,7 @@
 | 发言与行动的主体 | **agent** | 智能体、AI、模型（模型是 agent 用到的东西） |
 | 能力的载体（一个文件夹 = 提示词 + 工具 + 工作区） | **模块**（方向性叙述里可以说"应用 / app"） | 插件、技能、skill |
 | 代码里按边界切分的一块：`units.yaml` 一行一个（业务单元即 `src/units/<桶>/<单元>/`，桶是角色：`pure` / `resource` 盘主 / `business` 其余），种类是 `pure` / `mechanism` / `usecase`；`kernel` 是 crate 不是单元；根（入口层）与呈现层是适配器，不入表 | **单元**（unit） | 模块、组件 |
-| 业务边界（`src/units/<单元>/<子业务>/`；独立业务的判据见 `docs/architecture/boundaries.md`） | **子业务**（能力 / capability） | 业务模块、模块 |
+| 业务边界（`src/units/<单元>/<子业务>/`；独立业务的判据见 `rules/architecture/boundaries.md`） | **子业务**（能力 / capability） | 业务模块、模块 |
 | 一次任务里"用谁、怎么组合、谁拍板" | **会话类型**（single / proxy） | 模式、架构、拓扑 |
 | 一个会话类型的组成（id 与显示名、是否整块交给核心、固定工具组、agent 能否建它） | **会话类型**（`Profiles`；数据在 `systools/profiles.yaml`；落盘是 `ServiceSpec`） | 会话模板、流程模板 |
 | 运行期一个 agent 实例占的位置：它这一回合的工具面、工作面与执行句柄 | **席**（seat；`SeatFace` / `SeatPlan` / `SeatFacts` / `seat_benches`） | 席位、席位声明、成员位 |
@@ -86,8 +86,8 @@
 
 ## 路由
 - 全仓常驻规则：[../AGENTS.md](../AGENTS.md)
-- 文档索引：[README.md](README.md)
-- 任务受理与开工：[../rules/change.md](../rules/change.md)
+- 文档索引：[README.md](../docs/README.md)
+- 任务受理与开工：[../rules/change.md](change.md)
 - 单 agent 细则：[workflow/single-agent.md](workflow/single-agent.md)
 - 多 agent 细则：[workflow/multi-agent.md](workflow/multi-agent.md)
 - 文档审计 / 治理流程：[workflow/docs-audit.md](workflow/docs-audit.md)

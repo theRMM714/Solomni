@@ -114,7 +114,7 @@ node setup-dev.js        # install the dev environment: dev uses the **project-l
 node setup-dev.js --check  # read-only check: lists what is missing, exits non-zero if anything is
 node run-tests.js        # quality gate + full test run (see TESTING.md)
 node run-tests.js --skip-e2e  # gate without L4 (the quality-job mode used while iterating)
-node dev.js test|fmt|clippy   # one-layer dev commands; cargo only runs through these entry points, inject env.js first for a raw shell (see docs/testing/execution-ci.md)
+node dev.js test|fmt|clippy   # one-layer dev commands; cargo only runs through these entry points, inject env.js first for a raw shell (see rules/testing/execution-ci.md)
 ```
 
 - The **item inventory** of the dev environment is [dev-tools.js](dev-tools.js) (the single authority): `setup-dev.js`
@@ -209,7 +209,7 @@ Every unfinished item, how to fix it and its acceptance criteria have exactly on
 - Not a server: it binds `127.0.0.1` only — no server side, no account.
 
 **Quality**: `node run-tests.js` is the single entry point — T0 (nine checks; step states and `env-skip` rules are
-maintained in the T0 generated section of [docs/testing/levels.md](docs/testing/levels.md); list them with `--list`) +
+maintained in the T0 generated section of [rules/testing/levels.md](rules/testing/levels.md); list them with `--list`) +
 unit + cross-platform integration + frontend smoke + end-to-end; the real-machine fence probes run on three CI
 platforms (see [TESTING.md](rules/testing.md)).
 
@@ -229,7 +229,7 @@ platforms (see [TESTING.md](rules/testing.md)).
 | Change code (layers, ports, logging, prompts, on-disk contracts) | [ARCHITECTURE.md](docs/architecture.md) |
 | Write tests and acceptance (levels, doubles, gates, gaps, CI) | [TESTING.md](rules/testing.md) |
 | Request intake, kickoff, PR and gates (single / multi-agent) | [AGENTS.md](AGENTS.md) under "Request intake" |
-| Documentation layers, terminology and references | [docs/conventions.md](docs/conventions.md) |
+| Documentation layers, terminology and references | [rules/conventions.md](rules/conventions.md) |
 | Full unit and cross-cutting index | [docs/README.md](docs/README.md) |
 | Repository rules and document routing | [AGENTS.md](AGENTS.md) |
 

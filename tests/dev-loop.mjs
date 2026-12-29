@@ -1,6 +1,6 @@
 /**
  * 开发回路自检：dev.js 的固定子命令表、通用透传口 `run --`、宿主开关 `--ambient`，以及"环境没就绪就如实拒绝"这条出口。
- * 判据见 docs/testing/execution-ci.md 的「本机开发回路」：子命令固定，额外能力只有 `run --` 一条受控透传；宿主环境必须显式。
+ * 判据见 rules/testing/execution-ci.md 的「本机开发回路」：子命令固定，额外能力只有 `run --` 一条受控透传；宿主环境必须显式。
  * 跑起来只 require + 若干子进程（--help / 拒绝 / run -- / --ambient）；不通过输出 DEV-LOOP-FAIL。
  */
 import assert from "node:assert/strict";

@@ -20,7 +20,7 @@
 
 - 经 `::api` 用到：`runtime`（`RuntimeOps` / `CommandOps` / `LogOps`）、`session_ops`（`SessionOps`）、`turn`（`TurnOps`）、`modules` / `registry` / `vm_tools`（经 `Faces` 字段）。
 - 谁在用我：（无——流程终点，没有下游业务依赖本层）
-- 分层依据：见 [direction.md](../architecture/direction.md)（`cli/` + `web/` 一行）。
+- 分层依据：见 [direction.md](../../rules/architecture/direction.md)（`cli/` + `web/` 一行）。
 
 ## 一、它不是业务单元
 

@@ -5,7 +5,7 @@
  *     \`--target=\` 翻译、\`node env.js\` 的自诊断输出、工具链注入判据（active.json → PATH 前置 / nodeBin / 在场事实）、
  *     python/node 安装链与跨语言身份钉住，以及入口 re-exec（项目内 node 接管 / 守卫 / 回退）。
  * 不管：Rust 侧 provision 的校验（在 \`provision\` 的单元用例里）、dev.js 的子命令表（在 \`tests/dev-loop.mjs\`）。
- * 判据：见 \`docs/testing/execution-ci.md\` 的「环境引导自检」。dlltool 只在 Windows；Zig 只在 POSIX。
+ * 判据：见 \`rules/testing/execution-ci.md\` 的「环境引导自检」。dlltool 只在 Windows；Zig 只在 POSIX。
  * 约束：只写 \`target/test-scratch/\`（不入库）；不碰真实 \`.tools/\`、不碰外网、不起 Rust 安装。
  */
 

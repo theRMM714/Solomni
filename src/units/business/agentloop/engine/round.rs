@@ -206,7 +206,7 @@ fn note_repeat_failures(rounds: &[Round], views: &mut [ToolCallView]) {
 /// on_tool 在每个工具跑完后立刻回调（工具行与文本行因此天然有序）。
 /// 终止保证：超限后告知一次并强制收尾；其后再来 tool 信封按原文作答，不再执行。
 // 逐轮外送要的四个出口（分片 / 工具 / 逐轮 / 提示词）都是回调，收口成参数对象只是把参数挪个地方、
-// 并让"谁在什么时候拿到什么"更难读。这是有意的设计取舍（同 docs/testing/quality-isolation.md 的 allow 清单）。
+// 并让"谁在什么时候拿到什么"更难读。这是有意的设计取舍（同 rules/testing/quality-isolation.md 的 allow 清单）。
 #[allow(clippy::too_many_arguments)]
 pub fn converse_with(
     chat: &mut dyn Chat,

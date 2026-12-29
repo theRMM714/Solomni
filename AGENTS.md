@@ -61,11 +61,11 @@
 | 请求分类 | `rules/triage.md` |
 | 咨询或审查（不改项目） | `rules/consult.md` |
 | Git 与 CI | `rules/git.md` |
-| 单 agent 流程细则 | `docs/workflow/single-agent.md` |
-| 多 agent 流程细则 | `docs/workflow/multi-agent.md` |
-| 用户启动文档审计 / 治理 | `docs/workflow/docs-audit.md` |
-| 文档分层 / 术语 / 引用 | `docs/conventions.md` |
-| Rust 源码布局 / 格式 / 静态检查 / unsafe / 跨平台机制 / 依赖 | `docs/architecture/rust-dev.md` |
+| 单 agent 流程细则 | `rules/workflow/single-agent.md` |
+| 多 agent 流程细则 | `rules/workflow/multi-agent.md` |
+| 用户启动文档审计 / 治理 | `rules/workflow/docs-audit.md` |
+| 文档分层 / 术语 / 引用 | `rules/conventions.md` |
+| Rust 源码布局 / 格式 / 静态检查 / unsafe / 跨平台机制 / 依赖 | `rules/architecture/rust-dev.md` |
 | 全部单元与横向细则 | `docs/README.md` |
 
 新增根 `*.md` 必须进本表；临时工作清单按 `tests/gates/docs/root-router.js` 的白名单处理。

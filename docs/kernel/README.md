@@ -2,7 +2,7 @@
 
 > 定位：没有领域语义的机制库；不是层，是依赖图最底层的地基。
 > 效力：规范｜核对：2026-12-28｜依据：`crates/kernel/src/kernel/api.rs`、`crates/kernel/src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；机制与机制之间的层号在 `docs/kernel/mechanisms.yaml`（门禁 `tests/gates/structure/kernel-mechanisms.js`），分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；机制与机制之间的层号在 `docs/kernel/mechanisms.yaml`（门禁 `tests/gates/structure/kernel-mechanisms.js`），分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -204,11 +204,11 @@
 - **拉起宿主文件管理器只经 `kernel::api::reveal::reveal_in_folder`**：fire-and-forget 定位到目录（Windows `explorer.exe` / macOS `open` / 其余 `xdg-open`），前置判存在且是目录、拉起不看退出码（explorer 成功也退 1）；opener 不是产品子进程——不进进程账、不父死子亡，Unix 线程收尸。与 `run_to_end` 的分工：后者是「跑一个外部程序到结束并收输出」。
 - **文件工具不进内核**：`solomni-filetools`（`crates/filetools`）是产品无关的文件工具库与独立 CLI，`read` / `list` / `grep` / `diff` / `write` / `edit` / `patch` / `delete` / `move` 的命令与版本契约都在那里；写类命令复用 `solomni-fs` 的锁内事务，纯文本差异经 `solomni-diff`（`crates/diff`），不经过 agent 工具面（细节在 [../tools/tools-and-roles.md](../tools/tools-and-roles.md) 的「文件工具」）。
 - **策略不进内核**：能不能写、写什么内容归 `workbench`；版本语义归 `versions`；围栏与可达域归 `detail/confine`。内核只答「怎么安全地写、怎么安全地跑」。
-- 两个面各有一条门禁：`structure/fs-surface`（除 `crates/kernel/src/kernel/` 外不许 `std::fs` 变更原语与 `File::create` / `OpenOptions::new`）、`structure/process-surface`（除 `crates/kernel/src/kernel/` 外不许 `std::process::Command::new`）。判据在 `tests/gates/structure/`，清单见 [boundaries.md](../architecture/boundaries.md)。
+- 两个面各有一条门禁：`structure/fs-surface`（除 `crates/kernel/src/kernel/` 外不许 `std::fs` 变更原语与 `File::create` / `OpenOptions::new`）、`structure/process-surface`（除 `crates/kernel/src/kernel/` 外不许 `std::process::Command::new`）。判据在 `tests/gates/structure/`，清单见 [boundaries.md](../../rules/architecture/boundaries.md)。
 
 ## 改动本单元时必须同步
 
-- 共享形状（R6）一改，所有使用者同改；路径拼接规则见 `docs/architecture/rust-dev.md` 的「跨平台机制」（禁止把分隔符写进字符串）。
+- 共享形状（R6）一改，所有使用者同改；路径拼接规则见 `rules/architecture/rust-dev.md` 的「跨平台机制」（禁止把分隔符写进字符串）。
 - 平台专属代码本地不编译——`FencePlan` 字面量必须写全字段（跨平台字面量门禁，`crates/kernel/src/kernel/contracts/fence.rs`）；改围栏 → `tests/<平台>/` 探针。
 - 围栏的写后核对与回滚在 `crates/kernel/src/kernel/detail/acl/windows/verify.rs`、台账在 `crates/kernel/src/kernel/detail/ledger/windows/`：改落点形状（`GrantTarget`，`crates/kernel/src/kernel/detail/acl/windows/target.rs`）或台账字段时，`prepare_fence` / `release_fence` / `clean` / `clean_all` / `sweep_orphan_aces` 与按条处置（`catalog` / `restore_one` / `revoke_grant` / `remove_profile_one`）要一起改。
 - `clean` 与 `clean_all` 的分工：前者默认只撤按次 / 会话授权与 profile，保留 `scope=machine` 条目（测试每轮收尾不重写祖先 ACE），入口是 `--fence-clean-local`，只认一个产品根的台账、不扫全机 profile；后者连机器级一起撤，是 `--fence-clean` 的入口。夹具与单测 teardown 只能用前者（判据 `tests/windows/probes/container.rs` 的 `local_cleanup_only_releases_its_own_fixture`）。带机器级授权的路径不能按快照整体还原（会把机器级 ACE 一起抹掉），这些路径上的按次 ACE 走逐条精确撤销。

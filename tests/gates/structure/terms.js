@@ -1,5 +1,5 @@
 /**
- * 术语门禁：`docs/conventions.md` 是唯一口径，源码、提示词册、声明表、模块与文档跟着它写。
+ * 术语门禁：`rules/conventions.md` 是唯一口径，源码、提示词册、声明表、模块与文档跟着它写。
  * 判据：`BANNED` 里的词在扫描面内**一次都不许出现**；零豁免、没有基线文件可销账。
  *   收进来的条件：这个词没有任何一层是它的家——它把一个运行期概念和一个声明层概念揉在一起，
  *   读到的人分不清指哪个。只该改一条术语、其它场合仍然正确的词不进这张表。
@@ -15,7 +15,7 @@ const { rel } = require("../../lib/fsutil.js");
 const BANNED = [{ word: "席位", fix: "运行期的位置写「席」" }];
 
 /** 口径表：它必须能写剔除词，否则没人知道该写什么。 */
-const AUTHORITY = "docs/conventions.md";
+const AUTHORITY = "rules/conventions.md";
 /** 本文件：判据自己得写出被判的词。 */
 const SELF = "tests/gates/structure/terms.js";
 

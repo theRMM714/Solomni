@@ -77,7 +77,7 @@ node setup-dev.js        # 装齐开发环境：开发统一用**项目内**工�
 node setup-dev.js --check  # 只读校验：缺什么列什么，缺则非零退出
 node run-tests.js        # 质量门禁 + 全量测试（见 TESTING.md）
 node run-tests.js --skip-e2e  # 迭代时按门禁判一次（质量 job 模式，只省 L4）
-node dev.js test|fmt|clippy   # 本机开发回路：改一层验一层；cargo 只经入口跑，终端直敲先注入 env.js 环境（见 docs/testing/execution-ci.md 的「本机开发回路」）
+node dev.js test|fmt|clippy   # 本机开发回路：改一层验一层；cargo 只经入口跑，终端直敲先注入 env.js 环境（见 rules/testing/execution-ci.md 的「本机开发回路」）
 ```
 
 - 开发环境的**条目清单**是 [dev-tools.js](dev-tools.js)（唯一真相）：`setup-dev.js` 按它装，`run-tests.js` 按它查 / `env-skip`。
@@ -148,7 +148,7 @@ C++ 模块的产物不入库：创建会话前会按 `module.yaml` 的 `build:` 
 - 不是模块调度器：`tools` 每次任务起一次性进程、跑完即走；`services` 声明的常驻服务由核心按用户授权拉起，随会话租约回收。
 - 不是服务端：只绑 `127.0.0.1`，没有账号。
 
-**质量**：`node run-tests.js` 是唯一入口——T0 九项（步骤与 `env-skip` 口径见 [TESTING.md](rules/testing.md) 与 [docs/testing/levels.md](docs/testing/levels.md) 的 T0 生成段；查清单用 `--list`）+ 单元 +
+**质量**：`node run-tests.js` 是唯一入口——T0 九项（步骤与 `env-skip` 口径见 [TESTING.md](rules/testing.md) 与 [rules/testing/levels.md](rules/testing/levels.md) 的 T0 生成段；查清单用 `--list`）+ 单元 +
 跨平台集成 + 前端冒烟 + 端到端；平台围栏的真机探针由 PR 的 Windows / Linux CI 跑，macOS 由手动工作流按需跑（见 [TESTING.md](rules/testing.md)）。
 
 ## 文档指引
@@ -167,7 +167,7 @@ C++ 模块的产物不入库：创建会话前会按 `module.yaml` 的 `build:` 
 | 改代码（分层、端口、日志、提示词、落盘契约） | [ARCHITECTURE.md](docs/architecture.md) |
 | 写测试与验收（层级、替身、门禁、缺口账、CI） | [TESTING.md](rules/testing.md) |
 | 看任务受理、开工、PR 与闸门（单 / 多 agent） | [rules/change.md](rules/change.md) |
-| 看文档分层、术语与引用约定 | [docs/conventions.md](docs/conventions.md) |
+| 看文档分层、术语与引用约定 | [rules/conventions.md](rules/conventions.md) |
 | 看全部单元与横向细则 | [docs/README.md](docs/README.md) |
 | 仓库协作规则与文档路由 | [AGENTS.md](AGENTS.md) |
 

@@ -4,7 +4,7 @@
 > 效力：规范｜核对：2026-12-28｜依据：`tests/gaps.yaml`
 
 ## 适用与判据
-- 记缺口、定目录与命名、按验收清单收口时以本文为准（`docs/testing/gaps-acceptance.md`）。
+- 记缺口、定目录与命名、按验收清单收口时以本文为准（`rules/testing/gaps-acceptance.md`）。
 - 违反由 T0 结构审查（缺口账格式、孤儿测试；`tests/gates/structure/ledgers.js` / `targets.js`）与 CI 判定。
 
 ## 一、目录、目标与命名
@@ -62,7 +62,7 @@
 
 ## 三、给开发者与 agent 的工作方法
 
-1. 先阅读 [TESTING.md](../../rules/testing.md)（门户与路由）、[architecture/README.md](../architecture/README.md) 和相关模块契约。
+1. 先阅读 [TESTING.md](../testing.md)（门户与路由）、[architecture/README.md](../../docs/architecture/README.md) 和相关模块契约。
 2. 先判断测试属于 T0-T5 哪一类，不要把质量检查写成业务测试。
 3. 优先用工具取得事实：运行入口、查看报告、检查日志和 `gaps.yaml`。
 4. 纯逻辑先写 T1；端口替身和真实适配器补 T2；真实边界补 T3；平台机制补 T4；完整旅程补 T5。
@@ -103,4 +103,4 @@
 ## 路由
 - 入口与 CI：[execution-ci.md](execution-ci.md)
 - 测试层级与判定：[levels.md](levels.md)
-- 测试门户：[../../TESTING.md](../../rules/testing.md)
+- 测试门户：[../../TESTING.md](../testing.md)

@@ -143,7 +143,7 @@ impl AgentSession {
     }
 
     // 组合根注入的构造函数：参数天然多，收口成参数对象只是把参数挪个地方、并让装配更难读。
-    // 这是有意的设计取舍（见 docs/testing/quality-isolation.md 的 allow 清单），不是没修。
+    // 这是有意的设计取舍（见 rules/testing/quality-isolation.md 的 allow 清单），不是没修。
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         id: &str,
@@ -192,7 +192,7 @@ impl AgentSession {
 
     /// 从落盘事件重建（继续/回档历史会话用）。
     // 组合根注入的构造函数：参数天然多，收口成参数对象只是把参数挪个地方、并让装配更难读。
-    // 这是有意的设计取舍（见 docs/testing/quality-isolation.md 的 allow 清单），不是没修。
+    // 这是有意的设计取舍（见 rules/testing/quality-isolation.md 的 allow 清单），不是没修。
     #[allow(clippy::too_many_arguments)]
     pub fn restore(
         id: &str,

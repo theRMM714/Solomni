@@ -5,7 +5,7 @@
 
 ## 适用与判据
 - 改代码前先读本文；单元种类与依赖方向以本文为准，违规由 T0 结构审查判定（`tests/gates/structure/units.js`、`dependency.js`、`kernel-mechanisms.js`），零豁免。
-- 本文只回答「能依赖谁」。成环由 `dependency.js` 的强连通分量判，端口归属见 [ports.md](ports.md)，值形状见 [boundaries.md](boundaries.md)。
+- 本文只回答「能依赖谁」。成环由 `dependency.js` 的强连通分量判，端口归属见 [ports.md](../../docs/architecture/ports.md)，值形状见 [boundaries.md](boundaries.md)。
 
 ## 一、方向由三件事实组成
 
@@ -30,7 +30,7 @@ kernel：crate，不在单元图里，只被依赖
 - 静态图源在 [overview.json](overview.json)：拓扑与本表同源，改图只改它，再用 archify 导出（`archify export-svg architecture docs/architecture/overview.json <输出.svg> --theme light --quality showcase --repo-root .`，archify 是外部工具，不在本仓依赖内）。细到每个单元与每条边的矩阵、以及门禁问题清单在结构审查产物 `Structure.html`（`node tests/gates/structure/graph.js` 生成，不入库）。
 
 - **种类是单元的事实，不是按依赖深度算出来的名次**：`pure` 的判据是内容（无 IO、无状态、无端口、可穷举测试），`mechanism` 与 `usecase` 的判据是有没有自己的流程（见下文第五节）。深度（`depthsOf`）只回执，不参与判据。
-- 路径只编码**角色**，不编码种类：`pure` 的单元住 `src/units/pure/<单元>/`，盘主单元住 `src/units/resource/<单元>/`，其余业务单元住 `src/units/business/<单元>/`，顶层不再有平铺单元——`business` 同时住 `mechanism` 与 `usecase`，正是「桶不编码种类」的证据。三个桶各自双向判：`src/units/pure/` 下的目录必须正好是 `pure`（`units.js` 的 `shapeProblems`）；`src/units/resource/` 只收盘主，盘面归属由主人表判（`tests/gates/structure/disk-owners.js`，口径见 [io.md](io.md)）；每个单元恰好住一个桶（`tests/gates/structure/unit-buckets.js`）。门禁认单元名一律走 `tests/gates/structure/unitpath.js`（`unitOfPath` / `unitOfModule` / `unitDir` / `BUCKETS`），禁止位次假设。
+- 路径只编码**角色**，不编码种类：`pure` 的单元住 `src/units/pure/<单元>/`，盘主单元住 `src/units/resource/<单元>/`，其余业务单元住 `src/units/business/<单元>/`，顶层不再有平铺单元——`business` 同时住 `mechanism` 与 `usecase`，正是「桶不编码种类」的证据。三个桶各自双向判：`src/units/pure/` 下的目录必须正好是 `pure`（`units.js` 的 `shapeProblems`）；`src/units/resource/` 只收盘主，盘面归属由主人表判（`tests/gates/structure/disk-owners.js`，口径见 [io.md](../../docs/architecture/io.md)）；每个单元恰好住一个桶（`tests/gates/structure/unit-buckets.js`）。门禁认单元名一律走 `tests/gates/structure/unitpath.js`（`unitOfPath` / `unitOfModule` / `unitDir` / `BUCKETS`），禁止位次假设。
 - **`pure` 的判据是「无 IO、无状态、无端口、可穷举测试」**，不是「没有业务语义」。权限判定、工具名这类有领域词但全部可穷举的规则就该是 `pure`；否则它们无家可归，只能被各切片复制一遍（违反 R13）。纯单元按**概念**切（registry-model、permission、tool_names），不按类型切；内容判据由 `tests/gates/structure/units.js` 的 `pureProblems` 机器判定。
 - **`mechanism` 与 `usecase` 的区别是「有没有流水线」**：`mechanism` 持有状态或与外界打交道（存储、进程、通道、登记处）；`usecase` 是一个用例一条流程（session_ops、lifecycle、turn…），流程、事务、补偿留在用例，适配器只做翻译与一行调用。
 
@@ -54,7 +54,7 @@ kernel：crate，不在单元图里，只被依赖
 - **形状（硬判）**：三种种类都不许空；盘上每个单元都要登记种类，表里的单元都要有目录；`kernel` 不入本表。
 - **改种类 = 改架构地位**：写进 PR 说明理由即可，没有 `--write`，也不存在「声明不等于重算就失败」——种类是人拍的架构决定，不按依赖深度自动推导。
 - 只回执不判红的两类：高度（按全图现算的深度）、扇出（不设预算，数字说明这个单元在替多少个单元装配）、纯转发边（只 `pub use` 再导出，不算真依赖）。
-- **同种类互用只有两种正当处置**：合并成一个单元，或把被引的形状下沉到更内的种类。跨种类仍然先问端口反转（消费方声明、实现方在组合根装配，见 [ports.md](ports.md)）。
+- **同种类互用只有两种正当处置**：合并成一个单元，或把被引的形状下沉到更内的种类。跨种类仍然先问端口反转（消费方声明、实现方在组合根装配，见 [ports.md](../../docs/architecture/ports.md)）。
 
 ## 三、`pure` 的内容判据
 
@@ -80,10 +80,10 @@ kernel：crate，不在单元图里，只被依赖
 - 「用哪个供应商 / 模型」是**策略**（`registry` 的解析链决定）；「怎么建通道」是**机制**（llm 的 `detail`）。两者不互换。
 
 ## 五、单元与子业务的分工
-- 单元是**登记种类与门禁的单位**（`units.yaml` 一行一个，扇出与高度按它算，`src/units/<桶>/<单元>/` 与 `src/units/<桶>/<单元>.rs` 成对出现；`pure` 必须住 `pure`、盘主必须住 `resource`、其余住 `business`，见上文与 [io.md](io.md)）。
+- 单元是**登记种类与门禁的单位**（`units.yaml` 一行一个，扇出与高度按它算，`src/units/<桶>/<单元>/` 与 `src/units/<桶>/<单元>.rs` 成对出现；`pure` 必须住 `pure`、盘主必须住 `resource`、其余住 `business`，见上文与 [io.md](../../docs/architecture/io.md)）。
 - 子业务是**业务功能的垂直切分**：`<单元>/<子业务>/`、`docs/<子业务>/`、`src/tests/<子业务>.rs` 都按它走（R10）。
 - 合并单元只搬目录、不改子业务内部的分区与 `super::` 语义；单元不写实现，只声明子业务。
-- **状态不参与种类**：种类只回答「能依赖谁」，状态归谁见 [state.md](state.md)。
+- **状态不参与种类**：种类只回答「能依赖谁」，状态归谁见 [state.md](../../docs/architecture/state.md)。
 
 ## 六、kernel 内部的机制分层（第二张表）
 - 地基库内部也是依赖图，不是一坨平的文件：内部按**机制**切，一个机制管一种机制——`contracts/<名>`（共享形状）、`domain/<名>`（纯逻辑）、`detail/<名>`（实现）、`ports`（全项目共享的出站面）。机制对机制**只许严格向下**，同层互依赖一律判红（`docs/kernel/mechanisms.yaml`、`tests/gates/structure/kernel-mechanisms.js`）。
@@ -91,7 +91,7 @@ kernel：crate，不在单元图里，只被依赖
 - 判据五条与单元种类同口径，但层要显式报出：① 盘上每个机制都要在表里归层，表里的机制也要在盘上；② 依赖边只许从高层指向低层；③ 声明层号 == 按现有依赖重算的层号；④ 机制之间不许成环——成环时只报环路径，不拿层号糊过去；⑤ 内核内部只走机制路径，`crates/kernel/src/kernel` 下（除 `api/` 面自身）出现 `kernel::api` 判红（面是给外面的，绕道面会让机制边隐形）。
 - 机制表与单元种类表的一处刻意差别：机制层号是**事实缓存**，动过一条边就 `node tests/gates/structure/kernel-mechanisms.js --write` 重算全表；单元种类是**架构决定**，只许人改。
 - 跨机制的常设例外只有 `ports`（R12）：全项目共享的出站端口面，由各机制实现，不参与「谁依赖谁」的业务推导；它自己只依赖共享形状。
-- 机制表只说机制与层号，不替代逐文件职责：[unit-map.md](../kernel/unit-map.md) 仍由 `tests/gates/structure/map.js` 双向比对。
+- 机制表只说机制与层号，不替代逐文件职责：[unit-map.md](../../docs/kernel/unit-map.md) 仍由 `tests/gates/structure/map.js` 双向比对。
 
 ## 七、入口内部的段（第三张表）
 - 入口也按依赖排段，不止「最外层、什么都不许依赖我」这一条：`docs/entry/layers.yaml` 一行一个**模块**（`src/entry` 下的文件名/目录名，编排根单列成 `main`；`src/entry.rs` 只放 mod 声明，不参与分层），四段——值层（`root` / `toolchains` / `probes`）→ 判定层（`startup` / `portable`）→ 装配层（`assembly` / `web` / `args`）→ 编排层（`main`）（`tests/gates/structure/entry-tiers.js`）。
@@ -109,8 +109,8 @@ kernel：crate，不在单元图里，只被依赖
 
 ## 路由
 - 业务边界判据、硬要求 R1–R20 与 T0 判据清单：[boundaries.md](boundaries.md)
-- 端口画在哪：[ports.md](ports.md)
-- 状态与落盘契约、日志、提示词册：[state.md](state.md)
+- 端口画在哪：[ports.md](../../docs/architecture/ports.md)
+- 状态与落盘契约、日志、提示词册：[state.md](../../docs/architecture/state.md)
 - 注释契约：[comments.md](comments.md)
 - Rust 源码布局、格式、静态检查与跨平台机制：[rust-dev.md](rust-dev.md)
-- 单元清单与职责：[docs/README.md](../README.md) 的单元表
+- 单元清单与职责：[docs/README.md](../../docs/README.md) 的单元表

@@ -2,7 +2,7 @@
 
 > 定位：系统维护与自检——把「这台机器能承载什么、占了多少钱、缺什么、怎么清」做成一份可执行的结论，供启动相命令与 Web 共用。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/system/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -53,7 +53,7 @@
 - `各单元的 commands.yaml` → 命令名、分组、参数声明与确认门槛；装配期由 `src/entry/assembly_boot.rs` 的 `command_ops` 对声明做硬失败自检，表与两处分派的对齐由 `src/tests/commands.rs` 锁死。
 - `src/entry/assembly.rs` → `SystemDeps` 的装配；新增端口注入只在这里落一次。
 - `docs/entry/README.md` → 组合根不再执行产品命令；启动相清单以本页与命令表为准。
-- 测试缺口：本单元是业务单元，缺口记在 `tests/gaps.yaml`；格式见 [docs/testing/gaps-acceptance.md](../testing/gaps-acceptance.md) 的「缺口账」。
+- 测试缺口：本单元是业务单元，缺口记在 `tests/gaps.yaml`；格式见 [rules/testing/gaps-acceptance.md](../../rules/testing/gaps-acceptance.md) 的「缺口账」。
 
 ## 本目录
 

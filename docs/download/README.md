@@ -2,7 +2,7 @@
 
 > 定位：产品下载的唯一入口：候选源、测速排序、通用下载引擎的装配和逐行回执。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/download/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -25,7 +25,7 @@
 
 ## 改动本单元时必须同步
 
-- 改 `api::Download` 或 `ports::Engine` → [docs/architecture/ports.md](../architecture/ports.md) 与 [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵。
+- 改 `api::Download` 或 `ports::Engine` → [docs/architecture/ports.md](../architecture/ports.md) 与 [rules/testing/doubles.md](../../rules/testing/doubles.md) 的端口矩阵。
 - 改来源顺序或镜像写法 → [docs/provision/README.md](../provision/README.md) 与 `src/tests/detail/download.rs` 的候选源用例。
 - 改 `.staging/downloads` 或失败清理规则 → [docs/content/README.md](../content/README.md) 的落点表与 `src/tests/detail/download.rs` 的稳定暂存用例。
 

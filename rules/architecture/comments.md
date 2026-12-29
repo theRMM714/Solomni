@@ -53,11 +53,11 @@
 
 - 连续 `//` ≤ 2 行、单行 ≤ 150 字；中间不许空行，后面必须紧跟代码（成段说明属于文件头或 `///`）；
 - 契约、边界、机制位置这类信息只能进文件头或条目的 `///`；
-- unsafe 块必须紧邻块前写 `// SAFETY:` 行注释论证安全前提（`docs/architecture/rust-dev.md` 的「unsafe 与平台分叉」）；块注释不算，文件头不能替代。
+- unsafe 块必须紧邻块前写 `// SAFETY:` 行注释论证安全前提（`rules/architecture/rust-dev.md` 的「unsafe 与平台分叉」）；块注释不算，文件头不能替代。
 - 禁块注释 `/* */`（判定按词法：字符串、glob、散文里的 `/*` 不算）；
 - 历史措辞（曾经 / 原来 / 旧版 / 旧实现 / 改成 / 先是 / 后来 / 以前 / 与旧逻辑）与显式待办标记（TODO / FIXME / 待补）一律不许出现（`node run-hygiene.js`）。<!-- hygiene-ignore -->
 - 词表只收**叙事性**词：领域词（`临时 agent`、`后续片段`、`本地遗留`、`暂未暴露`）不算——它们描述的是当前状态。
-- 全仓同类措辞由 `run-hygiene.js` 的语义卫生只报（见 `docs/testing/quality-isolation.md`），不进门禁。
+- 全仓同类措辞由 `run-hygiene.js` 的语义卫生只报（见 `rules/testing/quality-isolation.md`），不进门禁。
 
 ## 五、强制方式（零豁免）
 
@@ -70,5 +70,5 @@
 
 ## 路由
 - 硬要求清单 R1–R20：[boundaries.md](boundaries.md)
-- 各单元文件的职责与落点：[../README.md](../README.md)
+- 各单元文件的职责与落点：[../README.md](../../docs/README.md)
 - 质量与隔离的取舍：[../testing/quality-isolation.md](../testing/quality-isolation.md)

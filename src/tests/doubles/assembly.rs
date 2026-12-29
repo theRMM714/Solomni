@@ -1,7 +1,7 @@
 //! 目的：装配组合根——把替身装进各入站面与核心，和生产的接线同一条路。
 //! 管：入站面工厂、核心装配的各种变体、agent 登记辅助。
 //! 不管：替身实现（各 `*.rs`）。
-//! 联动：`src/units/business/runtime/service/` 与 `docs/testing/doubles.md`。
+//! 联动：`src/units/business/runtime/service/` 与 `rules/testing/doubles.md`。
 
 use super::*;
 
@@ -221,7 +221,7 @@ pub(crate) fn test_modules_store_with_trust(
     )
 }
 
-/// 目的：登记一个 agent（测试装配用）：**校验用的模块清单由调用方取一份**交给登记处——清单归 modules，登记处只认事实（见 docs/architecture/boundaries.md 的「三分法」）。
+/// 目的：登记一个 agent（测试装配用）：**校验用的模块清单由调用方取一份**交给登记处——清单归 modules，登记处只认事实（见 rules/architecture/boundaries.md 的「三分法」）。
 pub(crate) fn agent_upsert(
     core: &mut Core,
     name: &str,

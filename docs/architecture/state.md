@@ -10,14 +10,14 @@
 - 会话身份与历史视图归 `session_model`、转录落盘归 `conversation` 的 `session`、回合运行态归 `turn_state`、一席的会话本体归 `agentloop`、构建状态归 `builds`、空间台账归 `storage`；别的单元读写只能经该单元的 `api`，不直接读对方文件（R1 / R4，判据在 `tests/gates/structure/dependency.js`）。
 - **跨层共享的形状有唯一家**（R6）：`kernel` 只托管端口载荷（`ToolOutcome` / `Ask`；`SessionId` 在 `session_model`），不含端口的产品词汇归 `pure` 单元（`exec_model` 的 `Side` / `TargetSpec` / `JobState`）；`kernel` 不解释业务语义、不构造业务决策与面向用户的文案；业务自己的入参 / 出参留在本单元 `api`。
 - **持状态的单元只能写自己的状态**；别人的状态只经 `api` 拿（`src/units/business/runtime/service/core.rs` 只持有 `turn_state` / `session_model` / `session_ops` / `lifecycle` 等单元的入站对象并薄转发，不代写它们的状态）。
-- 状态归谁的三条判据（有不变式的参与方 / 依赖图上最高的使用方 / owner 的派生值）见 [boundaries.md](boundaries.md)。
+- 状态归谁的三条判据（有不变式的参与方 / 依赖图上最高的使用方 / owner 的派生值）见 [boundaries.md](../../rules/architecture/boundaries.md)。
 
 ## 二、落盘契约
 - **转录即状态**：会话内容是只追加的流水；内存与落盘不一致时**以流水为准**。
 - **能重建的不落盘**：视图、索引、账本缓存与执行计划是派生物，重启后由真相重建；写盘只写派生不出来的事实。
 - **落盘路径相对根派生**：一律用 `PathBuf` 组件拼接、不写机器绝对路径（R9）；布局名字集中在 `src/units/pure/layout/domain.rs`，不散写字符串。
 - **两个根**：安装根 = 随包分发的只读内容（`modules/` 源码、`bin/`、`prompts/`、`systools/`、`locales/`、`guest.yaml`）；数据根 `data/` = 产品全部可变状态（`data/.home` 登记处、`data/state` 台账、`data/logs`、`data/session`、`data/workspaces`、`data/.vm`、`data/modules`、`data/runtimes`）。`data/.home` 这块盘**只有一个主人**：`home` 单元的 `Home` 入站面（清单 / 读 / 原子写 / 私密权限）；内容形态与解码仍在各业务单元。[home/README.md](../home/README.md) `data/session` 同样只有一个主人：`sessions` 单元（会话根 + 存在性），内部布局仍在 `conversation`；共享区、版本库与会话树是**另一块盘** `data/workspaces`，主人是 `workspace` 单元（工作区记录 + 建 / 加入 / 清点 / 删 + 树布局）。[sessions/README.md](../sessions/README.md) [workspace/README.md](../workspace/README.md) `data/.vm` 的**落点拼法**归 `vmstore` 单元（卷 / 锁 / 下载缓存 / 可写层 / 构建状态 / 虚拟根 / 引擎 / 台账 / 回收状态），读写与判据仍在各用盘单元的 detail。[vmstore/README.md](../vmstore/README.md)`data/modules` 与 `data/runtimes` 归 `content` 单元：模块私有区（`data/modules/<id>/userdata`）的确保存在与运行包根 / 槽位（`data/runtimes/<id>/<version>` 的 `package.yaml` + `install.json`，安装隐藏工作区 `.staging` / `.trash` / `.install.lock`）的落点都在它这里；包库扫描归 `catalog::packages`（两层布局，旧平铺拒收），源码树 `modules/<id>` 里不再长数据。[content/README.md](../content/README.md) 安装根里的随包只读内容（`prompts/`、`systools/`、`locales/`）归 `assets` 单元：落点、固定文档清单与读法都在它这里，业务单元不再自己拼目录。[assets/README.md](../assets/README.md) `data/` 整块由 `.gitignore` 忽略，只留 `data/.gitkeep` 保住投放口；介质名不散写、一块盘一个主、根目录不留旧位置，分别由 `tests/gates/structure/resource-names.js` / `disk-owners.js` / `root-entries.js` 判。
-- 含机器路径的内容不进仓库（R9）；对外书写用 `/`，见 [rust-dev.md](rust-dev.md) 的跨平台机制。
+- 含机器路径的内容不进仓库（R9）；对外书写用 `/`，见 [rust-dev.md](../../rules/architecture/rust-dev.md) 的跨平台机制。
 - **改布局同次改三处**：`docs/<单元>/unit-map.md`、本文对应节与 [../../AGENTS.md](../../AGENTS.md) 的「文档路由」（R8）。
 - **权限与围栏**：策略在 `src/units/business/tools/domain/fence.rs`，机制与落点在 `crates/kernel/src/kernel/detail/confine/`；规则见 [../permission/README.md](../permission/README.md)，平台差异见 [../kernel/README.md](../kernel/README.md) 的「围栏落点：必要与可选」。
 

@@ -494,7 +494,7 @@ fn broken_mechanism_refuses_execution_instead_of_degrading() {
     );
 }
 
-// ---------- 真实工具进程（T2 真实适配器边界；见 docs/testing/doubles.md 的 ProcessRunner 行） ----------
+// ---------- 真实工具进程（T2 真实适配器边界；见 rules/testing/doubles.md 的 ProcessRunner 行） ----------
 /// 已构建的产品可执行文件（守门进程就是它自己）：`cargo build` 之后才存在；没有就如实跳过。
 /// 门禁用 SOLOMNI_TEST_BIN 直接给路径（cargo check/clippy 可能移走 uplift 的副本）；单跑 cargo test 时按 target 布局找。
 fn built_exe() -> Option<PathBuf> {

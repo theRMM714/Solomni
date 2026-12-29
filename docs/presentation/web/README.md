@@ -2,7 +2,7 @@
 
 > 定位：本地 HTTP + WebSocket（附长轮询替代通道）；路由目录是机器比对的锚点。
 > 效力：规范｜核对：2026-12-28｜依据：`src/presentation/web/routes.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../architecture/direction.md)，业务边界判据见 [boundaries.md](../../architecture/boundaries.md)，测试规范见 [TESTING.md](../../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -74,7 +74,7 @@
 - 改令牌、字号阶梯、间距或对比度配对 → 同改 `tokens.smoke.cjs`（5 档字号严格递增且 `--fs-base: 16px`、`--sp-*` 是 4 的倍数、颜色令牌为不透明 hex、未引用令牌失败、54 组对比度、表面阶梯与结构描边守卫）；改组件外观 → 同步 `src/presentation/web/assets/dev/gallery.js` 的对应分区并跑 `src/presentation/web/assets/dev/gallery.smoke.cjs`。
 - 改说明文案 → 落进该功能的 `copy.js`（`lead` / `detail` / `safety` 三段），跑 `copy.smoke.cjs`；说明只进 ⓘ 帮助弹层，不要贴回字段下面常显。
 - 增删或移动前端模块 → 依赖方向由 `tests/gates/structure/webLayers.js` 判定（`structure/web-layers`），并跑 `node run-tests.js` 的 `frontend-smoke`；分区职责改完同步本页与 [`unit-map.md`](unit-map.md)。
-- 测试缺口：本单元是适配器、不是业务单元，没有独立的缺口账；缺口记在 `tests/gaps.yaml`；格式见 [docs/testing/gaps-acceptance.md](../../../docs/testing/gaps-acceptance.md) 的「缺口账」。
+- 测试缺口：本单元是适配器、不是业务单元，没有独立的缺口账；缺口记在 `tests/gaps.yaml`；格式见 [rules/testing/gaps-acceptance.md](../../../rules/testing/gaps-acceptance.md) 的「缺口账」。
 
 ## 本目录
 

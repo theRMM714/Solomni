@@ -1,7 +1,7 @@
 # 平台端到端的步骤体（组合动作）：test.yml 的 e2e 矩阵（经 .github/workflows/e2e.yml）与 macos.yml 的单车道共用这一份实现。
 # 调用方负责 checkout 与 setup-node；本动作包含缓存恢复 / 保存、浏览器依赖、工具链安装、L4 端到端与报告产物。
 # reuse-workspace=true 供 macOS 单车道使用：同一 job 前面已跑过质量步骤，缓存 / npm 依赖 / 工具链已就绪，不再重复恢复与安装。
-# 契约见 docs/testing/execution-ci.md。
+# 契约见 rules/testing/execution-ci.md。
 name: 平台端到端步骤
 description: 平台端到端（HTTP + 浏览器）的可复用步骤体
 
@@ -51,7 +51,7 @@ runs:
         OS_KEY: ${{ inputs.oskey }}
       run: mkdir -p "platform/${OS_KEY}/cargo"
 
-    # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
+    # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 rules/testing/execution-ci.md）。
     # 恢复可跨 ref（PR 读 main 的缓存）；未命中时按当前 ref 保存，PR 同一 ref 的重跑可直接复用。
     - name: 恢复依赖与编译产物缓存（clean 时跳过）
       id: cargo-cache
