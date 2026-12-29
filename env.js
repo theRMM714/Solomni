@@ -1008,16 +1008,21 @@ async function installWinlibs() {
   log("portable MinGW ready: " + WINLIBS_BIN);
 }
 
+/** 目的：rustup-init 的公共参数——minimal profile（rustc / cargo / rust-std），组件由 setup-dev 按清单显式补。 */
+function rustupInitArgs() {
+  return ["-y", "--profile", "minimal", "--no-modify-path"];
+}
+
 async function installRust(opts) {
   const yes = !!(opts && opts.yes);
   log("Rust toolchain not found inside the project (system-wide installs are ignored by design).");
-  const ans = await ask("Install Rust into the project now via rustup (about 500 MB, once)? [y/N] ", { yes });
+  const ans = await ask("Install Rust into the project now via rustup (minimal profile, once)? [y/N] ", { yes });
   if (ans === null) {
     die("no interactive terminal to ask for consent; nothing installed. Manual: install Rust with RUSTUP_HOME=" +
       P_RUSTUP + " CARGO_HOME=" + P_CARGO + ", or re-run with --yes.");
   }
   if (ans.trim().toLowerCase() !== "y") die("aborted. Re-run and answer y to install Rust inside the project.");
-  log("installing Rust (project-local, a few hundred MB, once; nothing written outside the project)...");
+  log("installing Rust (project-local, minimal profile, once; nothing written outside the project)...");
   fs.mkdirSync(PLATFORM_DIR, { recursive: true });
   const installEnv = Object.assign({}, process.env, { RUSTUP_HOME: P_RUSTUP, CARGO_HOME: P_CARGO });
   if (IS_WIN) {
@@ -1026,12 +1031,12 @@ async function installRust(opts) {
     fs.mkdirSync(TOOLS, { recursive: true });
     if (!download(link("rustup.init.windows"), initExe)) die("rustup-init download failed. Check network / proxy.");
     const init = spawnSync(initExe,
-      ["-y", "--default-toolchain", "stable-x86_64-pc-windows-gnu", "--no-modify-path"],
+      rustupInitArgs().concat(["--default-toolchain", "stable-x86_64-pc-windows-gnu"]),
       { stdio: "inherit", env: installEnv });
     if (init.status !== 0) die("rustup install failed.");
   } else {
     const r = spawnSync("sh",
-      ["-c", "curl --proto '=https' --tlsv1.2 -sSf " + link("rustup.init.unix") + " | sh -s -- -y --no-modify-path"],
+      ["-c", "curl --proto '=https' --tlsv1.2 -sSf " + link("rustup.init.unix") + " | sh -s -- " + rustupInitArgs().join(" ")],
       { stdio: "inherit", env: installEnv });
     if (r.status !== 0) die("rustup install failed. Check network / curl availability.");
   }
@@ -1841,6 +1846,6 @@ async function main() {
 
 // 只导出入口层（dev.js / setup-dev.js / start.js / 门禁的 tests/lib/proc.js）真正用到的这些；
 // 路径常量、下载与安装细节是这个文件自己的实现。readToolchainDep / installIdentity 供自检钉住跨语言身份口径。
-module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, osKey: OS_KEY, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile, devZigDep, devZigReady, ensureDevZig, devCrateDep, devCrateReady, ensureDevCrate, crossCC, meetsRustVersion, requiredRustVersion };
+module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, osKey: OS_KEY, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile, devZigDep, devZigReady, ensureDevZig, devCrateDep, devCrateReady, ensureDevCrate, rustupInitArgs, crossCC, meetsRustVersion, requiredRustVersion };
 
 if (require.main === module) main();

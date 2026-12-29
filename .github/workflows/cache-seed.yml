@@ -79,12 +79,13 @@ jobs:
             .tools/zig
           key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ steps.toolchain-key.outputs.key }}
 
-      - name: 装齐项目内开发工具链（env.js + setup-dev）
+      # 与 quality 车道同一口径：--required-only 只装必装项（工具链缓存内容与 PR 车道一致）。
+      - name: 装齐项目内开发工具链（env.js + setup-dev 必装项）
         shell: bash
         run: |
           set -euo pipefail
           node env.js setup --yes
-          node setup-dev.js --yes
+          node setup-dev.js --yes --required-only
 
       - name: 保存项目内工具链缓存（仅 main 未命中时）
         if: ${{ github.ref == 'refs/heads/main' && steps.toolchain-key.outcome == 'success' && steps.toolchain.outputs.cache-hit != 'true' }}

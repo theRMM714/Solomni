@@ -1283,11 +1283,23 @@ async function devCrateCases() {
   }
 }
 
+/** 目的：钉住 rustup-init 走 minimal profile——组件由 setup-dev 按清单显式补，不下载门禁用不到的 rust-docs 等。 */
+function rustupProfilePin() {
+  const envLayer = require(path.join(ROOT, "env.js"));
+  const args = envLayer.rustupInitArgs();
+  assert.ok(args.includes("-y"), "要非交互：" + args.join(" "));
+  const pi = args.indexOf("--profile");
+  assert.ok(pi >= 0 && args[pi + 1] === "minimal", "rustup-init 必须 minimal profile：" + args.join(" "));
+  assert.ok(args.includes("--no-modify-path"), "不动系统 PATH：" + args.join(" "));
+  console.log("PASS rustup-profile");
+}
+
 if (!IS_WIN) {
   // Windows 的 MinGW 用例不适用；POSIX 走 Zig cc 自举用例（本地夹具，不连外网）。
   await runPosixCases();
   toolchainIdentityPin();
   rustVersionGateSelfCheck();
+  rustupProfilePin();
   await toolchainInstallCases();
   await devCrateCases();
   toolchainInjectionSelfCheck();
@@ -1299,6 +1311,7 @@ if (!IS_WIN) {
   for (const c of CASES) await runCase(c);
   toolchainIdentityPin();
   rustVersionGateSelfCheck();
+  rustupProfilePin();
   await toolchainInstallCases();
   await devCrateCases();
   toolchainInjectionSelfCheck();
