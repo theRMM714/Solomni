@@ -2,7 +2,7 @@
 
 > 定位：`data/.home` 这块盘的唯一主人——哪几份登记处文档能存在、怎么读、怎么写（原子、私密）。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/resource/home/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -47,7 +47,7 @@
 ## 改动本单元时必须同步
 
 - 新增 / 改动 `Doc` → 消费方解码（`catalog` 各子业务）与 [registry/README.md](../registry/README.md)、[secrets/README.md](../secrets/README.md)、[modules/README.md](../modules/README.md) 的落盘路径描述。
-- 改动端口形状 → [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵。
+- 改动端口形状 → [rules/testing/doubles.md](../../rules/testing/doubles.md) 的端口矩阵。
 - 盘面布局改动的唯一权威是 `src/units/pure/layout/domain.rs` 与 [state.md](../architecture/state.md)；本页不重复常量。
 
 ## 本目录

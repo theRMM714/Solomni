@@ -2,7 +2,7 @@
 
 > 定位：产品侧版本化适配——把工作区/会话/沙箱映射到 `work` 一级资源，并暴露 `work_*` 工具与视图。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/versions/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；目录在哪儿问 [`docs/workspace`](../workspace/README.md)；版本控制语义在 [`crates/work/README.md`](../../crates/work/README.md)；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；目录在哪儿问 [`docs/workspace`](../workspace/README.md)；版本控制语义在 [`crates/work/README.md`](../../crates/work/README.md)；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -46,7 +46,7 @@
 - `tests/specs/versions.yaml` → 用例声明的文件清单与用例名。
 - `docs/tools/tools-and-roles.md` → `work_*` 工具回执与授权口径。
 - `crates/work/README.md` → 版本控制语义 / CLI / 后端契约变更。
-- `docs/workflow/single-agent.md` 与 `各单元的 commands.yaml` → `session work` 已移除，`solomni work` 是独立资源。
+- `rules/workflow/single-agent.md` 与 `各单元的 commands.yaml` → `session work` 已移除，`solomni work` 是独立资源。
 
 ## 本目录
 

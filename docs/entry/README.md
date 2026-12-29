@@ -2,7 +2,7 @@
 
 > 定位：根——启动程序、组合根、内部协议探针、围栏守门进程与长驻子进程守门进程；依赖图最外层，不是业务层。
 > 效力：规范｜核对：2026-12-28｜依据：`src/main.rs`、`docs/entry/layers.yaml`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -96,12 +96,12 @@
 ## 改动本单元时必须同步
 
 - 便携维护（`--setup`）的行为一改 → 同步 `docs/system/`（实现在 `system` 单元）、本页的启动期对账说明（`src/entry/portable.rs`）、[docs/permission/README.md](../permission/README.md) 与 `tests/gaps.yaml` 的平台缺口。
-- 新增端口 / 适配器 → 改 `src/entry/assembly.rs` 装配；新增探针或隐藏模式 → 同步本页、`docs/entry/unit-map.md` 与 [docs/testing/execution-ci.md](../testing/execution-ci.md)。
+- 新增端口 / 适配器 → 改 `src/entry/assembly.rs` 装配；新增探针或隐藏模式 → 同步本页、`docs/entry/unit-map.md` 与 [rules/testing/execution-ci.md](../../rules/testing/execution-ci.md)。
 - 新增或改产品命令 → 改 `各单元的 commands.yaml`；操作数解析在 `crates/cli/src/op.rs`（声明派生），执行分派在 `src/presentation/cli/boot.rs`（启动相，经 `system` 能力）与 `src/presentation/cli.rs`（转录相），一致性由 `src/tests/commands.rs` 锁死。
 - 路由目录的机器比对在 `src/tests/routes.rs` ↔ [docs/presentation/contracts.md](../presentation/contracts.md)。
 - 启动对账或进程账字段一改 → 同步 [kernel 的「长驻子进程的账与回收」](../kernel/README.md) 与本页的呈现说明。
 - 新增 / 删除 / 移动 `src/entry/` 下的文件或改内部依赖 → 同步 [`units.yaml`](units.yaml) 与 [`unit-map.md`](unit-map.md)：前者按模块归段（同段不许互相依赖），后者逐文件对账。
-- 测试缺口：本单元是组合根、不是业务单元，没有独立的缺口账；缺口记在 `tests/gaps.yaml`；格式见 [docs/testing/gaps-acceptance.md](../testing/gaps-acceptance.md) 的「缺口账」。
+- 测试缺口：本单元是组合根、不是业务单元，没有独立的缺口账；缺口记在 `tests/gaps.yaml`；格式见 [rules/testing/gaps-acceptance.md](../../rules/testing/gaps-acceptance.md) 的「缺口账」。
 
 ## 本目录
 

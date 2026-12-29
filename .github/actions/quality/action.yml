@@ -1,6 +1,6 @@
 # 平台质量与单元的步骤体（组合动作）：test.yml 的 quality 矩阵（经 .github/workflows/quality.yml）与 macos.yml 的单车道共用这一份实现。
 # 调用方负责 checkout 与 setup-node；本动作包含下载 guest CLI、缓存恢复 / 保存、工具链安装、门禁、平台探针与报告产物。
-# 契约见 docs/testing/execution-ci.md。
+# 契约见 rules/testing/execution-ci.md。
 name: 平台质量与单元步骤
 description: 平台质量门禁、单元测试与平台探针的可复用步骤体
 
@@ -88,7 +88,7 @@ runs:
         OS_KEY: ${{ inputs.oskey }}
       run: mkdir -p "platform/${OS_KEY}/cargo"
 
-    # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
+    # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 rules/testing/execution-ci.md）。
     # 恢复可跨 ref（PR 读 main 的缓存）；未命中时按当前 ref 保存，同一 ref 的重跑可直接复用。
     - name: 恢复依赖与编译产物缓存（clean 时跳过）
       id: cargo-cache
@@ -133,7 +133,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        # 改前的原生状态：这是「受影响面」的机器凭证，不是散文断言（口径见 docs/testing/execution-ci.md）。
+        # 改前的原生状态：这是「受影响面」的机器凭证，不是散文断言（口径见 rules/testing/execution-ci.md）。
         knob=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo "无此开关")
         if unshare -Ur true 2>/dev/null; then native="非特权 user namespace 可建"; else native="非特权 user namespace 建不出"; fi
         echo "::notice title=runner 原生受限状态（改前）kernel.apparmor_restrict_unprivileged_userns=${knob}：${native}"

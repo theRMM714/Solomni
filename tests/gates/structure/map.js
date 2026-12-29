@@ -55,12 +55,13 @@ function docRefs(root) {
       const p = path.join(d, e.name);
       if (e.isDirectory()) { check(p); continue; }
       if (!e.name.endsWith(".rs")) continue;
-      for (const m of fs.readFileSync(p, "utf8").matchAll(/docs\/[A-Za-z0-9_./-]+\.md/g)) {
+      for (const m of fs.readFileSync(p, "utf8").matchAll(/(?:docs|rules)\/[A-Za-z0-9_./-]+\.md/g)) {
         if (!fs.existsSync(path.join(root, m[0]))) problems.push(rel(root, p) + " 注释引用的文档不存在：" + m[0]);
       }
     }
   };
   check(path.join(root, "src"));
+  check(path.join(root, "crates"));
   return problems;
 }
 

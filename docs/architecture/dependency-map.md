@@ -4,7 +4,7 @@
 > 效力：规范｜核对：2026-12-28｜依据：`units.yaml`、`tests/gates/structure/units.js`、`tests/gates/structure/graph.js`、`tests/docs-sync.mjs`
 
 ## 适用与判据
-- 要看「谁依赖谁」读本文；单元种类与闭包规则（B/C）的定义以 [direction.md](direction.md) 为准，本文只把边摊开成可核对的三张表。
+- 要看「谁依赖谁」读本文；单元种类与闭包规则（B/C）的定义以 [direction.md](../../rules/architecture/direction.md) 为准，本文只把边摊开成可核对的三张表。
 - 边不是手写的：扫 `src/units/[桶/]<单元>/` 下全部 `.rs`，先剥注释与测试模块，再取 `crate::units::[桶::]<单元>` 引用；同一对单元只记首次命中文件与引用处数（判据 `tests/gates/structure/units.js` 的 `edgesOf`）。
 
 ## 一、种类级：跨种类只有向内一条路
@@ -32,7 +32,7 @@ flowchart RL
 
 ## 二、同种类：没有先后，只有不成环
 - 同种类边只受「不成环」约束，由 `tests/gates/structure/dependency.js` 的强连通分量判（R2）；不再有 rank 序这类二阶顺序，扇出（引用处数）只回执、不设预算。
-- 同种类互用的正当处置以 [direction.md](direction.md) 为准；本文只摊开边，不复述处置。
+- 同种类互用的正当处置以 [direction.md](../../rules/architecture/direction.md) 为准；本文只摊开边，不复述处置。
 
 <!-- BEGIN:dependency-same -->
 | 种类 | 从 | 到 | 引用处 |
@@ -255,6 +255,6 @@ flowchart RL
 - kernel 内部的机制边不在这张表里（机制不是单元）→ `docs/kernel/mechanisms.yaml` 与 `tests/gates/structure/kernel-mechanisms.js`。
 
 ## 路由
-- 单元种类、闭包 B/C、`pure` 的内容判据：[direction.md](direction.md)
-- 业务边界判据与 T0 判据清单：[boundaries.md](boundaries.md)
+- 单元种类、闭包 B/C、`pure` 的内容判据：[direction.md](../../rules/architecture/direction.md)
+- 业务边界判据与 T0 判据清单：[boundaries.md](../../rules/architecture/boundaries.md)
 - IO 原语与盘面归属：[io.md](io.md)

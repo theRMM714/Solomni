@@ -1,6 +1,6 @@
 /**
  * 全量入口的步骤表：**顺序、依赖、跳过条件、步骤名**都只在这里定义。
- * 目的：main 只做调度与汇总；步骤名是报告与文档的锚点，改动必须同步 docs/testing/execution-ci.md。
+ * 目的：main 只做调度与汇总；步骤名是报告与文档的锚点，改动必须同步 rules/testing/execution-ci.md。
  * 子进程一律走 ctx.proc（环境、日志、超时一处口径）；步骤记录一律走 ctx.step（报告字段一处口径）。
  */
 "use strict";
@@ -219,7 +219,7 @@ const STEPS = [
       finish(ctx, {
         step: "T0 静态检查（clippy）",
         status: ok ? "pass" : "quality-fail",
-        detail: ok ? "" : "clippy 有告警：" + Object.entries(got).map(([k, v]) => k + "=" + v).join("、") + "（设计取舍项要带理由 allow，见 docs/testing/quality-isolation.md）",
+        detail: ok ? "" : "clippy 有告警：" + Object.entries(got).map(([k, v]) => k + "=" + v).join("、") + "（设计取舍项要带理由 allow，见 rules/testing/quality-isolation.md）",
         raw: ok ? null : r.out.slice(-1200),
       });
     },

@@ -4,13 +4,13 @@
 > 效力：规范｜核对：2026-12-28｜依据：`rules/specs/module.md`
 
 ## 适用与判据
-- 交付模块时必须给出本文要求的测试证据（`docs/testing/module-delivery.md`）。
+- 交付模块时必须给出本文要求的测试证据（`rules/testing/module-delivery.md`）。
 - 测试层级、替身语义、隔离与清理、报告状态与缺口账格式由 `rules/testing.md` 及其细则统一规定，本文不重复。
 - 违反由模块评审与 `src/tests/modules.rs` 判定。
 
 ## 一、最小可测性
 
-- 模块交付时必须能说明并验证自己的行为边界（怎么分层、用什么替身、怎么清理见 [TESTING.md](../../rules/testing.md) 及其细则）。
+- 模块交付时必须能说明并验证自己的行为边界（怎么分层、用什么替身、怎么清理见 [TESTING.md](../testing.md) 及其细则）。
 
 - 职责边界必须能在不依赖真实模型、真实供应商、真实隐秘字段的条件下验证（`src/tests/modules.rs`）。
 - 只提供 `system` 的提示词模块，至少用一组可重复的输入场景检查行为约束、禁止事项与输出要求；有工具的模块，另按工具协议检查参数、路径、错误与输出；这类检查不能伪装成工具进程测试（`src/tests/modules.rs`）。
@@ -76,7 +76,7 @@
 - 三层场景 → 交付回报与 `tests/gaps.yaml`。
 
 ## 路由
-- 模块契约：[../../MODULE_SPEC.md](../../rules/specs/module.md)
-- 测试门户：[../../TESTING.md](../../rules/testing.md)
+- 模块契约：[../../MODULE_SPEC.md](../specs/module.md)
+- 测试门户：[../../TESTING.md](../testing.md)
 - 替身语义：[doubles.md](doubles.md)
 - 测试层级：[levels.md](levels.md)

@@ -1,7 +1,7 @@
 //! 目的：便携维护的 POSIX 面（真进程）：隔离 HOME 下 `--setup` 写 shim 与 shell rc，真 shell 里 PATH 生效，unset / undo 可还原，非交互不误报。
 //! 管：真二进制 + 假 HOME 的 path / unset / undo / status 往返、shim 执行位与自指拒绝、bash（必查）与 zsh / fish（缺则 env-skip）的真实读取。
 //! 不管：注册表与广播（Windows 面）、TTY 问答交互（呈现层人工冒烟）、块文本规则（单测对着替身端口判）。
-//! 联动：被测入口是产品二进制的 `--setup`；口径见 `docs/testing/execution-ci.md` 与 `docs/testing/levels.md`。
+//! 联动：被测入口是产品二进制的 `--setup`；口径见 `rules/testing/execution-ci.md` 与 `rules/testing/levels.md`。
 
 use crate::probe::{bin, scratch};
 use std::os::unix::fs::PermissionsExt;

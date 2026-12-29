@@ -118,7 +118,7 @@ function usage() {
     "环境：--strict-env       必装工具缺失时记失败而不是 env-skip（CI 用；可选交叉 target 不受影响）",
     "",
     "其它：--skip-e2e / --skip-audit / --serial / --release / --fence-live / --help",
-    "判据与报告字段见 TESTING.md 与 docs/testing/execution-ci.md。",
+    "判据与报告字段见 TESTING.md 与 rules/testing/execution-ci.md。",
   ].join("\n");
 }
 

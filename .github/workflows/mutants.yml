@@ -1,4 +1,4 @@
-# 突变测试（手动抽查 + 每周一定时）：只在需要时抽查「测试能不能发现 bug」，不参与验收（见 docs/testing/execution-ci.md）。
+# 突变测试（手动抽查 + 每周一定时）：只在需要时抽查「测试能不能发现 bug」，不参与验收（见 rules/testing/execution-ci.md）。
 # 定时只在默认分支（main）的最新提交上跑；同一提交已有结论就跳过，省 runner 也省时间。
 # 只有 Linux 单平台：范围是平台无关的纯逻辑，三平台只是 3 倍成本。
 # cargo-mutants 用 taiki-e/install-action 装预编译二进制（落项目内 CARGO_HOME/bin）：CI 是一次性临时环境，不改本机。

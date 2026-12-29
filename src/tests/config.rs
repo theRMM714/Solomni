@@ -1,7 +1,7 @@
 //! 目的：模块配置的行为用例——声明校验之外，落盘、合并、分流与拒收只经模块入站面。
 //! 管：缺省值 / 覆盖 / 只存差异、未知字段与秘密字段的拒收、重置、文件版本与手工编辑。
 //! 不管：声明形状（在 domain::config 的单测里）；Web / CLI 呈现（在 routes / commands）。
-//! 联动：catalog::modules 的 config 存储；端口替身见 docs/testing/doubles.md。
+//! 联动：catalog::modules 的 config 存储；端口替身见 rules/testing/doubles.md。
 
 use super::prelude::*;
 use crate::tests::scratch;

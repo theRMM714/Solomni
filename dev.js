@@ -6,7 +6,7 @@
  *     宿主环境要显式 `--ambient`（对照排查用，缓存与临时目录会落回项目外）。
  * 不管：完整门禁与全量测试（那是 run-tests.js）、构建与启动（那是 start.js）、装环境（那是 setup-dev.js / env.js）。
  * 约束：固定子命令之外只有 `run -- <命令…>` 一条透传口，默认路径都注入 env.js 的环境，**裸 shell 里的 cargo 仍不可用**。
- * 用法：node dev.js test | fmt | clippy（--help 看全部）；本机开发回路见 docs/testing/execution-ci.md 的「执行入口与报告」。
+ * 用法：node dev.js test | fmt | clippy（--help 看全部）；本机开发回路见 rules/testing/execution-ci.md 的「执行入口与报告」。
  */
 "use strict";
 const { spawnSync } = require("child_process");
@@ -50,7 +50,7 @@ function usage() {
     "选项：",
     "  --ambient  改用宿主工具链与环境（默认注入项目内环境；缓存与临时目录可能落到项目外，只给对照排查用）",
     "",
-    "要跑完整门禁与全量测试：node run-tests.js（迭代时加 --skip-e2e，见 docs/testing/execution-ci.md）。",
+    "要跑完整门禁与全量测试：node run-tests.js（迭代时加 --skip-e2e，见 rules/testing/execution-ci.md）。",
   ].join("\n");
 }
 

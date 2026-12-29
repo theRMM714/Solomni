@@ -463,7 +463,7 @@ pub(crate) fn context_docs_default_to_two_conventions_and_reject_bad_entries() {
     // 自定义条目（含子目录）合法；空名单也合法 = 这个工作区不注入任何约定文档。
     for ok in [
         vec!["AGENTS.md".to_string()],
-        vec!["AGENTS.md".to_string(), "docs/conventions.md".to_string()],
+        vec!["AGENTS.md".to_string(), "rules/conventions.md".to_string()],
         Vec::new(),
     ] {
         let mut good = app.clone();

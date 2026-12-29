@@ -73,13 +73,13 @@ const GATES = [
   { id: "docs/root-router", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "AGENTS.md"], run: (root) => D.rootRouter.rootRouter(root) },
   { id: "docs/index", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["docs/**/README.md", "docs/README.md"], run: (root) => D.unitIndex.unitIndex(root) },
   { id: "docs/templates", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/templates/**", "docs/**/*.md", "rules/**/*.md", "*.md"], run: (root) => D.templates.templates(root) },
-  { id: "docs/generated", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/**/*.md", "README.md", "README_EN.md", "docs/product.md", "src/units/business/vm/domain/exec.rs", "tests/**/gaps.yaml", "tests/specs/*.yaml", "tests/gates/steps.js", "tests/lib/markers.js", "units.yaml", "tests/gates/structure/units.js"], run: (root) => D.generated.generated(root) },
+  { id: "docs/generated", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/**/*.md", "rules/**/*.md", "README.md", "README_EN.md", "docs/product.md", "src/units/business/vm/domain/exec.rs", "tests/**/gaps.yaml", "tests/specs/*.yaml", "tests/gates/steps.js", "tests/lib/markers.js", "units.yaml", "tests/gates/structure/units.js"], run: (root) => D.generated.generated(root) },
   { id: "structure/targets", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["Cargo.toml", "tests/**/*.rs"], run: (root, ctx) => S.targets.registration(root, ctx) },
   { id: "structure/orphans", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["Cargo.toml", "tests/**/*.rs"], run: (root, ctx) => S.targets.orphans(root, ctx) },
   { id: "structure/gap-format", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/**/gaps.yaml"], run: (root) => S.ledgers.gapFormat(root) },
   { id: "structure/gap-paths", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/**/gaps.yaml"], run: (root) => S.ledgers.gapPaths(root) },
   { id: "structure/unit-map", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["docs/**/unit-map.md", "src/**/*.rs"], run: (root) => S.map.unitMap(root) },
-  { id: "structure/doc-refs", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "docs/**/*.md"], run: (root) => S.map.docRefs(root) },
+  { id: "structure/doc-refs", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "crates/**/*.rs", "docs/**/*.md", "rules/**/*.md"], run: (root) => S.map.docRefs(root) },
   { id: "structure/comment-contract", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.comments.contract(root).problems },
   { id: "structure/comment-hygiene-tests", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.comments.hygieneSelfTests(root) },
   { id: "structure/fence-literals", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.platform.fenceLiterals(root) },
@@ -425,7 +425,7 @@ const LANES = {
   structure: GATES.filter((g) => g.lane === "structure").map((g) => g.id),
 };
 
-/** --docs / 全量 T0：文档审查在前、结构审查在后（T0 步骤顺序见 docs/testing/levels.md 的生成段）。 */
+/** --docs / 全量 T0：文档审查在前、结构审查在后（T0 步骤顺序见 rules/testing/levels.md 的生成段）。 */
 const LANE_ORDER_ALL = LANES.docs.concat(LANES.structure);
 
 /**

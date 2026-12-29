@@ -1,6 +1,6 @@
 //! 目的：文件类适配器在真实磁盘上的边界测试。
 //! 管：`FsWorkspace` 的布局与用量、`FsWorkStore` 的哈希与逃逸、`FsHistory` 的嵌套与删除。
-//! 不管：内存替身与端口契约（见 docs/testing/doubles.md）。
+//! 不管：内存替身与端口契约（见 rules/testing/doubles.md）。
 //! 联动：隔离根 `tests::scratch`；会话元数据夹具 `meta` 在文件内。
 
 use super::*;

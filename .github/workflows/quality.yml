@@ -1,5 +1,5 @@
 # 可复用的平台质量门禁：test.yml（PR / 普通手动派发）与 macos.yml（手动 macOS 验证）共用 .github/actions/quality 组合动作的步骤体。
-# 本文件只承接触发输入、checkout 与 setup-node；macos.yml 的单车道直接调用同一个组合动作。契约见 docs/testing/execution-ci.md。
+# 本文件只承接触发输入、checkout 与 setup-node；macos.yml 的单车道直接调用同一个组合动作。契约见 rules/testing/execution-ci.md。
 name: 平台质量门禁（可复用）
 
 on:
@@ -26,7 +26,7 @@ jobs:
   quality:
     name: 质量与单元
     runs-on: ${{ inputs.os }}
-    # 比 e2e 宽：要额外装 Rust 组件与供应链工具（setup-dev；供应链门禁见 docs/testing/levels.md 的 T0）。
+    # 比 e2e 宽：要额外装 Rust 组件与供应链工具（setup-dev；供应链门禁见 rules/testing/levels.md 的 T0）。
     # 冷机要全量引导工具链（Rust / MinGW / python / node / 组件 / 供应链工具），给足墙钟；缓存命中后远快于此。
     timeout-minutes: 60
     env:

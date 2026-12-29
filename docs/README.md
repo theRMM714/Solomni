@@ -5,7 +5,7 @@
 
 ## 单元
 
-业务层两级：**单元**（登记种类与门禁的单位，见 [architecture/direction.md](architecture/direction.md) 的单元表）与单元内的**子业务**（细则目录与测试文件按子业务走）。第一列写成「单元：子业务」。
+业务层两级：**单元**（登记种类与门禁的单位，见 [architecture/direction.md](../rules/architecture/direction.md) 的单元表）与单元内的**子业务**（细则目录与测试文件按子业务走）。第一列写成「单元：子业务」。
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
@@ -62,29 +62,29 @@
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
-| 测试与质量的门户与细则总入口（门户是 `rules/testing.md`、细则是 `docs/testing/`） | [TESTING.md](../rules/testing.md)、[testing/README.md](testing/README.md) |
-| 判断测试属于哪层、放哪、怎么判定 | [levels.md](testing/levels.md) |
-| 写或改替身（Stub / Fake / Mock / Spy / Fixture）、验收 Fake | [doubles.md](testing/doubles.md) |
-| 新增端口或替身、核对真实适配器覆盖范围（端口矩阵在 §三） | [doubles.md](testing/doubles.md) |
-| 声明测试资源边界、清理副作用、质量门禁 | [quality-isolation.md](testing/quality-isolation.md) |
-| 跑本地入口、读报告、认成功标记、CI 与报告发布 | [execution-ci.md](testing/execution-ci.md) |
-| 记缺口、目录与命名、按验收清单收口 | [gaps-acceptance.md](testing/gaps-acceptance.md) |
-| 交付模块（模块作者要交什么测试证据） | [module-delivery.md](testing/module-delivery.md) |
+| 测试与质量的门户与细则总入口（门户是 `rules/testing.md`、细则是 `docs/testing/`） | [TESTING.md](../rules/testing.md)、[testing/README.md](../rules/testing/README.md) |
+| 判断测试属于哪层、放哪、怎么判定 | [levels.md](../rules/testing/levels.md) |
+| 写或改替身（Stub / Fake / Mock / Spy / Fixture）、验收 Fake | [doubles.md](../rules/testing/doubles.md) |
+| 新增端口或替身、核对真实适配器覆盖范围（端口矩阵在 §三） | [doubles.md](../rules/testing/doubles.md) |
+| 声明测试资源边界、清理副作用、质量门禁 | [quality-isolation.md](../rules/testing/quality-isolation.md) |
+| 跑本地入口、读报告、认成功标记、CI 与报告发布 | [execution-ci.md](../rules/testing/execution-ci.md) |
+| 记缺口、目录与命名、按验收清单收口 | [gaps-acceptance.md](../rules/testing/gaps-acceptance.md) |
+| 交付模块（模块作者要交什么测试证据） | [module-delivery.md](../rules/testing/module-delivery.md) |
 
 ## 流程与约定
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
 | 任务受理、开工与共同约定（单 / 多 agent 选择、闸门） | [rules/change.md](../rules/change.md) |
-| 单 agent：实施、本机回路、收口 | [workflow/single-agent.md](workflow/single-agent.md) |
-| 多 agent：开工、派发、worktree、逐片 squash 集成、收口 | [workflow/multi-agent.md](workflow/multi-agent.md) |
-| 用户启动文档审计 / 治理（检查、修改、验收） | [workflow/docs-audit.md](workflow/docs-audit.md) |
+| 单 agent：实施、本机回路、收口 | [workflow/single-agent.md](../rules/workflow/single-agent.md) |
+| 多 agent：开工、派发、worktree、逐片 squash 集成、收口 | [workflow/multi-agent.md](../rules/workflow/multi-agent.md) |
+| 用户启动文档审计 / 治理（检查、修改、验收） | [workflow/docs-audit.md](../rules/workflow/docs-audit.md) |
 | 架构细则入口（分层、端口、状态、边界判据、IO 面与依赖地图、注释契约、Rust 规范） | [architecture/README.md](architecture/README.md) |
-| 文档分层、同步表、术语、引用格式 | [conventions.md](conventions.md) |
-| Rust 源码布局、格式与静态检查、unsafe、依赖 | [architecture/rust-dev.md](architecture/rust-dev.md) |
+| 文档分层、同步表、术语、引用格式 | [conventions.md](../rules/conventions.md) |
+| Rust 源码布局、格式与静态检查、unsafe、依赖 | [architecture/rust-dev.md](../rules/architecture/rust-dev.md) |
 
 ## 改动时必须同步
 
 - `docs/README.md` → 新增单元或文档：先在本页「单元」表登记入口，再从根门户 [AGENTS.md](../AGENTS.md) 链到它
-- `docs/conventions.md` → 文档分层、同步表、术语与引用格式的唯一口径；判据改动同次改 `AGENTS.md` 与本页
+- `rules/conventions.md` → 文档分层、同步表、术语与引用格式的唯一口径；判据改动同次改 `AGENTS.md` 与本页
 - `AGENTS.md` → 根门户的文档路由表与本页的「单元」表同次增删

@@ -4,8 +4,8 @@
 > 效力：规范｜核对：2026-12-28｜依据：`src/tests/doubles/`
 
 ## 适用与判据
-- 写或验收测试替身、新增端口时以本文为准（`docs/testing/doubles.md`）。
-- 本文不复述架构与模块契约：[../architecture/ports.md](../architecture/ports.md) 只规定端口必须可注入，`rules/specs/module.md` 只规定模块作者要交付什么。
+- 写或验收测试替身、新增端口时以本文为准（`rules/testing/doubles.md`）。
+- 本文不复述架构与模块契约：[../architecture/ports.md](../../docs/architecture/ports.md) 只规定端口必须可注入，`rules/specs/module.md` 只规定模块作者要交付什么。
 - 违反由 `src/tests/ports.rs` / `src/tests/fakes.rs` 的契约测试判定。
 
 ## 一、测试替身规范
@@ -167,7 +167,7 @@
 - **持有者（R12）**：`ModuleSource` / `ModuleStateStore` / `ModuleTrustStore` 只由 `modules::service.rs` 持有（别的单元经 `modules::api::ModulesOps` 要清单与启停有效值）；`PackageSource` 只由 `packages::service.rs` 持有（别的能力经 `packages::api::Packages` 要运行包库）；`WorkspaceStore` 只由 `workspace::service.rs` 持有（别的能力经 `workspace::api::Workspace` 要目录与文件清单）；`WorkAux` 只由 `versions::service.rs` 持有（经 `versions::api::Versions` 用版本用例）；`SourceDigest` / `BuildStates` / `BuildCache` 只由 `builds::service.rs` 持有（别的能力经 `builds::api::Builds` 要"确保产物可用"）；`SpaceSurvey` / `SpaceReclaim` / `GuestLiveness` 只由 `storage::service.rs` 持有（别的能力经 `storage::api::Storage` 要空间报告、headroom 与清理）；`Fetcher` / `HostFs` / `Ledger` / `Installers` / `GuestImage` / `Procs` 只由 `provision::service.rs` 持有（别的能力经 `provision::api::Provision` 要状态、装依赖、起取消）。
 
 - `Log`、`PathCodec`、`ToolHandler`、`HostProbe`、`AskUser`、`ProcessRunner`、`SessionHost` / `Session` 与 `FenceHost` 是**不在某个单元 `ports.rs`** 的端口：它们在 `crates/kernel/src/kernel/ports.rs`（地基库单元 `kernel`，无领域语义，R12 的例外）。
-- 见 [../kernel/unit-map.md](../kernel/unit-map.md)。
+- 见 [../kernel/unit-map.md](../../docs/kernel/unit-map.md)。
 
 - "已验收"指该端口在 `src/tests/` 的契约测试里有成功、失败、空 / 边界与交互记录的断言；真实实现另见 `detail.rs`、`tests/<平台>/` 与 `tests/cross-platform/e2e/`。
 
@@ -177,7 +177,7 @@
 
 ## 路由
 - 测试层级与判定：[levels.md](levels.md)
-- 测试门户：[../../TESTING.md](../../rules/testing.md)
-- 架构约束：[../architecture/README.md](../architecture/README.md)
-- 模块契约：[../../MODULE_SPEC.md](../../rules/specs/module.md)
-- 内核单元地图：[../kernel/unit-map.md](../kernel/unit-map.md)
+- 测试门户：[../../TESTING.md](../testing.md)
+- 架构约束：[../architecture/README.md](../../docs/architecture/README.md)
+- 模块契约：[../../MODULE_SPEC.md](../specs/module.md)
+- 内核单元地图：[../kernel/unit-map.md](../../docs/kernel/unit-map.md)

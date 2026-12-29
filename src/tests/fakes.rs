@@ -1,7 +1,7 @@
-//! 目的：钉测试替身 FakeChat / DemoGateway 对 docs/testing/doubles.md 的契约。
+//! 目的：钉测试替身 FakeChat / DemoGateway 对 rules/testing/doubles.md 的契约。
 //! 管：按序回放、空脚本、逐字记录调用、流式 start+chunk、中止两时点、演示网关成员/核心通道。
 //! 不管：生产装配（两者都不装配）。
-//! 联动：docs/testing/doubles.md、tests/doubles。
+//! 联动：rules/testing/doubles.md、tests/doubles。
 
 use crate::units::business::llm::api::Channel;
 use crate::units::business::llm::api::parse;

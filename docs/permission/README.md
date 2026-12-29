@@ -2,7 +2,7 @@
 
 > 定位：独立于会话的一类纯领域规则——只回答「这个会话能不能出站」。
 > 效力：规范｜核对：2026-12-10｜依据：`src/units/pure/permission/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -41,7 +41,7 @@
 - `FencePlan.net` 还有第三态 `Local { ports }`：它**不是档位**，而是一次调用的显式例外——`shell` 的 `local_ports` 让容器里的 `127.0.0.2:<端口>` 经中继到达宿主的 `127.0.0.1:<端口>`，清单外连不上，产品自己监听的端口一律拒（判据是「监听者落在本产品进程树里，或它跑的就是本产品这个可执行文件」（用户另起的实例也算），不靠端口表：`crates/kernel/src/kernel/detail/container/relay.rs`）。
 - Windows 与 Linux 后端把 `Local` 落得下去；`Confine::local_relay` 给的是**本机**答案（Linux 上等于「这台机器建不建得出网络命名空间」），答不出 `true` 就在守门进程里拒绝执行，**不**降级成回环全通（那等于把宿主回环上的产品端口一起送出去，`crates/kernel/src/kernel/detail/confine/job.rs`）。
 - 建不出非特权命名空间的机器因此拿不到「仅回环」这一档——Ubuntu 23.10+ 默认用 AppArmor 挡住未受约束进程（`kernel.apparmor_restrict_unprivileged_userns=1`）。产品不降级也不静默：启动报告与回执都会给出原因与出路（原因词在 `locales/zh-CN.ftl` 的 `enum-reason-linux-netns`，出口在 `crates/kernel/src/kernel/detail/process.rs` 与 `src/entry/startup.rs`）。两条出路都要 root，由用户自己执行，产品不代改系统：
-  1. 只给本产品的可执行文件授权（影响面最小）：把一份只含 `userns` 规则的 profile 存进 `/etc/apparmor.d/`，再 `sudo apparmor_parser -r <该文件>` 装载；形状如下，装载前后「非特权 user namespace 建不建得出」由 CI 的 Linux 分片如实记录（步骤见 `docs/testing/execution-ci.md`）：
+  1. 只给本产品的可执行文件授权（影响面最小）：把一份只含 `userns` 规则的 profile 存进 `/etc/apparmor.d/`，再 `sudo apparmor_parser -r <该文件>` 装载；形状如下，装载前后「非特权 user namespace 建不建得出」由 CI 的 Linux 分片如实记录（步骤见 `rules/testing/execution-ci.md`）：
      ```text
      abi <abi/4.0>,
      include if exists <tunables/global>

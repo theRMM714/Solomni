@@ -4,7 +4,7 @@
  * 管：读「同一 head sha 上本工作流的历史运行 + 各运行的 job 结论」与本次的变更分类，判本次能否复用那次验收结论，
  *     并给出被复用的 lane 清单（交给 gate 判「skipped 是否合法」）；--self-test 用纯输入跑全部样例。
  * 为什么需要：Ready 触发的 run 会为必填检查 `验收闸门` 新建一条 check run，同一 sha 即便已有全绿结论也要重跑平台 lane
- *     （规则集按 head sha + context 名判定，见 docs/testing/execution-ci.md 的「规则集」）。
+ *     （规则集按 head sha + context 名判定，见 rules/testing/execution-ci.md 的「规则集」）。
  * 立场（fail-closed）：证据不完整就是不复用——事件不是 pull_request / workflow_dispatch、head sha 不符、
  *     未完成、结论不是 success、那次运行的 `验收闸门` 不是 success、本次要求的 lane 在那次里没有「至少一条且全部 success」，
  *     任一条不成立都照常全跑。`workflow_dispatch` 自身永不复用（它就是去拿真机结论的入口）。

@@ -2,7 +2,7 @@
 
 > 定位：工具、会话、虚拟机与呈现层共用的**稳定码**的唯一家——内核不认识这些产品词汇。
 > 效力：规范｜核对：2026-12-12｜依据：`src/units/pure/receipt/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
 

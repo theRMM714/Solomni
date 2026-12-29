@@ -242,7 +242,7 @@ pub(crate) fn test_systools() -> crate::units::business::tools::api::SystemTools
     .expect("内置工具总表必须合法")
 }
 
-/// 目的：宿主探测替身：**只按给定答案回答**，不读真实环境（测试要确定性）。事实由用例显式声明；真实适配器的契约另有 T2 用例（见 docs/testing/doubles.md 端口矩阵）。
+/// 目的：宿主探测替身：**只按给定答案回答**，不读真实环境（测试要确定性）。事实由用例显式声明；真实适配器的契约另有 T2 用例（见 rules/testing/doubles.md 端口矩阵）。
 #[derive(Default)]
 pub(crate) struct FixedProbe {
     pub files: Vec<std::path::PathBuf>,

@@ -57,7 +57,7 @@ units/business/maintenance/
 ## 五、错误与日志
 
 - 可恢复失败返回错误并带上上下文，不用 `panic` / `expect` 走正常路径（`crates/kernel/src/kernel/api.rs` 的错误类型）。
-- 用户可见提示与日志遵循日志契约（[state.md](state.md) 的「运行日志」）。
+- 用户可见提示与日志遵循日志契约（[state.md](../../docs/architecture/state.md) 的「运行日志」）。
 
 ## 六、依赖与供应链
 
@@ -82,8 +82,8 @@ units/business/maintenance/
 
 ## 路由
 
-- 架构细节目录（分层 / 端口 / 状态 / 边界 / 注释）：[README.md](README.md)
+- 架构细节目录（分层 / 端口 / 状态 / 边界 / 注释）：[README.md](../../docs/architecture/README.md)
 - 硬要求清单 R1–R20：[boundaries.md](boundaries.md)
 - 测试与质量：[../testing/README.md](../testing/README.md)
 - 文档约定与术语：[../conventions.md](../conventions.md)
-- 任务流程（受理、开工、闸门）：[../../rules/change.md](../../rules/change.md)
+- 任务流程（受理、开工、闸门）：[../../rules/change.md](../change.md)

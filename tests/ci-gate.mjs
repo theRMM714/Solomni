@@ -4,7 +4,7 @@
  * 管：读 CHANGES / CODE_CHANGED / DOCS_CHANGED / DOCS / STRUCTURE / WORKFLOW / QUALITY / E2E / REUSED_RUN / REUSED_LANES 环境变量，
  *     写 step summary 与 ::error:: / ::warning::，给出合并判定；--self-test 用纯输入跑 CASES 里的全部样例。
  * 覆盖率的立场：覆盖率报告不是验收闸门——它不进本判定（连告警都不出），已独立为 coverage.yml 的定时/手动任务，不在 test.yml、也不进 gate 的 needs。
- * 不管：跑测试、产报告（run-tests.js / ci-merge.mjs）与规则集本身（仓库外事实，见 docs/testing/execution-ci.md）。
+ * 不管：跑测试、产报告（run-tests.js / ci-merge.mjs）与规则集本身（仓库外事实，见 rules/testing/execution-ci.md）。
  * 约束：只读环境变量与（可选）GITHUB_STEP_SUMMARY；不联网、不写仓库文件；lane 名必须与 test.yml 的 job 名一一对应。
  */
 import fs from "node:fs";

@@ -117,7 +117,7 @@ pub struct SessionOpsService {
 impl SessionOpsService {
     /// 组合根专用：与 `Core` 共享同一批入站面（不新建任何实现）。
     // 组合根注入的构造函数：参数天然多，收口成参数对象只是把参数挪个地方、并让装配更难读。
-    // 这是有意的设计取舍（见 docs/testing/quality-isolation.md 的 allow 清单），不是没修。
+    // 这是有意的设计取舍（见 rules/testing/quality-isolation.md 的 allow 清单），不是没修。
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         root: PathBuf,

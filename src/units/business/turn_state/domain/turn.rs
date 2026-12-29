@@ -80,7 +80,7 @@ pub struct Turn {
 impl Turn {
     /// 目的：造一份回合状态本体：回合状态随之就绪，入站面与基础工具链根由组合根注入。
     // 回合状态本体把"装配一席要的入站面"一次说全；收口成参数对象只是把参数挪个地方。
-    // 这是有意的设计取舍（见 docs/testing/quality-isolation.md 的 allow 清单），不是没修。
+    // 这是有意的设计取舍（见 rules/testing/quality-isolation.md 的 allow 清单），不是没修。
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         workspace: Arc<dyn Workspace + Send + Sync>,

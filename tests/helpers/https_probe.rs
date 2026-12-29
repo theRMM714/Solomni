@@ -1,7 +1,7 @@
 //! 目的：三个平台目标共用一份正文的 HTTPS/TLS 探针，四态如实区分。
 //! 管：经产品链路连公网、取不到系统 TLS 凭证与连不上外网两种 env-skip、其余 TLS/HTTP 坏即失败。
 //! 不管：把「我们链路坏了」说成「环境不允许」。
-//! 联动：docs/testing/levels.md 的探针四态、tests/<平台>/。
+//! 联动：rules/testing/levels.md 的探针四态、tests/<平台>/。
 
 use crate::probe::bin;
 use std::process::Command;

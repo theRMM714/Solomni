@@ -39,5 +39,5 @@
 - 生成段一致 → `node tests/docs-sync.mjs`。
 
 ## 路由
-- 文档分层与术语：[../docs/conventions.md](../docs/conventions.md)
+- 文档分层与术语：[../rules/conventions.md](conventions.md)
 - 常驻硬约束：[../AGENTS.md](../AGENTS.md)

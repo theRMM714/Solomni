@@ -2,7 +2,7 @@
 
 > 定位：系统工具总表、工具执行与围栏、一席的工具运行环境。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/tools/api.rs`
-> 系统侧的门户是 [SYSTOOL.md](../systool.md)（入口与真相源表）；本目录是它的细则。本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 系统侧的门户是 [SYSTOOL.md](../systool.md)（入口与真相源表）；本目录是它的细则。本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 

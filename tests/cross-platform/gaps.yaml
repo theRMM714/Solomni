@@ -1,7 +1,7 @@
 # 跨平台层的缺口账（当前状态：条目存在 = 这条测试还没有；补上就删条目）。
 #
 # 跑门禁前的工作区完整性前提（DSH 的 Windows 写沙箱后端会给授权根打 Low 完整性标签）
-# 见 docs/testing/execution-ci.md 的「真机入口」一节。
+# 见 rules/testing/execution-ci.md 的「真机入口」一节。
 - id: workspace.reveal-host-launch-unverified
   scope: cross-platform
   level: T4

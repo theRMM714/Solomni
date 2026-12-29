@@ -1,4 +1,4 @@
-// 突变测试入口（手动抽查 + 每周一定时；契约见 docs/testing/execution-ci.md 的「突变测试工作流」）。
+// 突变测试入口（手动抽查 + 每周一定时；契约见 rules/testing/execution-ci.md 的「突变测试工作流」）。
 // 范围不在这里维护：各单元在 `tests/specs/<unit>.yaml` 的 `mutation` 块里自己声明（`tests/lib/mutation.js` 收集与校验）。
 // 测试命令固定「只跑 bin + 串行」——串行便于逐条变异单独复现，与门禁的默认并行无关。
 // 本入口只作调查：不写 TEST-REPORT-*，不参与验收。

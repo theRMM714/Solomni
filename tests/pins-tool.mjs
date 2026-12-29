@@ -1,6 +1,6 @@
 /**
  * pins.js 自检：只测解析与 URL/校验源推导，不碰网络、不写文件。
- * 判据见 docs/testing/execution-ci.md 的「依赖哈希工具自检」。
+ * 判据见 rules/testing/execution-ci.md 的「依赖哈希工具自检」。
  */
 import assert from "node:assert/strict";
 import path from "node:path";

@@ -262,7 +262,7 @@ impl Turn {
     /// 目的：单 agent 会话的整场装配——取本席事实（含 `env` 派生）、解析形态与预算，交给 `agentloop` 的装配机。
     /// 约束：不插入会话中心；插入与落盘由调用方（`work` 的提交段）统一做。
     // 会话装配把这一场单 agent 会话一次说全；收口成参数对象只是把参数挪个地方。
-    // 这是有意的设计取舍（见 docs/testing/quality-isolation.md 的 allow 清单），不是没修。
+    // 这是有意的设计取舍（见 rules/testing/quality-isolation.md 的 allow 清单），不是没修。
     #[allow(clippy::too_many_arguments)]
     pub fn build_single(
         &self,

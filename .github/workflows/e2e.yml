@@ -1,6 +1,6 @@
 # 可复用的平台端到端门禁：test.yml（PR / 普通手动派发）与 macos.yml（手动 macOS 验证）共用 .github/actions/e2e 组合动作的步骤体。
 # 本文件只承接触发输入、checkout 与 setup-node；macos.yml 的单车道直接调用同一个组合动作并复用它前面的质量步骤产物。
-# 契约见 docs/testing/execution-ci.md。
+# 契约见 rules/testing/execution-ci.md。
 name: 平台端到端（可复用）
 
 on:

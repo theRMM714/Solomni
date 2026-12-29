@@ -8,7 +8,7 @@
 - 低级 bug 免方案审批，但仍必须先建 Draft PR 再修（`rules/triage.md`）。
 
 ## 一、受理步骤
-- 选择工作流：单 agent 串行完成调查、方案、实施与收口；多 agent 并行，一个 Lead 汇总、集成并对最终结果负责。按任务初选，执行中可切换，切换写进 PR；选定后读 [../docs/workflow/single-agent.md](../docs/workflow/single-agent.md) 或 [../docs/workflow/multi-agent.md](../docs/workflow/multi-agent.md)（`docs/workflow/single-agent.md`）。
+- 选择工作流：单 agent 串行完成调查、方案、实施与收口；多 agent 并行，一个 Lead 汇总、集成并对最终结果负责。按任务初选，执行中可切换，切换写进 PR；选定后读 [../rules/workflow/single-agent.md](workflow/single-agent.md) 或 [../rules/workflow/multi-agent.md](workflow/multi-agent.md)（`rules/workflow/single-agent.md`）。
 - 调查与方案：先取证汇报现状、影响、候选方案与待拍板问题；再给目标、范围（明确不做）、验收、步骤、风险、文档与 CI；用户同意后开工（闸门 1）（`AGENTS.md`）。
 - 开工必须先建任务分支与 Draft PR，再写实现代码，顺序固定（`.github/pull_request_template.md`）：
 ```sh
@@ -26,9 +26,9 @@ gh pr create --draft --base main --head <分支>
 ## 二、共同约定
 - 一个任务 = 一个任务分支 + 一个 Draft PR；子分支只作集成来源，不单独开 PR，集成完成后删 worktree 与子分支（`AGENTS.md`）。
 - PR 是任务进度的唯一落点：决定、证据与 CI 结论记在 PR 正文或评论（`AGENTS.md`）。
-- Draft 期不跑 CI；需要他平台结论时手动派发（`docs/testing/execution-ci.md`）。
-- 用户要求文档审计 / 治理时按 [../docs/workflow/docs-audit.md](../docs/workflow/docs-audit.md) 执行，不套用编程任务的实施节奏（`docs/workflow/docs-audit.md`）。
-- 命令只经入口跑：`node dev.js run -- <命令…>`（环境、缓存与临时目录按 `env.js` 注入）或 `node run-tests.js`；裸 shell 敲 `cargo` 不注入环境（`dev.js`）。宿主环境必须显式：`node dev.js --ambient run -- <命令…>`，只给对照排查用，验收不认（`docs/testing/execution-ci.md`）。
+- Draft 期不跑 CI；需要他平台结论时手动派发（`rules/testing/execution-ci.md`）。
+- 用户要求文档审计 / 治理时按 [../rules/workflow/docs-audit.md](workflow/docs-audit.md) 执行，不套用编程任务的实施节奏（`rules/workflow/docs-audit.md`）。
+- 命令只经入口跑：`node dev.js run -- <命令…>`（环境、缓存与临时目录按 `env.js` 注入）或 `node run-tests.js`；裸 shell 敲 `cargo` 不注入环境（`dev.js`）。宿主环境必须显式：`node dev.js --ambient run -- <命令…>`，只给对照排查用，验收不认（`rules/testing/execution-ci.md`）。
 
 ## 检查
 - 受理流程与闸门 → 评审判断（无机器判据）。
@@ -37,6 +37,6 @@ gh pr create --draft --base main --head <分支>
 ## 路由
 - 请求分类：[triage.md](triage.md)
 - Git 与 CI：[git.md](git.md)
-- 单 agent 细则：[../docs/workflow/single-agent.md](../docs/workflow/single-agent.md)
-- 多 agent 细则：[../docs/workflow/multi-agent.md](../docs/workflow/multi-agent.md)
+- 单 agent 细则：[../rules/workflow/single-agent.md](workflow/single-agent.md)
+- 多 agent 细则：[../rules/workflow/multi-agent.md](workflow/multi-agent.md)
 - 常驻硬约束：[../AGENTS.md](../AGENTS.md)

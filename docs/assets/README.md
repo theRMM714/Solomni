@@ -2,7 +2,7 @@
 
 > 定位：`prompts/`、`systools/`、`locales/` 这三块**随包只读内容**的唯一主人——介质名、固定文档清单、按文档读文本、提示词册的目录枚举与排序。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/resource/assets/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -56,7 +56,7 @@
 ## 改动本单元时必须同步
 
 - 新增 / 改动落点或文档 → 本页 §一 的表格与 [state.md](../architecture/state.md) 的盘面契约。
-- 改动端口形状（`AssetFiles`）→ [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵。
+- 改动端口形状（`AssetFiles`）→ [rules/testing/doubles.md](../../rules/testing/doubles.md) 的端口矩阵。
 - 改动装配输入 → [docs/tools/README.md](../tools/README.md)（工具总表与保留名）、[docs/session/README.md](../session/README.md)（会话类型表）、[docs/prompt/README.md](../prompt/README.md)（提示词册）。
 - 盘面布局改动的唯一权威是 `src/units/pure/layout/domain.rs`；本页不重复常量。
 

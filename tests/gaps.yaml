@@ -16,7 +16,7 @@
        不另造机制；协议形状只进 `residents/detail/` 的适配器，kernel 与 service 不认识 ACP；
     2) 组合根注册该适配器（与 `mcp` 并列，`ServiceAdapter::id()` = `acp`）；
     3) 契约用例（脚本化会话端口）+ 真实服务端到端（自足 fixture，缺依赖时如实 env-skip）；
-    4) 同步 docs/residents/README.md、docs/testing/doubles.md 端口矩阵、MODULE_SPEC。
+    4) 同步 docs/residents/README.md、rules/testing/doubles.md 端口矩阵、MODULE_SPEC。
   accept: |
     声明 `adapter: acp` 的模块能拉起、发现操作、调用并看回执；未知适配器仍如实列出可用名；
     `node run-tests.js` 全绿。
@@ -72,7 +72,7 @@
        断言基础镜像 `rootfs.ext4` 的 sha256 全程不变、两份写入互不可见、删会话后 `data/.vm/overlays/<租约>` 撤净。
     2) 超时：给一条 `timeout_secs` 远短于运行时长的 guest shell（如 `sleep 30` 配 2 秒），
        断言回执按稳定码给出超时、且 guest 进程表里不留该命令的残留。
-    3) 缺 KVM / 没装齐虚拟根一律记 `env-skip`，不写成通过（口径见 `docs/testing/execution-ci.md` 的「虚拟机档与真机行为（本地 opt-in）」）。
+    3) 缺 KVM / 没装齐虚拟根一律记 `env-skip`，不写成通过（口径见 `rules/testing/execution-ci.md` 的「虚拟机档与真机行为（本地 opt-in）」）。
   accept: |
     两条判据各有真机上的可重跑证据（记在 PR 或平台账里）；`node run-tests.js` 全绿。
   blocked_by: 缺少用例（构造链与运行期编排已就位，缺的是真机断言）

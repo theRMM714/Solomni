@@ -2,7 +2,7 @@
 
 > 定位：运行包契约、包库扫描、目标筛选与选包计划。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/catalog/packages/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；作者契约见 [RUNTIME_SPEC.md](../../rules/specs/runtime.md)，分层与业务边界见 [boundaries.md](../architecture/boundaries.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；作者契约见 [RUNTIME_SPEC.md](../../rules/specs/runtime.md)，分层与业务边界见 [boundaries.md](../../rules/architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
 
@@ -42,7 +42,7 @@
 
 - `package.yaml` 契约 → [RUNTIME_SPEC.md](../../rules/specs/runtime.md)；包库与选型用例在 `src/tests/packages.rs`。
 - `PackagePlan` / `ExecPlan` / `PlannedPackage` 的形状一改，各消费方（`vm` 的挂载、`builds` 的补编、`runtime` 的工具面、`residents` 的起进程环境、`session_ops` 的计划派生、`turn` 的重建）要一起改。
-- 端口矩阵（`PackageSource`）→ [docs/testing/doubles.md](../testing/doubles.md)。
+- 端口矩阵（`PackageSource`）→ [rules/testing/doubles.md](../../rules/testing/doubles.md)。
 
 ## 本目录
 

@@ -9,7 +9,7 @@
 
 ## 一、有 IO 的单元不是 IO 单元
 - 业务单元的 IO 是**副作用**：副作用只能经 `kernel::api` 的原语发出去，业务单元只留自己的语义（argv、就绪判据、重试、错误文案）。
-- 把「碰了 IO 的单元」收进一个 `src/units/io/` 会吞掉大半个仓库，变成 [boundaries.md](boundaries.md) 明令禁止的 DTO 中转站：上层每加一种用法都要在中转站加一个形状。
+- 把「碰了 IO 的单元」收进一个 `src/units/io/` 会吞掉大半个仓库，变成 [boundaries.md](../../rules/architecture/boundaries.md) 明令禁止的 DTO 中转站：上层每加一种用法都要在中转站加一个形状。
 - 角色桶只收**同角色**的单元：`src/units/pure/`（`pure`）、`src/units/resource/`（盘主）与 `src/units/business/`（其余业务单元），见第三节。
 
 ## 二、原语清单
@@ -68,7 +68,7 @@
 
 ## 路由
 - 端口与「IO 原语不画端口」：[ports.md](ports.md)
-- 分层与角色桶口径：[direction.md](direction.md)
-- 业务边界判据与硬要求：[boundaries.md](boundaries.md)
+- 分层与角色桶口径：[direction.md](../../rules/architecture/direction.md)
+- 业务边界判据与硬要求：[boundaries.md](../../rules/architecture/boundaries.md)
 - 内核机制落点：[../kernel/README.md](../kernel/README.md)
 - 单元之间的引用边：[dependency-map.md](dependency-map.md)

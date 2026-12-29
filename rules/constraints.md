@@ -16,13 +16,13 @@
 - 例外：`.gitignore` 行首 `/` 和 `**/` 的 Git 语义；URL 路径；以产品根为锚、可整体迁移的 `.home/` 与模块 `userdata/`（`AGENTS.md`）。
 
 ## 二、代码与文档约束
-- 遵守 DIP，高内聚低耦合，按业务功能垂直切分；业务之间通过 API 契约协作，不依赖其它业务内部实现（`docs/architecture/boundaries.md`）。
+- 遵守 DIP，高内聚低耦合，按业务功能垂直切分；业务之间通过 API 契约协作，不依赖其它业务内部实现（`rules/architecture/boundaries.md`）。
 - 任意行为与实现必须通过 `rules/testing.md` 规定的适用测试；不可测试的行为记为设计或测试缺口（`rules/testing.md`）。
-- 注释只描述当前功能、约束和联动模块；文件头与行内注释按 `docs/architecture/comments.md` 的注释契约写（格式由 T0 判，内容卫生另报）（`docs/architecture/comments.md`）。
+- 注释只描述当前功能、约束和联动模块；文件头与行内注释按 `rules/architecture/comments.md` 的注释契约写（格式由 T0 判，内容卫生另报）（`rules/architecture/comments.md`）。
 - 长期文档只写当前状态，不写过程、旧实现复盘或变更历史；历史归 Git、PR、issue、CI（`AGENTS.md`）。<!-- hygiene-ignore -->
-- 根门户只做路由，细则在 `docs/`；一个事实只有一处权威；改文档必须同次同步相关门户、引用与机器比对段（`docs/conventions.md`）。
-- 术语以 `docs/conventions.md` 为唯一口径；常用：agent、模块、单元、能力、共享区、转录（`docs/conventions.md`）。
-- 引用用仓库相对路径 + 文件/标题，不写深层节号；不生产没有约束、行为或使用价值的文档（`docs/conventions.md`）。
+- 根门户只做路由，细则在 `docs/`；一个事实只有一处权威；改文档必须同次同步相关门户、引用与机器比对段（`rules/conventions.md`）。
+- 术语以 `rules/conventions.md` 为唯一口径；常用：agent、模块、单元、能力、共享区、转录（`rules/conventions.md`）。
+- 引用用仓库相对路径 + 文件/标题，不写深层节号；不生产没有约束、行为或使用价值的文档（`rules/conventions.md`）。
 
 ## 检查
 - 路径与机器绝对路径 → 结构审查（`tests/gates/structure/root-entries.js`）。
@@ -31,6 +31,6 @@
 
 ## 路由
 - 修改类受理：[change.md](change.md)
-- 注释契约：[../docs/architecture/comments.md](../docs/architecture/comments.md)
-- 文档约定：[../docs/conventions.md](../docs/conventions.md)
+- 注释契约：[../rules/architecture/comments.md](architecture/comments.md)
+- 文档约定：[../rules/conventions.md](conventions.md)
 - 常驻硬约束：[../AGENTS.md](../AGENTS.md)
