@@ -4,7 +4,7 @@
 //! 不管：落盘与读写（在 \`catalog::modules\` 的配置存储端口）、秘密值注入（在 \`catalog::secrets\`）、
 //!   呈现（Web / CLI）。
 //! 联动：\`module.rs\` 的 \`ModuleManifest.config\`；\`catalog::modules\` 的 service 与 api；
-//!   契约文档见 MODULE_SPEC.md 的「配置」。
+//!   契约文档见 rules/specs/module.md 的「配置」。
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;

@@ -1,7 +1,7 @@
 //! 目的：组合根的共用装配——把产品根变成入站面，供启动程序、探针与用例复用。
 //! 管：各单元的端口选型、适配器构造与依赖顺序；同一份入站面只在这里装一次。
 //! 不管：业务用例、参数解析、回执打印（在 main / presentation/cli/boot.rs）；任何业务语义。
-//! 联动：消费者是 `src/main.rs`、`src/presentation/cli/boot.rs` 与测试；契约见 ARCHITECTURE.md 的「根」。
+//! 联动：消费者是 `src/main.rs`、`src/presentation/cli/boot.rs` 与测试；契约见 docs/architecture.md 的「根」。
 
 use crate::units::pure::layout::api as layout;
 use std::path::{Path, PathBuf};

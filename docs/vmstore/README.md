@@ -1,12 +1,12 @@
 # vmstore（虚拟机盘资源）
 
 > 定位：`data/.vm` 这块盘的唯一主人——构建缓存、下载缓存、可写层、构建状态、虚拟根、便携引擎、安装台账、回收状态与回收锁的落点。
-> 效力：规范｜核对：2026-11-28｜依据：`src/units/resource/vmstore/api.rs`
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/resource/vmstore/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
 
-- 管：`.vm` 下每个子目录与文件名的拼法，以及路径段的安全化——同一个虚拟根在卷、锁、元数据上必须落到**同一个 stem**（`src/units/resource/vmstore/domain/paths.rs` 的 `safe_segment`）。
+- 管：`.vm` 下每个子目录与文件名的拼法，以及路径段的安全化（`src/units/resource/vmstore/domain/paths.rs` 的 `safe_segment`）；同一虚拟根的卷、锁、元数据共用同一个 stem。
 - 不管：这些落点上发生的事——构建在 `builds`、依赖补齐在 `provision`、空间盘点在 `storage`、引擎与会话可写层在 `vm`。
 - 不管：介质名 `.vm` 本身（唯一权威是 `src/units/pure/layout/domain.rs`）；台账目录 `data/state` 的其它文件（归台账机制）。
 
@@ -42,15 +42,10 @@
 | `data/.vm/storage.json` | `storage` | 上次回收摘要 |
 | `data/.vm/storage.lock` | `storage` | 回收的跨进程互斥 |
 
-## 二、为什么只做路径所有权
+## 二、路径所有权与锁语义
 
-- 这些落点的读写分散在四个单元的 detail 适配器里，各自都已经持有产品根；把 IO 也收进来会要求它们改构造签名并把整条调用链换成异步/回锁的新形态——那是**行为变更**，不是本阶段的目标。
-- 本单元先拿走**唯一容易漂移的东西**：名字与形状。改名或加一层目录只改 `src/units/resource/vmstore/domain/paths.rs` 一处；卷、锁、元数据共用同一个 `safe_segment`，不会再出现"构建按收过的名字建、盘点按原名找"这类对不上的路径。
-- 存在性与锁的**语义**仍归用盘方：`builds` 走 `src/units/business/maintenance/builds/detail/cache.rs` 的有界等锁（构建必须串行），`storage` 走 `src/units/business/maintenance/storage/detail/paths.rs` 的 `lock_held`——只问内核「此刻有人持着吗」（盘点与回收不删正在被用的卷）；两者判据不同，所以留两个策略。
-
-## 三、待办（本阶段没做，别当成已完成）
-
-- 两套锁（`builds` 的 `<虚拟根>.lock` 与 `storage` 的 `storage.lock`）**没有合一**，但已共用同一个原语：`crates/fs/src/lock.rs` 的操作系统文件锁（进程退出即释放，锁文件不删）。它们仍是两个实例，因为用途不同（同一虚拟根的构建互斥 vs 全局回收互斥）。
+- 本单元只拿路径所有权：名字与形状只在 `src/units/resource/vmstore/domain/paths.rs` 一处派生，改名或加一层目录只改这一处；卷、锁、元数据共用同一个 `safe_segment`。
+- 存在性与锁的语义归用盘方：`builds` 的构建锁（`src/units/business/maintenance/builds/detail/cache.rs`，构建必须串行）与 `storage` 的回收锁（`src/units/business/maintenance/storage/detail/paths.rs` 的 `lock_held`，盘点与回收不删正在被用的卷）判据不同，是两个策略；两者共用 `crates/fs/src/lock.rs` 的操作系统文件锁（进程退出即释放）。
 
 ## 改动本单元时必须同步
 

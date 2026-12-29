@@ -442,9 +442,9 @@ function selfTest() {
     { name: "unit 锚点不存在", rel: "docs/demo/README.md", body: unit.map((l) => l === "- " + BT + "src/main.rs" + BT + " → 同步" ? "- " + BT + "src/nope_123.rs" + BT + " → 同步" : l), expect: ["锚点不存在"] },
     { name: "unit 多余章节", rel: "docs/demo/README.md", body: unit.flatMap((l) => l === "## 本目录" ? ["## 多余", "- x", "", "## 本目录"] : [l]), expect: ["多余"] },
     { name: "portal 代码块", rel: "docs/README.md", body: portal.flatMap((l) => l === "## 改动时必须同步" ? [F(3) + "text", "x", F(3), "", "## 改动时必须同步"] : [l]), expect: ["代码块"] },
-    { name: "reference 实现细节", rel: "RUNTIME_SPEC.md", body: reference.map((l) => l === "- " + BT + "docs/README.md" + BT ? "- " + BT + "src/main.rs" + BT : l), expect: ["实现细节"] },
+    { name: "reference 实现细节", rel: "rules/specs/runtime.md", body: reference.map((l) => l === "- " + BT + "docs/README.md" + BT ? "- " + BT + "src/main.rs" + BT : l), expect: ["实现细节"] },
     { name: "map 表头错误", rel: "docs/demo/unit-map.md", body: map.map((l) => l === "| 文件 | 职责 |" ? "| 路径 | 职责 |" : l), expect: ["表头"] },
-    { name: "spec 缺规则组", rel: "ARCHITECTURE.md", body: spec.filter((l) => !/^## 一、基础$/.test(l) && !/必须保持/.test(l)), expect: ["规则组"] },
+    { name: "spec 缺规则组", rel: "docs/architecture.md", body: spec.filter((l) => !/^## 一、基础$/.test(l) && !/必须保持/.test(l)), expect: ["规则组"] },
     { name: "运行期路径不校验", rel: "docs/demo/README.md", body: unit.map((l) => l === "- " + BT + "src/main.rs" + BT + " → 同步" ? "- " + BT + ".home/settings.yaml" + BT + " → 同步" : l), expect: [] },
     { name: "未登记文档", rel: "foo/bar.md", body: unit, expect: ["未登记"] },
     { name: "引导语超长", rel: "docs/demo/README.md", body: unit.map((l) => l === "- " + BT + "api::Demo" + BT + " 是入站面" ? "长".repeat(151) : l), expect: ["150"] }

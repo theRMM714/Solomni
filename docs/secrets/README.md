@@ -2,7 +2,7 @@
 
 > 定位：模块配置里 `secret: true` 字段与 LLM 供应商 `api_key` 的统一存储——加密 vault `data/.home/secrets.vault`；模块字段按作用域注入，供应商密钥只在核心内存里用。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/catalog/secrets/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -24,7 +24,7 @@
 ## 改动本单元时必须同步
 
 - 值存储的字段或文件形态 → `rules/specs/registry.md` 的密钥边界；端口替身 → [rules/testing/doubles.md](../../rules/testing/doubles.md) 的端口矩阵。
-- 模块的 `config.fields[].secret` 声明契约见 [MODULE_SPEC.md](../../rules/specs/module.md) 的「六、配置」。
+- 模块的 `config.fields[].secret` 声明契约见 [rules/specs/module.md](../../rules/specs/module.md) 的「六、配置」。
 - 加密原语 / 平台 keychain 的契约见 `kernel::api::crypto` / `kernel::api::keyring`；vault 只做编排。
 - 消费点：`declared`（模块字段视图）、`resolve`（三条起进程路径）、`provider_key`（registry 通道）、`redact`（回执/日志）、`set` / `clear`（动作面与配置表单）。
 

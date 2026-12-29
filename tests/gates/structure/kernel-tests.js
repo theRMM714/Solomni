@@ -1,7 +1,7 @@
 /**
  * 结构审查·内核测试边界：crates/kernel/src/kernel 的内联测试必须用**真实实例**（临时目录、真实进程、真文件系统），
  * 不得引用 crate::tests 的业务替身——内核是稳定地基，替身在这里会把"替身的行为"当成内核的事实。
- * 目的：守住 TESTING.md 的「内核用真实实例」；业务替身只服务单元层。
+ * 目的：守住 rules/testing.md 的「内核用真实实例」；业务替身只服务单元层。
  */
 "use strict";
 const fs = require("fs");

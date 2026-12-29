@@ -1,8 +1,8 @@
 # system（系统维护与自检）
 
 > 定位：系统维护与自检——把「这台机器能承载什么、占了多少钱、缺什么、怎么清」做成一份可执行的结论，供启动相命令与 Web 共用。
-> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/system/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/business/system/api.rs`
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -29,22 +29,20 @@
 ## 一、命令面与执行面的分工
 
 - 命令名、参数与确认门槛的唯一声明是 `各单元的 commands.yaml`；操作数由 `crates/cli/src/op.rs` 的 `parse` 按声明转成 JSON，`src/presentation/cli/boot.rs` 只按字段名取值、翻成 `api::System` 的一次调用并排版回执。
-- 确认门槛：`ensure` / `reset` 缺 `confirm` 报 `Fault::usage`；`gc` 无类别时缺省 dry-run（返回 0 并给预览），带类别时缺 `--yes` 由呈现层按预览退出 2；`update` 缺 `--yes` 只报告可更新项（`preview:true`、退出 0），`--yes` 才下载安装，缺省组件为全部可更新部件，也可点名 `guest-tools` / `solomni-mini`。
 - 退出码口径：0 成功 / 1 执行失败 / 2 用法或确认门槛不对，由 `Fault` 的两个构造器区分。
-- 状态视图：`setup status` 的回执是平台 / 根 / PATH 入口 / 围栏缺项的键值块，unix 的 `path.targets` 逐条列出 shell rc 目标（file / dialect / hasBlock / current，探测失败给 error），呈现层不带 `--json` 时排成基础三行加 rc 行（`[便携]` 前缀），带 `--json` 时原样打这份 JSON。
 - 机器回执：呈现层加 `--json` 时只输出一段 JSON，字段逐命令写在 `各单元的 commands.yaml` 的 `json`（本单元给的是值，排版与“加法”在 `boot.rs`）；失败时 stderr 一行 `{"error","code","domain"}`，退出码与人工模式一致。
 
 ## 二、自检报告
 
 - `doctor` 只读：围栏事实、外部可执行（python / node / curl）、基础工具链投影、进程账、虚拟机档逐条要求、存储概览。
 - `doctor_with(fence)` 让调用方注入围栏事实：启动期复用同一次能力探测，自检与启动报告不会各问一遍（用例见 `src/tests/diagnostics.rs`）。
-- 虚拟机档那几条读的是组合根注入的 `VmTools`（与界面同一份位置口径：登记值 → 项目内补齐 → PATH），自检不自己拼路径，`--doctor` 与界面不会各判一套。
+- 虚拟机档那几条读的是组合根注入的 `VmTools`（与界面同一份位置口径），自检不自己拼路径，`--doctor` 与界面不会各判一套。
 - 报告是机器可读契约：字段名与取值由 `src/tests/diagnostics.rs` 直接断言。
 
 ## 三、写操作的路径
 
 - `ensure`（下载并写进项目内）、`reset`（删虚拟根内状态后重建）、`gc`（删缓存与内容对象）——三条都要求 `confirm`，缺了如实报用法错，不静默降级成只读。
-- `update` 的缺省路径只读（展示 `available` 的候选 hash 版本、大小；基础虚拟根候选只提示、`actionable:false`，随产品 pin 升级）；`confirm=true` / `--yes` 才安装可更新的 guest-tools / solomni-mini，成功后清 startup 提醒缓存。
+- `update` 的缺省路径只读（展示 `available` 的候选 hash 版本、大小；基础虚拟根候选只提示、`actionable:false`，随产品 pin 升级）；`confirm=true` / `--yes` 才安装可更新的 guest-tools / solomni-mini。
 - `reset` 成功后顺带清该虚拟根的构建缓存；清缓存失败不影响还原结论。
 
 ## 改动本单元时必须同步

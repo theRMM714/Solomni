@@ -93,7 +93,7 @@ impl Handle {
         // 与成员循环同一把尺子：该能力在本机档不可用 = 该模块的工具不执行，并如实说明缺哪个能力。
         if let Some(caps) = host_plan.unusable.get(&module.manifest.id) {
             return Err(format!(
-                "模块 {} 的运行能力 {} 在本机档不可用，不能直接跑它的工具；把适用于本机目标的包放进依赖文件夹 runtimes/（契约见 RUNTIME_SPEC.md）",
+                "模块 {} 的运行能力 {} 在本机档不可用，不能直接跑它的工具；把适用于本机目标的包放进依赖文件夹 runtimes/（契约见 rules/specs/runtime.md）",
                 module.manifest.id,
                 caps.join("、")
             ));

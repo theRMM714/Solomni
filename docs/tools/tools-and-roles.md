@@ -195,11 +195,11 @@ prompts/
 
 ## 十二、联动
 
-- 模块工具的声明与执行见 [MODULE_SPEC.md](../../rules/specs/module.md)；
+- 模块工具的声明与执行见 [rules/specs/module.md](../../rules/specs/module.md)；
 - 会话、围栏与并发模型见 [architecture/README.md](../architecture/README.md)；
 - 呈现层入站契约见 [contracts.md](../presentation/contracts.md)；
 - 会话模型与节点子会话的调度、恢复见 [session-model.md](../session/session-model.md)；
-- 测试层级与缺口账见 [TESTING.md](../../rules/testing.md)。
+- 测试层级与缺口账见 [rules/testing.md](../../rules/testing.md)。
 
 ## 十三、工具进程边界
 
@@ -232,10 +232,10 @@ prompts/
 - 工具面与越权 → `src/tests/tools/` 与 `src/tests/api/`；节点子会话 → `src/tests/tools/multi_node.rs`。
 
 ## 路由
-- 系统工具门户：[../../SYSTOOL.md](../systool.md)
-- 模块契约：[../../MODULE_SPEC.md](../../rules/specs/module.md)
+- 系统工具门户：[../../docs/systool.md](../systool.md)
+- 模块契约：[../../rules/specs/module.md](../../rules/specs/module.md)
 - 会话模型：[../session/session-model.md](../session/session-model.md)
 - 架构约束：[../architecture/README.md](../architecture/README.md)
 - 呈现层契约：[../presentation/contracts.md](../presentation/contracts.md)
-- 产品行为：[../../PRODUCT.md](../product.md)
-- 测试规范：[../../TESTING.md](../../rules/testing.md)
+- 产品行为：[../../docs/product.md](../product.md)
+- 测试规范：[../../rules/testing.md](../../rules/testing.md)

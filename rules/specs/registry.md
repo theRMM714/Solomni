@@ -13,7 +13,7 @@ data/.home/
 - 登记处是产品级资源，不是模块资源；四份 yaml 都由用户经界面（终端或本地网页的设置）管理，落在 `data/.home/`——用户私有区、git 忽略。
 - 四份文件分开读写：`load` 逐份读，缺哪份就用哪份的默认；`save` 会同时写四份。
 - yaml 非法（解析失败）= 装配失败并指出是哪一份；核心只校验，不纠正，不静默兜底。
-- 模块与工具只持 id 引用，永不接触通道与密钥（见 `MODULE_SPEC.md`「隐秘字段」）。
+- 模块与工具只持 id 引用，永不接触通道与密钥（见 `rules/specs/module.md`「隐秘字段」）。
 - 会话只记模型 id 引用；「模型 → 供应商」的绑定只对本产品可见。
 
 ## 一、文件与职责
@@ -44,7 +44,7 @@ data/.home/
 | `api_model` | 字符串 | 是 | - | 发给供应商的实际模型串 |
 | `provider` | 字符串 | 是 | - | 供应商 id，必须已存在 |
 | `note` | 字符串 | 否 | 空 | 能力说明 |
-| `tools` | 字符串 | 否 | `native` | 工具调用形态；只认 `envelope` / `native` |
+| `tools` | 字符串 | 否 | `standard` | 工具调用形态；只认 `standard` / `shell-only` / `envelope` |
 | `thinking.default` | 字符串 | 否 | 无 | 默认思考档；必须是 `thinking.levels` 里的一个 |
 | `thinking.levels` | 映射 | 否 | 无 | 档位 → 请求体片段；键必须在 `settings.yaml` 的 `thinking.levels` 里 |
 | `core` | 字符串 | 否 | 无 | 核心默认模型 id |
@@ -69,7 +69,7 @@ data/.home/
 | `model` | 字符串 | 否 | 无 | 默认模型；缺省 = 用核心默认 |
 | `note` | 字符串 | 否 | 空 | 一句话说明（给人看） |
 | `chara` | 字符串 | 否 | 空 | 人设 / 身份（给模型看，可多行） |
-- agent 只是「用户编排选择的存档」，不是能力注册表——能力仍在 `modules/` 公地（见 `PHILOSOPHY.md`）。
+- agent 只是「用户编排选择的存档」，不是能力注册表——能力仍在 `modules/` 公地（见 `docs/philosophy.md`）。
 - `note` 与 `chara` 是两件事：前者给人看（列表 / 推荐理由），后者进这个 agent 的身份提示词；`chara` 为空时不产生人设块。
 - 建会话时把 agent 的组合（名字 / 模块 / 模型 / 人设）取一份 copy 落进 `meta.yaml` 的 `agents`；之后改登记处不影响已开会话，会话配置里改的也只是这份 copy。
 - 同一个模块可以在一次工作里被多个 agent 共用（各自独立沙箱与调用）；每个 agent 的模块列表按出现顺序去重，`meta.modules` 是去重后的扁平清单。
@@ -149,7 +149,7 @@ models:
     name: 快速模型
     api_model: example-fast
     provider: main
-    tools: native
+    tools: standard
     thinking:
       default: low
       levels:
@@ -170,7 +170,7 @@ agents:
 
 ## 校验与拒收
 - `providers.yaml`：`<供应商 id>`、`base_url` 不能为空；出现 `api_key` 直接拒收；更新时 `api_key` 留空且 vault 里没有旧值 = 报错；删除仍被模型引用的供应商 = 拒绝并列出引用者，删除后清 vault key。
-- `models.yaml`：`name` / `api_model` / `provider` 必填；`provider` 不指向已存在的供应商 = 拒绝新增；`tools` 不是 `envelope` / `native` = 拒收；原生形态保存前实测不通过 = 拒绝新增 / 更新；`thinking` 片段覆盖协议字段 = 保存时拒收；删除核心默认模型 = 拒绝；`core` 未设定或解析失败 = 建会话 / 核心操作如实拒绝。
+- `models.yaml`：`name` / `api_model` / `provider` 必填；`provider` 不指向已存在的供应商 = 拒绝新增；`tools` 不是 `standard` / `shell-only` / `envelope` = 拒收；原生形态保存前实测不通过 = 拒绝新增 / 更新；`thinking` 片段覆盖协议字段 = 保存时拒收；删除核心默认模型 = 拒绝；`core` 未设定或解析失败 = 建会话 / 核心操作如实拒绝。
 - `agents.yaml`：agent 名不满足「六、名字与 id」的校验 = 拒收；同一工作内重名按兜底规则处理。
 - `settings.yaml`：`thinking.levels` 的标签为空、有首尾空白 / 控制字符或重复 = 拒收；删掉仍被引用的档位、模型默认档不在目录里 = 拒绝；拼错键 / 未知键 / 类型不符 = 启动即报 `settings.yaml 配置非法`；`storage` 与 `limits` 字段范围、组合非法（后台份额超总量、单 owner 预算超总量）保存与加载都校验。
 - 密钥边界：通道密钥与模块隐秘字段统一存在加密 `secrets.vault`；通道密钥只在核心出站调用里用，永不进入提示词、转录、日志、模块工作区。
@@ -181,9 +181,9 @@ agents:
 
 ## 路由
 - 探测 / 回放探测的行为、结论判定与写回 → `docs/registry/README.md`
-- 模块如何声明隐秘字段 → `MODULE_SPEC.md`
+- 模块如何声明隐秘字段 → `rules/specs/module.md`
 - 会话怎么记模型、思考档与压缩 → `docs/session/session-model.md`
 - 沙箱、权限档位与围栏语义 → `docs/permission/README.md`
 - 构建缓存与存储回收 → `docs/builds/README.md`、`docs/storage/README.md`
 - 虚拟机档的依赖路径登记与就绪检测 → `docs/vm/README.md`
-- 分层与依赖方向 → `ARCHITECTURE.md`
+- 分层与依赖方向 → `docs/architecture.md`

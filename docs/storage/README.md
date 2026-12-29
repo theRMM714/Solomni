@@ -1,8 +1,8 @@
 # storage（存储空间）
 
 > 定位：可回收缓存的盘点、预算、自动 / 手动回收与显式清理；虚拟根还原入口。
-> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/maintenance/storage/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)；设置字段见 [REGISTRY_SPEC.md](../../rules/specs/registry.md)。
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/business/maintenance/storage/api.rs`
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)；设置字段见 [rules/specs/registry.md](../../rules/specs/registry.md)。
 
 ## 管什么 / 不管什么
 
@@ -36,11 +36,9 @@
 
 - 上限只约束可回收缓存；会话、虚拟根、模块产物只展示，不自动删。
 - 模块产物体积按安装根的 `modules/<id>/build` 统计（`catalog::modules::api::source_dir`）——构建产物回写模块目录、由 `.gitignore` 忽略，不进数据根。
-- 全局回收由后台线程按 `gc_interval_minutes` 触发；默认且最小 15 分钟，关闭 `periodic_gc` 只停周期回收。
+- 全局回收按 `gc_interval_minutes` 周期触发；关闭 `periodic_gc` 只停周期回收。
 - 构建前 `ensure_headroom` 是安全闸，始终启用；只有超预算或宿主余量低时才动。
 - 到上限先回收一次；回收后仍超限但磁盘不紧，继续构建并如实报告；只有宿主剩余低于 `min_free_gib` 且回收后仍低才拒绝。
-- 自动候选顺序：按龄的日志 / 过期可写层 / 下载缓存 / 构建卷；超上限再按最近使用补足；当前构建目标卷排最后，当前运行日志永不进候选。
-- 构建前 `ensure_headroom` 由 `builds` 调用；并发回收靠 `data/.vm/storage.lock`（非阻塞抢，抢不到就如实跳过），构建卷锁仍由 `builds` 持有；两把锁都是内核文件锁，进程退出即释放。
 
 ## 二、显式动作
 
@@ -52,7 +50,7 @@
 
 - 落点拼法不归本单元：`.vm` 下每个子目录与文件名（含 `<虚拟根>` 这一段的收法）由 `vmstore` 给（[vmstore/README.md](../vmstore/README.md)）；本单元只决策「扫什么、删什么、什么时候不许删」。
 | 按模块清理 | 写 `data/.vm/build-cache/<虚拟根>.purge`；下次该虚拟根构建挂载时删除该模块工作区并 trim |
-| 压缩 | 未被构建占用时 `qemu-img convert` 回写，失败保留原卷 |
+| 压缩 | 未被构建占用时压缩回写，失败保留原卷 |
 | 清空下载缓存 | 删 `data/.vm/cache` 内容；补齐作业运行中拒绝；重装需重新下载 |
 | 清理过期可写层 | 没有活跃 guest 时删 `data/.vm/overlays/*.qcow2` |
 | 清理日志 | **经 `Log::purge`** 删 `data/logs/*.log` 的全部历史日志；当前进程正在写的那一份由 `FileLog` 拒删。本单元不自己删盘上文件。`log_keep_days` 只约束自动回收 |

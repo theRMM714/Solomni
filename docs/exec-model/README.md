@@ -1,8 +1,8 @@
 # exec_model（执行与作业模型）
 
 > 定位：纯领域——执行侧的「哪一边」与派生选型、以及长任务进度这三类共享词汇的唯一家。
-> 效力：规范｜核对：2026-12-28｜依据：`src/units/pure/exec_model/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/pure/exec_model/api.rs`
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -24,8 +24,8 @@
 
 ## 一、为什么是独立单元
 
-- 三个形状原先挂在 `crates/kernel/src/kernel/contracts/types.rs`：它们不含端口载荷，kernel 内部也没有使用点（`kernel::ports` 用的是 `Ask` / `AskOutcome` / `ToolOutcome`）。留在 kernel 等于让「产品词汇」占着地基库，且共享形状没有唯一的业务归属。
-- 拆出来以后：kernel 只托管端口载荷（R6 的新口径），这三个形状归 `pure` 单元，任何单元都只经 `units::pure::exec_model::api` 取，不许再复制副本（R15）；「哪一侧」只有这一份，执行环境策略不另立。
+- 三个形状是产品词汇，归 `pure` 单元，任何单元只经 `units::pure::exec_model::api` 取，不得复制副本（R15）；「哪一侧」只有这一份，执行环境策略不另立。
+- kernel 只托管端口载荷（`Ask` / `AskOutcome` / `ToolOutcome`，R6），不承载产品词汇。
 
 ## 改动本单元时必须同步
 

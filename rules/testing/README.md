@@ -22,7 +22,7 @@
 | --- | --- |
 | 全局与平台缺口：长期目标与尚未实施的产品 / 机制缺口 | `tests/gaps.yaml`、`tests/cross-platform/gaps.yaml`、`tests/<平台>/gaps.yaml` |
 | 缺口账的格式、目录与命名、验收清单 | [gaps-acceptance.md](gaps-acceptance.md) |
-| 缺口账与测试门禁、报告的关系 | [TESTING.md](../testing.md) |
+| 缺口账与测试门禁、报告的关系 | [rules/testing.md](../testing.md) |
 
 ## 改动时必须同步
 

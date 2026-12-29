@@ -1,8 +1,8 @@
 # runtime（顶层编排）
 
 > 定位：最顶层只做编排——命令队列与门面、长步骤的两段式、命令分发、代理工具的宿主桥；用例的身体一律留在内环单元。
-> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/runtime/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/business/runtime/api.rs`
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -10,7 +10,7 @@
 - 管：**回合推进的宿主侧**——生成 / 节点 / 压缩 / 代理的线程由队列手柄点火（线程名 `solomni-*` 不变）；推进规则、事件台与逐轮落盘在 `turn`（见 [../turn/README.md](../turn/README.md)）。
 - 管：**代理工具的宿主与时序**（`src/units/business/runtime/service/bridge.rs`）：队列桥 `ProxyBridge` 实现 `proxy` 的 `ProxyHost`（清单 / 建会话 / 转达 / 观察 / 控制 / 消息都回到核心线程），以及代理工具面在代理会话里的挂载（`src/units/business/runtime/service/bridge.rs` 的 `inject_proxy_handler`）；工具面、授权判据与幂等账在 `proxy`（见 [../proxy/README.md](../proxy/README.md)），代理会话的装配在 `turn` 的 `build_proxy`，「建一个代理工作」的用例在 `session_ops`。
 - 管：**长步骤的边界**（见「一、长步骤的边界」）：生成、节点、压缩、起 / 停 guest 都不在队列里跑，队列只占「取 / 交」两步；建会话 / 启用历史会话 / 改配 / 删会话的 guest 启停在调用方线程上（起停对象在 `src/units/business/session_ops/service/guest_job.rs`）。
-- 管：命令分发（`src/units/business/runtime/service/action.rs`）：参数校验 → 只服务人的命令面（`CommandBook`）→ 执行 → 审计；校验先用 ToolBook，未命中再按完整 `CommandBook` 现造 schema（`work_cli_*` 这类 `tool: false` 的人命令与 filetools 的人 CLI 入口也走同一入口，适配在 `src/units/business/runtime/service/action/local_cli.rs`）。
+- 管：命令分发（`src/units/business/runtime/service/action.rs`）：参数校验、只服务人的命令面（`CommandBook`）执行与审计；`work_cli_*` 这类 `tool: false` 的人命令与 filetools 的人 CLI 入口走同一入口（适配在 `src/units/business/runtime/service/action/local_cli.rs`）。
 - 管：**历史生命周期的时机**——历史列表 / 只读打开与删除的调用点在这里（用例与顺序在 `lifecycle`，见 [../lifecycle/README.md](../lifecycle/README.md)）。
 - 管：**同名薄转发**——工作用例（建工作两段、改配、视图、运行报告、建议、激活）的实现在 `session_ops`，这里保留同名方法让队列与呈现层的调用点不变。
 - 管：把各单元的入站面装配成呈现层要的几个窄面（`src/presentation/faces.rs` 的 `Faces`）。
@@ -31,13 +31,11 @@
 
 ## 一、长步骤的边界
 
-- 核心线程**只做毫秒级的状态变换**；凡是等外部世界的步骤都要 own-and-return（取走对象 → 在工作线程或调用方线程上跑 → 结果作为事件回来）。
-- 生成 / 节点 / 压缩 / 代理：`turn` 的生成入口自己的线程（`solomni-gen` / `solomni-compact` / `solomni-node` / `solomni-proxy` …），由队列手柄点火（`src/units/business/runtime/service/handle.rs`）。
-- 起 / 停 guest：分两段——`prepare_*`（核心：校验、占名、出计划、建工作区）与 `commit_*`（核心：落盘、装配会话、开场事实），中间那段（`src/units/business/session_ops/service/guest_job.rs` 的 `GuestBoot` / `GuestStop`）在调用方线程上跑；起一台虚拟机会话时核心照常应答，别的会话、状态查询、配置读取都不排队，失败则在提交前撤销（占名与空工作区目录都不留）。
-- 启用历史会话：`activate_session` 同样两段——核心读元信息 / 判已归档 / 准备 guest，调用方线程起 guest，核心提交（重建会话、解冻整棵子树）；启用本身不跑模型，失败不留「已解冻 / 已装进内存」的半成品（`src/units/business/runtime/service/activation.rs`）。
-- 删除会话：`delete_plan`（调用方线程：读元信息、收子树、列待删目录）→ `delete_detach`（核心线程：复核运行态、移出内存、忘掉裁决队）→ `retire_plan` 墓碑（顶层会话目录改名进 `data/session/.trash`，旁边记续删账；列表与按名读取立刻看不见它）→ `spawn_delete` 在后台线程跑收尾：先停 guest，再删墓碑条目（Windows 上 guest 可能还占着目录里的文件），再撤整棵树的树级落点（私沙、`.works/<树>`、`.anchors/<树>.json`）与后台撤围栏授权；HTTP 立即回执。启动时 `sweep_retired` 按续删账补停 guest、撤树（私沙、`.works/<树>`、`.anchors/<树>.json`）、撤围栏。核心线程不做读盘与目录删除。
-- 删除工作区：`Handle::delete_workspace_off_core`（调用方线程）逐棵树走上面同一条删除链，全删完后 `workspace.remove(id)`；核心线程只接每棵树的 `delete_detach` 内存账，不再替这个动作读盘 / 删目录。
-- 工作台 IO：`Handle` 持 `session_ops` 暴露的 `AnchorOps` / `WorkOps` 可克隆句柄（`src/units/business/session_ops/service/work_ops.rs`）。生成收尾锚点在生成收尾线程执行；受控 work CLI 的权限归属仍由核心短算，命令本体与只读工作台查询在调用线程执行；写工作台动作仍留在核心队列做 `&Turn` 生成态判定。
+- 核心线程**只做毫秒级的状态变换**；凡是等外部世界的步骤都 own-and-return（取走对象 → 在工作线程或调用方线程上跑 → 结果作为事件回来），核心照常应答，别的会话、状态查询与配置读取不排队。
+- 生成 / 节点 / 压缩 / 代理的线程由队列手柄点火（线程名 `solomni-*`），入口在 `turn`（`src/units/business/runtime/service/handle.rs`）。
+- 建会话 / 启用历史会话 / 改配 / 删会话的 guest 启停与慢步骤在调用方线程或后台线程上跑（起停对象在 `src/units/business/session_ops/service/guest_job.rs`）；失败不留半成品（占名与空工作区目录都不留），启用本身不跑模型。
+- 删除与墓碑续删的用例在 `lifecycle`（见 [../lifecycle/README.md](../lifecycle/README.md)），HTTP 立即回执；删除工作区逐棵树走同一条删除链（`Handle::delete_workspace_off_core`），核心线程只接内存账，不读盘、不删目录。
+- 工作台 IO：`Handle` 持 `session_ops` 暴露的 `AnchorOps` / `WorkOps` 可克隆句柄（`src/units/business/session_ops/service/work_ops.rs`）；生成收尾锚点在生成收尾线程，受控 work CLI 与只读查询在调用线程，写工作台动作仍留在核心队列做生成态判定。
 
 ## 二、三条护栏
 
@@ -47,7 +45,7 @@
 
 ## 三、呈现层的取面方式
 
-- 呈现层按屏幕取面，不再有一个装着全部会话命令的桶：`Faces` 的每个字段都是某一单元自己的窄契约或值（`src/presentation/faces.rs`）。
+- 呈现层按屏幕取面：`Faces` 的每个字段都是某一单元自己的窄契约或值（`src/presentation/faces.rs`）。
 - 根只装配、不新增判定：`src/main.rs` 造出手柄后补上 `provision` / `storage` / `toolchains` 三个由组合根注入的面，其余字段由 `Faces::from_handle` 一次装好。
 - 契约面名单以 `src/units/business/runtime/api.rs` 与各单元的 `api.rs` 为准；路由与屏幕的对应在 [docs/presentation/contracts.md](../presentation/contracts.md)。
 

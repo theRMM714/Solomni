@@ -1,15 +1,15 @@
 # download（下载）
 
 > 定位：产品下载的唯一入口：候选源、测速排序、通用下载引擎的装配和逐行回执。
-> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/download/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/business/download/api.rs`
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
-- 管：把上游 URL 派生成候选源（GitHub 资产的 `SOLOMNI_GH_MIRROR` 前缀镜像）、多源时各探 2 MB 并按速度排先后、把整组候选交给 `solomni-download` crate、报告续传/完成行。
+- 管：把上游 URL 派生成候选源（GitHub 资产的 `SOLOMNI_GH_MIRROR` 前缀镜像）、多源时按实测速度排先后、把整组候选交给 `solomni-download` crate、报告续传/完成行。
 - 不管：下载状态机与分片状态（在 [`crates/download`](../../crates/download/README.md)）、`.part` / `.part.json`、重试与范围校验、解包与安装、磁盘落点策略、`env.js` 启动期与 guest chroot 里的 curl。
 - 来源排序只决定先试谁：测速全部不可用时仍按原顺序交给下载引擎，由它判错、退避和切换候选；这里不截断重试。
-- 下载中回执节流：总长已知每 5% 一行（不提前报 100%，摘要验证通过后才报完成）；总长未知每 16 MB 一行。回调来自 `solomni-download::Progress`，由 `service.rs` 变成 `on_line` 文本。
+- 下载中回执节流：摘要验证通过后才报完成行；回调来自 `solomni-download::Progress`，由 `service.rs` 变成 `on_line` 文本。
 
 ## 入站契约与状态归属
 

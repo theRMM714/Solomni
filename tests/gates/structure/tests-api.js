@@ -4,7 +4,7 @@
  * 目的：实现会频繁搬家，用例只钉**行为与旅程**；装配细节收敛到替身与组合根两处，搬家不再改用例。
  * 豁免：替身与装配脚手架（doubles / builders / prelude / fakes / detail 契约本身）——它们就是"怎么装"的那一层。
  * 真实适配器边界用例统一放 `src/tests/detail/`：那里与替身层同等级，不受本门禁约束。
- * 判据来源：TESTING.md「测试只钉行为」与 ARCHITECTURE.md R10。
+ * 判据来源：rules/testing.md「测试只钉行为」与 docs/architecture.md R10。
  */
 "use strict";
 const fs = require("fs");

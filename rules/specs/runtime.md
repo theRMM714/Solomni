@@ -99,7 +99,7 @@ provides_paths: [usr/include, usr/lib]   # kind = system 时必填
 - 包库扫描、选包、诊断与 `PackagePlan` → `docs/packages/README.md`
 - 安装 / 卸载 / 占用的用例接口 → `docs/content/README.md`、`docs/presentation/cli/README.md`
 - 装配计划、guest 装载、就绪检测与拒绝时机 → `docs/vm/README.md`
-- 模块怎么声明 `runtimes` → `MODULE_SPEC.md`
-- 登记处、会话定版与执行档位 → `REGISTRY_SPEC.md`、`docs/session/session-model.md`
+- 模块怎么声明 `runtimes` → `rules/specs/module.md`
+- 登记处、会话定版与执行档位 → `rules/specs/registry.md`、`docs/session/session-model.md`
 - 依赖补齐（`--provision`）与虚拟根构造 → `docs/provision/README.md`
-- 分层与依赖方向 → `ARCHITECTURE.md`
+- 分层与依赖方向 → `docs/architecture.md`

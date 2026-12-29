@@ -55,7 +55,7 @@ Node 会从入口脚本所在目录逐级向上找最近的 `package.json` 来�
 
 ## 输入：corpus.jsonl
 
-每行一个 JSON 对象、UTF-8、非 ASCII 不转义，字段见 `MODULE_SPEC.md` 与 harvest 模块：
+每行一个 JSON 对象、UTF-8、非 ASCII 不转义，字段见 `rules/specs/module.md` 与 harvest 模块：
 
 ```json
 {"rel":"相对共享区的路径","path":"绝对路径","kind":"md|txt|html|json","bytes":N,"chars":N,"lines":N,"headings":["..."],"links":["..."],"text":"抽出的纯文本（保留换行）"}

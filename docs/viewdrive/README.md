@@ -1,12 +1,12 @@
 # viewdrive（视图盘）
 
 > 定位：把产品根映射成一个盘符，让容器 cwd 与程序名落在「根内」——产品根之外的祖先链因此一级都不必授。
-> 效力：规范｜核对：2026-12-12｜依据：`src/units/business/viewdrive/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/business/viewdrive/api.rs`
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
-- 管：**盘符分配与回收**（`DefineDosDeviceW` / `QueryDosDeviceW`）、记录文件 `data/state/view-drive.json` 的清扫与多实例复用、进程级 active 视图、字母预留与换字母的产物改名、给沙箱用的 `PathCodec`。
+- 管：**盘符分配与回收**、记录文件 `data/state/view-drive.json` 的清扫与多实例复用、进程级 active 视图、字母预留与换字母的产物改名、给沙箱用的 `PathCodec`。
 - 管：**值的形状**：`ViewSpec`（盘符 + 真实根）的纯换算在 `kernel::contracts::view`，本单元只负责「分配出这个值并 install 给进程」。
 - 不管：ACL 怎么授、容器怎么起（围栏机制）；工具参数怎么反译（`sandbox` 与装配层按 `PathCodec` 用）。
 - 不管：界面怎么显示换字母结果（呈现层读 `ViewLetterChange`）。
@@ -23,17 +23,17 @@
 - 经 `::api` 用到：`kernel`（fs / lock / procs / layout / env / platform）、`kernel::contracts::view` / `fence`、`kernel::ports::PathCodec`。
 - 谁在用我：`main`（启动分配 / 退出释放）、`guard`（视图盘收尾）、`entry`（换字母问答）、`sandbox`（工具参数反译）、`agentloop`（路径渲染）。
 
-## 一、为什么从 kernel 搬出来
+## 一、与 kernel 的分工
 
-- 视图盘的**机制**（盘符映射、记录锁）是平台能力；但它的**策略**是产品决策：把哪个根映射成盘符、字母怎么预留、换字母后哪些容器内环境要标成待重建、记录落在 `data/state`。这些有产品词与用户可见后果，不属于「没有领域语义的地基库」。
-- 搬出后 kernel 只剩 `contracts::view` 这个纯值：围栏与容器启动只读 `ViewSpec`，不再认识盘符分配与记录台账；视图盘单元则按用户态规则维护它们自己的状态。
+- 盘符映射与记录锁是平台能力（kernel）；把哪个根映射成盘符、字母怎么预留、换字母后哪些容器内环境标成待重建、记录落在 `data/state` 是产品策略（本单元）。
+- 围栏与容器启动只读 `ViewSpec`（`kernel::contracts::view`），不认识盘符分配与记录台账；视图盘单元按用户态规则维护自己的状态。
 
 ## 二、关键约束
 
-- **字母先定、产物后生**：首次分配就把字母记进 `reserved` 并持久化；容器里生成的 `venv` / `node_modules` 会把 cwd 的盘符写进自己的文件，字母每次重挑会让现成产物指向不存在的盘。
+- **字母先定、产物后生**：字母在首次分配时定下并持久化（`reserved`），之后启动复用；容器内产物依赖这个盘符，不重挑。
 - **映射按进程、字母跨进程**：映射与登记按进程分配、退出即撤；`reserved` 与「这次有没有映射」无关，留给下次启动。
-- **归属只认 pid + 进程创建时刻**：系统会复用 pid；对不上就不算还有人用。探不到活性时按「还活着」处理（宁可漏回收，也不误撤正在用的映射）。
-- **收尾顺序**：先撤视图盘再删临时树——释放要读记录文件，树先删就再也撤不掉盘符映射。
+- **归属只认 pid + 进程创建时刻**：对不上就不算还有人用；探不到活性时按「还活着」处理（宁可漏回收，也不误撤正在用的映射）。
+- **收尾顺序**：先撤视图盘再删临时树。
 - **视图盘只给 ShellRun**：`RunPlan.shell == false` 的模块 / `ExecKind::FileTools` 即使 `cwd == home` 也不传 `FenceJob.view`，`prepare_fence_with_view` 也不走视图盘；它们仍用宿主 cwd 与宿主程序名。`contracts::view::active_for_shell` 的 `cwd == home` 只是 shell 的必要条件，是否 shell 由 `process.rs` 的 `view_for_job` 声明（`crates/kernel/src/kernel/detail/process.rs`）。
 
 ## 三、平台差异

@@ -177,7 +177,7 @@
 
 ## 路由
 - 测试层级与判定：[levels.md](levels.md)
-- 测试门户：[../../TESTING.md](../testing.md)
+- 测试门户：[../../rules/testing.md](../testing.md)
 - 架构约束：[../architecture/README.md](../../docs/architecture/README.md)
-- 模块契约：[../../MODULE_SPEC.md](../specs/module.md)
+- 模块契约：[../../rules/specs/module.md](../specs/module.md)
 - 内核单元地图：[../kernel/unit-map.md](../../docs/kernel/unit-map.md)

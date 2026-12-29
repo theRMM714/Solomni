@@ -3,7 +3,7 @@
 > 本文是**提示词册结构与键清单的唯一权威**：每份文件里有什么键、每个键干什么。
 > 规则（谁写、占位符、缺键报错、什么不进册子）见本文「三、册子规则」；
 > "哪个会话类型用哪份提示词、拿哪些工具"见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「工具、会话类型与工具面」；
-> 模块自己的能力摘要（`brief`）与工具用法（`system`）见 [MODULE_SPEC.md](../../rules/specs/module.md)。
+> 模块自己的能力摘要（`brief`）与工具用法（`system`）见 [rules/specs/module.md](../../rules/specs/module.md)。
 
 册子按用途分三个目录：`shared/`（会话不变量与通用段）、`roles/`（按会话类型的身份段，当前是代理）、`ops/`（核心操作自带的段，由需求方连同工具 id 直接发一次请求）；目录只决定可读性，语义仍按**顶层键合并**。目录枚举与读盘归 `assets`（`prompts/` 的唯一主人），加载经 `PromptSource` 端口（`units/business/prompt/ports.rs`，实现在 `units/business/prompt/detail/yaml_prompts.rs`），
 `{{key}}` 渲染与"缺键即报错"在 `units/business/prompt/domain/prompt.rs`（纯逻辑，不读文件）。
@@ -62,7 +62,7 @@
 - **两份面，两个读者**：`ToolFace.allowed` 是**能力面**（授权、拒绝回执、工具卡、`tool_call` 网关、CLI 工具门都读它，**不随模式收窄**；shell-only 在它上面按 `is_meta` 隐藏标准专用的 `tool_search` / `tool_help` / `tool_call`，显示与执行用同一过滤）；`ToolFace.declared` 是**原生声明面**，由 `declared_for(ToolMode, allowed)` 从能力面投影：`standard` = 5 个核心工具（`shell` / `submit_report` / `tool_search` / `tool_help` / `tool_call`，按能力面存在才声明），`shell-only` = 仅 `shell`，`envelope` = 空。只有 `declared` 进请求体的独立 `tools[]` 字段（完整 schema）。
 - **按需发现**：未进 `tools[]` 的能力只在工具卡里有 id + 摘要；模型 `tool_search`（按 id / group / 摘要 / 参数说明搜）→ `tool_help`（返回该 id 的说明、参数 schema；模块用法取 `module.system`）→ `tool_call`（`{"id":"...","args":{...}}`）。`tool_call` 在调度前展开成真实能力：工具行记真实 id，授权与并发性仍按真实工具算。三个元工具本身也是本会话能力面里的 id。
 - **按模式换投影**：`ToolMode` 被探测改掉的下一回合只重算 `declared`（及 `tools[]`）、工具卡与 shell-only 的 CLI 视面，`allowed` 不动；`Session::set_tool_mode` 同步重投影，环境块的 `has_tool` 读能力面。声明变会让 `tools[]` 前缀重付，但这是模式切换的必然成本。
-- **没有尾部回合事实块**：旧实现把机制说明 + 「这一回合能调哪些 id」放在历史之后（`seat_note`）并为前缀缓存背书；本版用稳定前缀里的工具卡 + 使用说明取代它，已删除尾注。`assemble` 用 `Assembled.dialogue` 当场记下对话区间，`prompt_log` 只折叠这段（`prompt_history_fold_starts_at_the_first_dialogue_message`）。
+- **没有尾部回合事实块**：机制说明与「这一回合能调哪些 id」都在稳定前缀的工具卡 + 使用说明里，历史之后无尾注。`assemble` 用 `Assembled.dialogue` 当场记下对话区间，`prompt_log` 只折叠这段（`prompt_history_fold_starts_at_the_first_dialogue_message`）。
 - **为什么仍在最前面**：KV / prompt 缓存是位置绑定的前缀缓存。三个块只依赖会话级恒定事实（身份、能力面、kind、mode），整场不变；随模式变的只有 `declared` / `tools[]`，切换模式时本来就要换一套完整声明。
 - **事实只有一份**：工具卡与 `tool_help`/`tool_call` 的判据都是 `allowed`；`declared` 只由 `declared_for` 生成。工具卡里的摘要来自命令目录 `brief` 或模块 `manifest`；`tool_help` 的参数 schema 与原生声明同源；没有文件工具或补丁指南这类随工具迁移的系统段。
 - **对账与矩阵**：`explain_tools` 的 `leaks` 用 `Prompt::audit_texts`（身份 / 使用说明 / 机制段）与装上的模块文本对照能力面，报出“文本点了名、面里却没有”的 id；`prompt_matrix_never_names_a_tool_outside_the_face` 在会话类型 × 沙箱档 × 共享区档 × 模块 × 通道的每一格上断言 L0 零工具 id、工具卡 / 使用说明提到的 id ⊆ 能力面、standard 的 `tools[]` 只含声明的核心；`tool_blocks_and_decls_list_only_this_turns_face` 钉新的三模式契约；`declaration_face_is_mode_projection_and_prefix_is_stable` 钉前缀跨回合逐字形同及“不再在尾部注工具说明”。
