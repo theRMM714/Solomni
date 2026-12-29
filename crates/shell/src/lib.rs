@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// 目的：POSIX 一次性 shell 命令——优先 bash，没有 bash 回退 sh；脚本经 stdin 传入，不拼进命令行。
-pub const POSIX_COMMAND: &str = r#"if command -v bash >/dev/null 2>&1; then SHELL=$(command -v bash); export SHELL; npm_config_script_shell=\"$SHELL\"; export npm_config_script_shell; exec bash -c \"$(cat)\"; else SHELL=/bin/sh; export SHELL; npm_config_script_shell=/bin/sh; export npm_config_script_shell; exec sh -c \"$(cat)\"; fi"#;
+pub const POSIX_COMMAND: &str = r#"if command -v bash >/dev/null 2>&1; then SHELL=$(command -v bash); export SHELL; npm_config_script_shell="$SHELL"; export npm_config_script_shell; exec bash -c "$(cat)"; else SHELL=/bin/sh; export SHELL; npm_config_script_shell=/bin/sh; export npm_config_script_shell; exec sh -c "$(cat)"; fi"#;
 
 /// 目的：POSIX 平台一次性 shell 命令串。
 pub fn posix_command() -> &'static str {
@@ -461,9 +461,9 @@ mod tests {
     #[test]
     fn runs_a_script_and_reports_output_and_exit_code() {
         #[cfg(windows)]
-        let script = "Write-Output hi; exit 3";
+        let script = "Write-Output 'hi there'; exit 3";
         #[cfg(not(windows))]
-        let script = "printf hi; exit 3";
+        let script = "printf 'hi there'; exit 3";
         let dir = std::env::temp_dir();
         let out = run(&ShellRequest {
             script,
@@ -475,6 +475,6 @@ mod tests {
         .expect("启动一次性 shell");
         assert!(!out.ok);
         assert_eq!(out.code, Some(3));
-        assert!(out.stdout.contains("hi"), "stdout={:?}", out.stdout);
+        assert!(out.stdout.contains("hi there"), "stdout={:?}", out.stdout);
     }
 }
