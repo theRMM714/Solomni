@@ -108,6 +108,7 @@ pub(crate) fn ensure_profile(name: &str) -> Result<(), String> {
         Attributes: SE_GROUP_ENABLED,
     };
     let mut sid: PSID = std::ptr::null_mut();
+    // SAFETY: n/d 是补过 NUL 的 UTF-16 缓冲且调用期间存活；attr.Sid 指向 product_capability_sid 返回的 Vec<u8>（完整 SID 拷贝，调用期间存活），Capabilities 计数 1 与数组长度一致；&mut sid 是本地 out 参数，返回的 sid 由下方 free_sid 释放。
     let hr = unsafe {
         CreateAppContainerProfile(n.as_ptr(), n.as_ptr(), d.as_ptr(), &attr, 1, &mut sid)
     };
@@ -136,6 +137,7 @@ pub(crate) fn container_sid(name: &str) -> Result<PSID, String> {
         .chain(std::iter::once(0))
         .collect();
     let mut sid: PSID = std::ptr::null_mut();
+    // SAFETY: wide 是补过 NUL 的 UTF-16 名字缓冲，调用期间存活；&mut sid 是本地 out 参数；成功时 API 分配的 SID 由调用方负责 LocalFree（失败已判 rc<0 或空指针）。
     let rc = unsafe { DeriveAppContainerSidFromAppContainerName(wide.as_ptr(), &mut sid) };
     if rc < 0 || sid.is_null() {
         return Err(format!(
@@ -148,6 +150,7 @@ pub(crate) fn container_sid(name: &str) -> Result<PSID, String> {
 
 pub(crate) fn free_sid(sid: PSID) {
     // PSID 本身就是 `*mut c_void`：多写一层转换是多余的（clippy 的 unnecessary_cast 点名过）。
+    // SAFETY: 调用方保证 sid 是 Windows API（CreateAppContainerProfile / DeriveAppContainerSidFromAppContainerName）分配、尚未释放的非空 SID 指针；LocalFree 恰好释放一次，此后不再使用该指针。
     unsafe {
         LocalFree(sid);
     }
@@ -173,6 +176,8 @@ pub(crate) fn system_shell() -> PathBuf {
 
 /// 目的：把自己放进一个 Job Object：最后一个句柄关闭（本进程消亡，含被杀）= 整棵树立即终止。
 pub(crate) fn join_kill_on_close_job(max_processes: u32) -> Result<(), String> {
+    // SAFETY: CreateJobObjectW 两个 null 参数表示匿名 job、默认安全描述符；info 是全零的 JOBOBJECT_EXTENDED_LIMIT_INFORMATION（全字段为整数/句柄，全零合法），按 JobObjectExtendedLimitInformation 类传入且长度取 size_of 与结构一致；GetCurrentProcess 的伪句柄对本进程恒有效。
+    // SAFETY: job 句柄故意不关（见行内注释），由进程存活期持有；各 out/指针参数均为存活本地对象。
     unsafe {
         let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
         if job.is_null() {
@@ -261,6 +266,7 @@ fn derive_capability_sid(name: &str) -> Result<Vec<u8>, String> {
     let mut group_count = 0u32;
     let mut caps: *mut PSID = std::ptr::null_mut();
     let mut cap_count = 0u32;
+    // SAFETY: wide_name 是补过 NUL 的 UTF-16 能力名，调用期间存活；四个 out 参数都是本地变量的有效指针；成功时 API 用 LocalAlloc 分配 groups/caps 数组，下方按同一契约 LocalFree。
     let ok = unsafe {
         DeriveCapabilitySidsFromName(
             wide_name.as_ptr(),
@@ -276,10 +282,14 @@ fn derive_capability_sid(name: &str) -> Result<Vec<u8>, String> {
             name, cap_count
         ));
     }
+    // SAFETY: 上方已判 ok!=0、caps 非空且 cap_count>0：caps 指向 API 分配的 cap_count 个 PSID 的数组，读第一个元素在分配范围内且按指针对齐。
     let first = unsafe { *caps };
+    // SAFETY: first 是 DeriveCapabilitySidsFromName 返回的合法 SID 指针，GetLengthSid 只读其头部长度字段，返回该 SID 的完整字节数。
     let len = unsafe { GetLengthSid(first) } as usize;
     let mut owned = vec![0u8; len];
+    // SAFETY: first 指向的 SID 恰有 GetLengthSid 给出的 len 个可读字节；owned 是刚分配的 len 字节 Vec，两块内存不重叠，按 u8 拷贝无对齐要求。
     unsafe { std::ptr::copy_nonoverlapping(first as *const u8, owned.as_mut_ptr(), len) };
+    // SAFETY: caps/groups 是 DeriveCapabilitySidsFromName 用 LocalAlloc 分配的数组指针，此处各释放一次；groups 可能为空已判空，caps 非空已在前校验；SID 内容已拷入 owned，释放后不再使用这两个指针。
     unsafe {
         LocalFree(caps as *mut c_void);
         if !groups.is_null() {
@@ -297,6 +307,7 @@ pub(crate) fn internet_client_sid(enabled: bool) -> Result<Option<Vec<u8>>, Stri
     }
     let mut sid = vec![0u8; MAX_SID_BYTES as usize];
     let mut size = MAX_SID_BYTES;
+    // SAFETY: sid 缓冲取 SECURITY_MAX_SID_SIZE（68）字节，足以容纳任何 well-known SID；size 初值即缓冲长度，是有效 in/out 参数；internetClient 能力 SID 不需域 SID，第二参 null 合法。
     let ok = unsafe {
         CreateWellKnownSid(
             WinCapabilityInternetClientSid,
@@ -461,14 +472,18 @@ pub(crate) fn spawn_in_container(
         Reserved: 0,
     };
     let mut size: usize = 0;
+    // SAFETY: 首参 null 是文档规定的尺寸查询用法：API 只向 &mut size 写所需字节数并返回失败（ERROR_INSUFFICIENT_BUFFER），不解引用空指针；属性数 1 与下方正式初始化一致。
     unsafe {
         InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut size);
     }
     let mut buffer: Vec<u8> = vec![0; size];
     let list = buffer.as_mut_ptr() as *mut c_void;
+    // SAFETY: list 指向按查询尺寸分配的 Vec<u8>，字节数恰为 API 所需且调用期间存活；属性数 1、flags 0 与查询一致；该属性列表需活到 CreateProcessW 返回之后（buffer 在函数末尾才析构），满足生命周期契约。
     if unsafe { InitializeProcThreadAttributeList(list, 1, 0, &mut size) } == 0 {
         return Err("InitializeProcThreadAttributeList 失败".to_string());
     }
+    // SAFETY: list 已初始化；属性值指向本地 caps（SECURITY_CAPABILITIES），其 AppContainerSid 由调用方保证活到 CreateProcessW 返回，Capabilities 指向存活的 attrs 数组且计数等于其长度。
+    // SAFETY: 属性列表存的是指针而非拷贝，caps/attrs/buffer 都活到 CreateProcessW 之后，满足该生命周期契约。
     let ok = unsafe {
         UpdateProcThreadAttribute(
             list,
@@ -481,12 +496,15 @@ pub(crate) fn spawn_in_container(
         )
     };
     if ok == 0 {
+        // SAFETY: list 是已成功初始化的属性列表，此错误路径上恰好销毁一次；销毁后立即返回，不再使用。
         unsafe { DeleteProcThreadAttributeList(list) };
         return Err("UpdateProcThreadAttribute 失败".to_string());
     }
+    // SAFETY: STARTUPINFOEXW 全字段为整数/句柄/指针，全零是合法初始值（无引用或 NonZero 字段）；cb、dwFlags 与三个标准句柄随后逐一显式赋值。
     let mut si: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
     si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
     si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    // SAFETY: GetStdHandle 只收常量标识、无指针参数，返回的句柄值原样存入 si；取到的值（含可能的 INVALID_HANDLE_VALUE）只是写入的整数，不发生解引用。
     unsafe {
         si.StartupInfo.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
         si.StartupInfo.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -499,7 +517,10 @@ pub(crate) fn spawn_in_container(
         .collect();
     let app_wide = launch.app.map(wide);
     let cwd = wide(launch.cwd);
+    // SAFETY: PROCESS_INFORMATION 全字段为句柄/整数，全零合法；成功时由 CreateProcessW 完整填充，失败路径不读取其内容。
     let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: app_wide/line/cwd 都是补过 NUL 的 UTF-16 缓冲且活到调用结束；line 给可写指针（CreateProcessW 文档允许改写命令行缓冲）；block 是双 NUL 结尾的 UTF-16 环境块，与 CREATE_UNICODE_ENVIRONMENT 一致。
+    // SAFETY: EXTENDED_STARTUPINFO_PRESENT 要求 STARTUPINFOEXW 且 lpAttributeList 有效——si 即该结构、list 已初始化并装好安全能力属性；&mut pi 为本地 out 参数。
     let created = unsafe {
         CreateProcessW(
             app_wide
@@ -519,6 +540,7 @@ pub(crate) fn spawn_in_container(
     };
     // 立刻取错误码：DeleteProcThreadAttributeList 会覆盖 GetLastError。
     let err = std::io::Error::last_os_error();
+    // SAFETY: CreateProcessW 已返回，属性列表的生命周期契约到此为止；list 已成功初始化且尚未销毁，此处恰好销毁一次（错误码已在上一行取走）。
     unsafe { DeleteProcThreadAttributeList(list) };
     if created == 0 {
         return Err(format!(
@@ -532,6 +554,7 @@ pub(crate) fn spawn_in_container(
 /// 目的：等容器里的进程退出并拿退出码，顺手收掉两个句柄。
 pub(crate) fn wait_and_reap(pi: PROCESS_INFORMATION) -> Result<i32, String> {
     let mut code: u32 = FENCE_FAILED as u32;
+    // SAFETY: pi 来自成功的 CreateProcessW（调用方契约），两个句柄本进程独占且未关闭；WaitForSingleObject/GetExitCodeProcess 只读进程状态，&mut code 是本地 out 参数；两个 CloseHandle 各恰好一次，此后 pi 不再使用。
     unsafe {
         WaitForSingleObject(pi.hProcess, INFINITE);
         GetExitCodeProcess(pi.hProcess, &mut code);

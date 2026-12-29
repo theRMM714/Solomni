@@ -22,6 +22,8 @@ pub(crate) fn acl_scan(path: &Path) -> Result<DaclScan, String> {
     let mut dacl: *mut ACL = std::ptr::null_mut();
     let mut sd: PSID = std::ptr::null_mut();
     let w = wide(path);
+    // SAFETY: w 是 wide() 产的 NUL 结尾 UTF-16 路径，调用期间存活；dacl 与 sd 是有效栈上出参，其余出参按约定给空。
+    // 成功时系统以 LocalAlloc 分配 SD，dacl 指向其内部；下方读完全部 ACE 后才 LocalFree(sd)。
     let rc = unsafe {
         GetNamedSecurityInfoW(
             w.as_ptr(),
@@ -40,7 +42,9 @@ pub(crate) fn acl_scan(path: &Path) -> Result<DaclScan, String> {
     let mut entries: Vec<AceView> = Vec::new();
     let mut unparsed = 0usize;
     if !dacl.is_null() {
+        // SAFETY: ACL_SIZE_INFORMATION 只有三个 u32 字段，全零是合法位模式；随后由 GetAclInformation 填充真值。
         let mut info: ACL_SIZE_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: dacl 非空已判，指向 SD 内的有效 ACL；info 是栈上缓冲，尺寸按 size_of 传入，类别 2 即 AclSizeInformation。
         let ok = unsafe {
             GetAclInformation(
                 dacl,
@@ -52,23 +56,29 @@ pub(crate) fn acl_scan(path: &Path) -> Result<DaclScan, String> {
         if ok != 0 {
             for i in 0..info.AceCount {
                 let mut ace: *mut c_void = std::ptr::null_mut();
+                // SAFETY: dacl 有效，i 小于 GetAclInformation 报出的 AceCount；ace 是有效栈上出参。
                 if unsafe { GetAce(dacl, i, &mut ace) } == 0 || ace.is_null() {
                     unparsed += 1;
                     continue;
                 }
                 let base = ace as *const u8;
                 // AceSize 在头部第 2、3 字节：按它切出这条 ACE 的字节，既不读别人的内存也不自己猜长度。
+                // SAFETY: GetAce 成功且 ace 非空，ACE 头前 4 字节必在 ACL 内；只读第 2、3 字节取 AceSize，不越界。
                 let size = unsafe { u16::from_le_bytes([*base.add(2), *base.add(3)]) } as usize;
                 if size < ACE_FIXED_LEN {
                     unparsed += 1;
                     continue;
                 }
+                // SAFETY: GetAce 成功意味着系统按 AceSize 遍历到了这条 ACE，其 size 字节必在 ACL（SD 分配）内；
+                // size ≥ ACE_FIXED_LEN 已判，切片只读、不越界。
                 let bytes = unsafe { std::slice::from_raw_parts(base, size) };
                 match ace_parts(bytes) {
                     Some(parts) => entries.push(AceView {
                         ace_type: parts.ace_type,
                         flags: parts.flags,
                         mask: parts.mask,
+                        // SAFETY: ace_parts 已校验 sid_offset 小于本条 ACE 字节数，base.add(sid_offset) 落在 ACE 内；
+                        // SID 结构完整性由系统写入 ACL 时的校验保证，ConvertSidToStringSidW 按 SID 头解析。
                         sid: sid_to_string(unsafe { base.add(parts.sid_offset) as PSID }),
                         object_type: parts.object_type,
                         inherited_object_type: parts.inherited_object_type,
@@ -78,6 +88,8 @@ pub(crate) fn acl_scan(path: &Path) -> Result<DaclScan, String> {
             }
         }
     }
+    // SAFETY: sd 来自成功的 GetNamedSecurityInfoW（LocalAlloc 分配）；dacl 与全部 ACE 已读完，
+    // 此处是唯一一次释放（读失败路径在分配前已返回）。
     unsafe {
         LocalFree(sd);
     }
@@ -124,6 +136,8 @@ pub(crate) fn sd_bytes(path: &Path) -> Result<Vec<u8>, String> {
     let mut dacl: *mut ACL = std::ptr::null_mut();
     let mut sd: PSID = std::ptr::null_mut();
     let w = wide(path);
+    // SAFETY: w 是 wide() 产的 NUL 结尾 UTF-16 路径，调用期间存活；dacl 与 sd 是有效栈上出参，其余出参按约定给空。
+    // 成功时系统以 LocalAlloc 分配 self-relative SD；下方先复制全部字节再释放。
     let rc = unsafe {
         GetNamedSecurityInfoW(
             w.as_ptr(),
@@ -139,10 +153,13 @@ pub(crate) fn sd_bytes(path: &Path) -> Result<Vec<u8>, String> {
     if rc != 0 {
         return Err(format!("读 DACL 失败（{}）：错误码 {}", path.display(), rc));
     }
+    // SAFETY: sd 是 GetNamedSecurityInfoW 返回的 self-relative SD，GetSecurityDescriptorLength 给出其完整字节数；
+    // 切片恰好覆盖这块 LocalAlloc 分配，to_vec 先复制进 Vec，随后才释放。
     let bytes = unsafe {
         let len = GetSecurityDescriptorLength(sd) as usize;
         std::slice::from_raw_parts(sd as *const u8, len).to_vec()
     };
+    // SAFETY: sd 来自成功的 GetNamedSecurityInfoW（LocalAlloc 分配）；字节已复制进 Vec，此处释放恰好一次。
     unsafe {
         LocalFree(sd);
     }
@@ -153,6 +170,8 @@ pub(crate) fn sd_bytes(path: &Path) -> Result<Vec<u8>, String> {
 /// 错误：写回被拒时返回原因。
 pub(crate) fn restore_sd(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let w = wide(path);
+    // SAFETY: w 是 NUL 结尾 UTF-16 路径且存活；bytes 由调用方保证是 sd_bytes 读出的合法 self-relative SD 字节，
+    // 调用期间存活；DACL_SECURITY_INFORMATION 限定只写 DACL 部分。
     let rc = unsafe {
         SetFileSecurityW(
             w.as_ptr(),

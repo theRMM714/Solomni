@@ -70,6 +70,9 @@ fn derive_named(capability: &str) -> Result<(Vec<u8>, String), String> {
     let mut group_count = 0u32;
     let mut caps: *mut PSID = std::ptr::null_mut();
     let mut cap_count = 0u32;
+    // SAFETY: name 是 wide 构造的 NUL 结尾 UTF-16 串，活过调用；四个输出参数都是本地变量的独占
+    // 可变引用。按 API 契约，成功时 caps/groups 各指向 LocalAlloc 的整块分配（指针数组与 SID
+    // 数据同块），须整块 LocalFree；下方先检查 ok、空指针与计数，再解引用。
     let ok = unsafe {
         DeriveCapabilitySidsFromName(
             name.as_ptr(),
@@ -85,12 +88,19 @@ fn derive_named(capability: &str) -> Result<(Vec<u8>, String), String> {
             ok, cap_count
         ));
     }
+    // SAFETY: 上方已检查 ok != 0、caps 非空且 cap_count > 0；按契约 caps 指向含 cap_count 个
+    // PSID 的数组，读第一个元素在界内；该 PSID 指向同一分配块内的 SID 数据，LocalFree 前一直有效。
     let first = unsafe { *caps };
     let text = sid_text(first)?;
     // 存储拷一份出来：原数组要整块 LocalFree，不能只留第一个指针。
+    // SAFETY: first 是派生成功返回的合法 SID，GetLengthSid 只读其头部长度字段；SID 存储活到下方 LocalFree。
     let len = unsafe { windows_sys::Win32::Security::GetLengthSid(first) };
     let mut owned = vec![0u8; len as usize];
+    // SAFETY: 源 first 是合法 SID，len 字节都在其分配内；目的 owned 是刚按 len 分配的 Vec、独占借用；
+    // 两块分配互不重叠，拷贝长度恰为 len。
     unsafe { std::ptr::copy_nonoverlapping(first as *const u8, owned.as_mut_ptr(), len as usize) };
+    // SAFETY: caps/groups 都是 DeriveCapabilitySidsFromName 按契约 LocalAlloc 的整块分配，各释放一次，
+    // groups 先判空；文本与 owned 拷贝已取出，释放后不再使用这些指针。
     unsafe {
         LocalFree(caps as *mut c_void);
         if !groups.is_null() {
@@ -103,9 +113,13 @@ fn derive_named(capability: &str) -> Result<(Vec<u8>, String), String> {
 /// 目的：SID → 文本（转换失败如实报错，不返回占位串）。
 fn sid_text(sid: PSID) -> Result<String, String> {
     let mut raw: windows_sys::core::PWSTR = std::ptr::null_mut();
+    // SAFETY: sid 是调用方传入的合法 SID、活过调用；raw 是本地输出指针。成功时 API 用 LocalAlloc
+    // 分配 NUL 结尾宽串；失败或空指针在使用前已检查。
     if unsafe { ConvertSidToStringSidW(sid, &mut raw) } == 0 || raw.is_null() {
         return Err("ConvertSidToStringSidW 失败".to_string());
     }
+    // SAFETY: raw 非空且指向 ConvertSidToStringSidW 分配的 NUL 结尾 UTF-16 串，扫到 NUL 必落在分配内；
+    // from_raw_parts 的 n 个 u16 均已初始化、对齐由 LocalAlloc 保证；切片只在本块内使用，LocalFree 在其后。
     let text = unsafe {
         let mut n = 0usize;
         while *raw.add(n) != 0 {
@@ -113,6 +127,7 @@ fn sid_text(sid: PSID) -> Result<String, String> {
         }
         String::from_utf16_lossy(std::slice::from_raw_parts(raw, n))
     };
+    // SAFETY: raw 是 ConvertSidToStringSidW 用 LocalAlloc 分配的串，释放一次；文本已拷出，释放后不再使用。
     unsafe { LocalFree(raw as *mut c_void) };
     Ok(text)
 }
@@ -120,16 +135,23 @@ fn sid_text(sid: PSID) -> Result<String, String> {
 /// 目的：当前用户的 SID（探针目录要留给宿主自己收拾，所以 DACL 里必须带上它）。
 fn current_user() -> Result<Vec<u8>, String> {
     let mut token = std::ptr::null_mut();
+    // SAFETY: GetCurrentProcess() 是恒有效的伪句柄（无需关闭）；对自己的进程令牌请求 TOKEN_QUERY
+    // 恒被允许；token 是本地输出指针，成功后才使用。
     if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
         return Err("打开进程令牌失败".to_string());
     }
     let mut len = 0u32;
+    // SAFETY: 尺寸查询惯用法：缓冲传空、长度传 0 是 API 明确支持的形态——调用以
+    // ERROR_INSUFFICIENT_BUFFER 失败并把所需字节数写进 len，不写任何缓冲；token 已成功打开。
     unsafe { GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut len) };
     if len == 0 {
+        // SAFETY: token 是 OpenProcessToken 成功打开的句柄；本错误路径提前返回，句柄只在此关闭一次。
         unsafe { CloseHandle(token) };
         return Err("取令牌用户长度失败".to_string());
     }
     let mut buf = vec![0u8; len as usize];
+    // SAFETY: token 仍有效（关闭在调用之后）；buf 是按查询所得 len 分配的 Vec，as_mut_ptr 可写
+    // len 字节且独占借用；TokenUser 类契约保证写入的 TOKEN_USER（含自相对 SID）不超过 len。
     let ok = unsafe {
         GetTokenInformation(
             token,
@@ -139,13 +161,20 @@ fn current_user() -> Result<Vec<u8>, String> {
             &mut len,
         )
     };
+    // SAFETY: token 关闭一次；与 len==0 的错误分支互斥，不会双重关闭。
     unsafe { CloseHandle(token) };
     if ok == 0 {
         return Err("取令牌用户失败".to_string());
     }
+    // SAFETY: ok != 0 已检查：按契约 buf 起始处已被完整写入 TOKEN_USER，其 Sid 指向 buf 内部
+    // （自相对），buf 活到函数末尾且不再被改写；对齐由 Windows 堆保证（System 分配器走 HeapAlloc，
+    // 对齐不低于 TOKEN_USER 所需的指针对齐）。
     let tu = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };
+    // SAFETY: tu.User.Sid 是 API 成功写入的合法 SID，位于仍存活的 buf 内；只读其长度字段。
     let n = unsafe { windows_sys::Win32::Security::GetLengthSid(tu.User.Sid) };
     let mut owned = vec![0u8; n as usize];
+    // SAFETY: 源 SID 的 n 字节都在 buf 分配内；目的 owned 是刚按 n 分配的 Vec、独占借用；
+    // 两块内存不重叠；buf 活过拷贝。
     unsafe {
         std::ptr::copy_nonoverlapping(tu.User.Sid as *const u8, owned.as_mut_ptr(), n as usize)
     };
@@ -164,7 +193,11 @@ struct Entry {
 fn set_dacl(path: &Path, entries: &[Entry]) -> Result<(), String> {
     let mut eas: Vec<EXPLICIT_ACCESS_W> = Vec::new();
     for e in entries {
+        // SAFETY: TRUSTEE_W 只有指针与整数字段，全零是合法位模式；随后即被 BuildTrusteeWithSidW
+        // 与字段赋值覆盖。
         let mut trustee: TRUSTEE_W = unsafe { std::mem::zeroed() };
+        // SAFETY: trustee 是独占借用的本地变量；e.sid 是合法 SID，存储由调用方持有、活过整个
+        // set_dacl——API 只存指针不拷 SID，SID 必须活到 ACL 使用完毕。
         unsafe { BuildTrusteeWithSidW(&mut trustee, e.sid) };
         trustee.TrusteeForm = TRUSTEE_IS_SID;
         trustee.TrusteeType = TRUSTEE_IS_UNKNOWN;
@@ -176,12 +209,17 @@ fn set_dacl(path: &Path, entries: &[Entry]) -> Result<(), String> {
         });
     }
     let mut dacl: *mut ACL = std::ptr::null_mut();
+    // SAFETY: eas 活过调用，as_ptr 按 EXPLICIT_ACCESS_W 对齐、可读 eas.len() 个元素，计数一致；
+    // 旧 ACL 传空即新建；dacl 是本地输出指针。成功（rc==0 且非空，下方已检查）时返回 LocalAlloc
+    // 的 ACL，用后 LocalFree。
     let rc =
         unsafe { SetEntriesInAclW(eas.len() as u32, eas.as_ptr(), std::ptr::null(), &mut dacl) };
     if rc != 0 || dacl.is_null() {
         return Err(format!("拼 ACL 失败（{}）：错误码 {}", path.display(), rc));
     }
     let w = wide_path(path);
+    // SAFETY: w 是 NUL 结尾宽路径、活过调用；SE_FILE_OBJECT 与目标对象类型一致；dacl 是
+    // SetEntriesInAclW 成功返回的合法 ACL（已检查）；owner/group/SACL 传空即不改，API 只在调用期间读输入。
     let rc = unsafe {
         SetNamedSecurityInfoW(
             w.as_ptr(),
@@ -193,6 +231,7 @@ fn set_dacl(path: &Path, entries: &[Entry]) -> Result<(), String> {
             std::ptr::null_mut(),
         )
     };
+    // SAFETY: dacl 由 SetEntriesInAclW LocalAlloc，释放一次；安全信息已写入，释放后不再使用。
     unsafe { LocalFree(dacl as *mut c_void) };
     if rc != 0 {
         return Err(format!("写 DACL 失败（{}）：错误码 {}", path.display(), rc));
@@ -214,11 +253,15 @@ fn ensure_profile(name: &str, cap: Option<PSID>) -> Result<(), String> {
         None => (std::ptr::null_mut(), 0u32),
     };
     let mut sid: PSID = std::ptr::null_mut();
+    // SAFETY: n/d 都是 NUL 结尾宽串、活过调用；能力数组要么是指向本地 attr 的指针配计数 1
+    // （Sid 为调用方持有的合法能力 SID），要么空指针配计数 0；sid 是本地输出指针，非空时按契约
+    // 为 LocalAlloc 分配（下方判空后 LocalFree）。
     let hr = unsafe {
         CreateAppContainerProfile(n.as_ptr(), n.as_ptr(), d.as_ptr(), ptr, count, &mut sid)
     };
     const E_ALREADY_EXISTS: i32 = 0x8007_00B7u32 as i32;
     if !sid.is_null() {
+        // SAFETY: sid 非空已检查，是 CreateAppContainerProfile LocalAlloc 的 SID，释放一次。
         unsafe { LocalFree(sid) };
     }
     if hr >= 0 || hr == E_ALREADY_EXISTS {
@@ -234,13 +277,18 @@ fn ensure_profile(name: &str, cap: Option<PSID>) -> Result<(), String> {
 fn container_sid(name: &str) -> Result<Vec<u8>, String> {
     let n = wide(name);
     let mut sid: PSID = std::ptr::null_mut();
+    // SAFETY: n 是 NUL 结尾宽串、活过调用；sid 是本地输出指针；成功（hr>=0 且非空，下方已检查）
+    // 时返回 LocalAlloc 的 SID。
     let hr = unsafe { DeriveAppContainerSidFromAppContainerName(n.as_ptr(), &mut sid) };
     if hr < 0 || sid.is_null() {
         return Err(format!("派生容器 SID 失败（0x{:08x}）", hr as u32));
     }
+    // SAFETY: sid 是派生成功返回的合法 SID（已检查），存储活到下方 LocalFree。
     let len = unsafe { windows_sys::Win32::Security::GetLengthSid(sid) };
     let mut owned = vec![0u8; len as usize];
+    // SAFETY: 源 SID 的 len 字节在其分配内；目的 owned 是按 len 新分配的 Vec、独占借用；两块内存不重叠。
     unsafe { std::ptr::copy_nonoverlapping(sid as *const u8, owned.as_mut_ptr(), len as usize) };
+    // SAFETY: sid 由派生 API LocalAlloc，数据已拷出，释放一次后不再使用。
     unsafe { LocalFree(sid) };
     Ok(owned)
 }
@@ -266,12 +314,20 @@ fn run(sid: PSID, caps: &[PSID], cwd: &Path, command: &str) -> Result<u32, Strin
         Reserved: 0,
     };
     let mut size = 0usize;
+    // SAFETY: 尺寸查询惯用法：列表传空时 API 以 ERROR_INSUFFICIENT_BUFFER 失败并把所需字节数
+    // 写进 size，不写任何缓冲；属性数 1 与后续初始化一致。
     unsafe { InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut size) };
     let mut buffer = vec![0u8; size];
     let list = buffer.as_mut_ptr() as *mut c_void;
+    // SAFETY: buffer 是按查询所得 size 分配的 Vec，list 指向其起始；Windows 堆分配的对齐
+    // （不低于 MEMORY_ALLOCATION_ALIGNMENT）满足属性列表要求；属性数 1 与查询一致。初始化成功
+    // 后列表须在用毕 DeleteProcThreadAttributeList（各返回路径都有）。
     if unsafe { InitializeProcThreadAttributeList(list, 1, 0, &mut size) } == 0 {
         return Err("InitializeProcThreadAttributeList 失败".to_string());
     }
+    // SAFETY: list 已初始化成功；属性为 SECURITY_CAPABILITIES，lpValue 指向本地 sc、长度恰为
+    // SECURITY_CAPABILITIES 大小，与该属性契约一致；sc、attrs 与各 SID 存储都活到 CreateProcessW
+    // 之后（属性值在创建进程时才被消费）；不回取旧值（传空）。
     let ok = unsafe {
         UpdateProcThreadAttribute(
             list,
@@ -284,12 +340,17 @@ fn run(sid: PSID, caps: &[PSID], cwd: &Path, command: &str) -> Result<u32, Strin
         )
     };
     if ok == 0 {
+        // SAFETY: list 初始化成功、尚未被消费；本错误路径提前返回前删除一次，buffer 仍存活。
         unsafe { DeleteProcThreadAttributeList(list) };
         return Err("UpdateProcThreadAttribute 失败".to_string());
     }
+    // SAFETY: STARTUPINFOEXW 只有句柄/指针/整数字段，全零合法；cb 随即设为结构体大小，
+    // 标准句柄与属性列表随后逐一填入。
     let mut si: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
     si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
     si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    // SAFETY: GetStdHandle 无指针参数，只按常量查询本进程标准句柄；无控制台时返回
+    // NULL/INVALID_HANDLE_VALUE 也只是句柄值，不构成内存不安全。
     unsafe {
         si.StartupInfo.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
         si.StartupInfo.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -327,8 +388,13 @@ fn run(sid: PSID, caps: &[PSID], cwd: &Path, command: &str) -> Result<u32, Strin
         push(k, &home);
     }
     block.push(0);
+    // SAFETY: PROCESS_INFORMATION 只有句柄与整数字段，全零合法；创建成功时由 API 填充。
     let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
     let mut cmd = cmdline;
+    // SAFETY: app/dir 是 NUL 结尾宽串、block 是双 NUL 结尾的 UTF-16 环境块，都活过调用；
+    // CreateProcessW 会写命令行缓冲，cmd 是独占的可变 Vec；EXTENDED_STARTUPINFO_PRESENT 与 si 的
+    // STARTUPINFOEXW 形态、cb 大小、已初始化属性列表一致；CREATE_UNICODE_ENVIRONMENT 与 UTF-16
+    // 环境块一致；属性列表引用的 sc/attrs/SID 均仍存活；pi 为本地输出，成功后两个句柄归本函数所有。
     let created = unsafe {
         CreateProcessW(
             app.as_ptr(),
@@ -344,11 +410,14 @@ fn run(sid: PSID, caps: &[PSID], cwd: &Path, command: &str) -> Result<u32, Strin
         )
     };
     let err = std::io::Error::last_os_error();
+    // SAFETY: list 初始化成功且 CreateProcessW 已消费完毕（无论成败），删除一次；buffer 仍存活。
     unsafe { DeleteProcThreadAttributeList(list) };
     if created == 0 {
         return Err(format!("CreateProcessW 失败：{}", err));
     }
     let mut code = 1u32;
+    // SAFETY: created != 0 已检查：pi 的两个句柄是 CreateProcessW 交给本函数的有效句柄；
+    // 等待与取退出码只读进程对象，code 是本地输出；两个句柄各关闭一次，此后不再使用。
     unsafe {
         WaitForSingleObject(pi.hProcess, INFINITE);
         GetExitCodeProcess(pi.hProcess, &mut code);
@@ -402,7 +471,9 @@ fn capability_sid_is_grantable_and_not_blanket() {
     let result =
         std::panic::catch_unwind(|| run_case(&probe, cap_sid, user_sid, &with_name, &without_name));
     // 无论断言成败都要收尾：profile 与目录都不留在本机。
+    // SAFETY: wide 临时 Vec 是 NUL 结尾宽串，活到整条语句结束（覆盖调用）；只删本探针建的 profile。
     let _ = unsafe { DeleteAppContainerProfile(wide(&with_name).as_ptr()) };
+    // SAFETY: 同上：NUL 结尾宽串临时值活过调用；只删本探针建的 profile。
     let _ = unsafe { DeleteAppContainerProfile(wide(&without_name).as_ptr()) };
     let _ = std::fs::remove_dir_all(&base);
     if let Err(e) = result {
@@ -638,6 +709,7 @@ fn module_capability_works_from_the_token_without_profile_declaration() {
             got.trim()
         );
     });
+    // SAFETY: 同上：NUL 结尾宽串临时值活过调用；只删本用例建的 profile。
     let _ = unsafe { DeleteAppContainerProfile(wide(&profile).as_ptr()) };
     let _ = std::fs::remove_dir_all(&probe);
     if let Err(e) = result {

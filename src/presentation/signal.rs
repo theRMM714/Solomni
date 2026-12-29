@@ -50,6 +50,9 @@ mod imp {
     /// 目的：控制台事件的处理：只接 Ctrl+C / Ctrl+Break。
     /// 返回：1 = 已处理（进程继续，标志等消费方来取）；0 = 交给后续处理器与默认处理。
     /// 约束：标志没人取走时再按一次即返回 0——那是用户明确的「不玩了」，也给关窗 / 注销要跑的清理让路。
+    // SAFETY: 本函数由 Windows 控制台分派器在专用线程上按 extern "system" ABI 调用：函数体只做
+    // 整数比较与 PRESSED 的原子交换（SeqCst、无锁、不分配），任何事件码下都不 panic，不会有栈展开
+    // 越过 FFI 边界；返回 1/0 符合 SetConsoleCtrlHandler 的回调契约。
     unsafe extern "system" fn handler(ctrl: u32) -> i32 {
         if ctrl != CTRL_C_EVENT && ctrl != CTRL_BREAK_EVENT {
             return 0;

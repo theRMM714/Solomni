@@ -44,9 +44,14 @@ pub(crate) fn open_writer(
 /// 返回：None = 这条 fd 不存在（调用方不是从父进程的通道拉起来的，本次没有通道）。
 /// 约束：加 close-on-exec 是契约的一部分——工具是任意第三方程序，能写就能伪造回报。
 fn adopt(fd: i32) -> Option<UnixStream> {
+    // SAFETY: F_GETFD 是纯查询：只读 fd 表项的标志位，不改任何对象；fd 号来自作业点名（channel_fd 解析且 >=0），
+    //   无效或属于他人时仅回 EBADF，无副作用——这正是接手前的安全探测。
     if unsafe { libc::fcntl(fd, libc::F_GETFD) } < 0 {
         return None;
     }
+    // SAFETY: 上一步 F_GETFD 已确认 fd 存在；按通道契约（见 open_writer 文档）这个号是父进程点名并 dup2 给本进程的
+    //   socketpair 写端，本进程没有其它所有者；from_raw_fd 一次性接管所有权，此后由 UnixStream 的 drop 负责关闭
+    //   （调用方不得再关）；F_SETFD 只置 close-on-exec 位。
     unsafe {
         libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
         Some(UnixStream::from_raw_fd(fd))
@@ -84,6 +89,9 @@ impl Channel {
             return;
         };
         let writer = writer.as_raw_fd();
+        // SAFETY: pre_exec 闭包在 fork 后 exec 前的子进程单线程上下文运行：dup2 是异步信号安全系统调用，
+        //   writer 按值捕获的原始 fd 号在子进程里继承有效，CHANNEL_FD=3 与 open_writer 的接手契约一致；
+        //   失败只用 errno 构造 io::Error（无分配、无锁）。
         unsafe {
             cmd.pre_exec(move || {
                 if libc::dup2(writer, CHANNEL_FD) < 0 {
@@ -132,6 +140,8 @@ mod tests {
         let fd = writer.as_raw_fd();
         let adopted = adopt(fd).expect("这条 fd 存在，应当接得上");
         std::mem::forget(writer); // fd 的所有权已经交给 adopted，不能再关一次
+        // SAFETY: adopted 经 from_raw_fd 持有该 fd（原 writer 已 forget，不会二次关闭），as_raw_fd 在 adopted
+        //   活着期间有效；F_GETFD 纯查询，无副作用。
         let flags = unsafe { libc::fcntl(adopted.as_raw_fd(), libc::F_GETFD) };
         assert!(
             flags >= 0 && flags & libc::FD_CLOEXEC != 0,

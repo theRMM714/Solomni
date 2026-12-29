@@ -51,6 +51,9 @@ impl UserPath for WindowsUserPath {
     fn read(&self) -> Result<PathValue, String> {
         let key = wide(ENV_KEY);
         let mut hkey = std::ptr::null_mut();
+        // SAFETY: key 是 NUL 结尾宽串且调用期间存活；HKEY_CURRENT_USER 是系统预定义键，
+        // 恒有效且无需关闭；&mut hkey 指向本栈上已置 null 的局部，成功时由 API 写入新键句柄，
+        // rc 检查通过后才使用它。
         let rc = unsafe {
             RegOpenKeyExW(
                 HKEY_CURRENT_USER,
@@ -66,6 +69,9 @@ impl UserPath for WindowsUserPath {
         let name = wide(PATH_VALUE);
         let mut ty: u32 = 0;
         let mut size: u32 = 0;
+        // SAFETY: hkey 是上一步成功打开的键；name 是存活的 NUL 结尾宽串；lpReserved 传 null
+        // 为契约允许；&mut ty / &mut size 指向本栈局部。lpData=null 配非空 lpcbData 是
+        // RegQueryValueExW 文档规定的「只查长度」用法，API 不写数据缓冲。
         let rc = unsafe {
             RegQueryValueExW(
                 hkey,
@@ -77,6 +83,7 @@ impl UserPath for WindowsUserPath {
             )
         };
         if rc != 0 {
+            // SAFETY: hkey 已成功打开且尚未关闭，此出口之后不再使用。
             unsafe { RegCloseKey(hkey) };
             // 值不存在 = 空 PATH（调用方会在末尾追加我们那段）。
             if rc == 2 {
@@ -87,8 +94,11 @@ impl UserPath for WindowsUserPath {
             }
             return Err(format!("读用户 PATH 长度失败（错误码 {rc}）"));
         }
-        let mut buf = vec![0u16; (size as usize / 2).max(1)];
+        let mut buf = vec![0u16; (size as usize).div_ceil(2).max(1)];
         let mut got = size;
+        // SAFETY: hkey 有效、name 是存活的 NUL 结尾宽串；buf 按首查 size 向上取整分配
+        // (size+1)/2 个 u16（至少 1 个），容量字节数恒 ≥ size；got=size 告知 API 缓冲字节数，
+        // 写入不超过 got 字节，故无论值类型与奇偶都不会越界。
         let rc = unsafe {
             RegQueryValueExW(
                 hkey,
@@ -99,6 +109,7 @@ impl UserPath for WindowsUserPath {
                 &mut got,
             )
         };
+        // SAFETY: hkey 已成功打开且尚未关闭；无论读取成败都在此关闭恰好一次，此后不再使用。
         unsafe { RegCloseKey(hkey) };
         if rc != 0 {
             return Err(format!("读用户 PATH 失败（错误码 {rc}）"));
@@ -122,6 +133,8 @@ impl UserPath for WindowsUserPath {
     fn write(&self, value: &PathValue) -> Result<(), String> {
         let key = wide(ENV_KEY);
         let mut hkey = std::ptr::null_mut();
+        // SAFETY: key 是存活的 NUL 结尾宽串；HKEY_CURRENT_USER 是预定义键恒有效；
+        // &mut hkey 指向本栈已置 null 的局部，rc 检查通过后才使用 API 写入的句柄。
         let rc =
             unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key.as_ptr(), 0, KEY_SET_VALUE, &mut hkey) };
         if rc != 0 {
@@ -130,6 +143,9 @@ impl UserPath for WindowsUserPath {
         let name = wide(PATH_VALUE);
         let data = wide(&value.text);
         let ty = if value.expand { REG_EXPAND_SZ } else { REG_SZ };
+        // SAFETY: hkey 以 KEY_SET_VALUE 成功打开；name 与 data 都是存活的 NUL 结尾宽串，
+        // data 指针按字节长度 data.len()*2 传入（含尾部 NUL，REG_SZ/REG_EXPAND_SZ 的写法要求），
+        // 指针与长度在同步调用期间匹配且有效。
         let rc = unsafe {
             RegSetValueExW(
                 hkey,
@@ -140,6 +156,7 @@ impl UserPath for WindowsUserPath {
                 (data.len() * 2) as u32,
             )
         };
+        // SAFETY: hkey 已成功打开且尚未关闭，此处关闭恰好一次，此后不再使用。
         unsafe { RegCloseKey(hkey) };
         if rc != 0 {
             return Err(format!("写用户 PATH 失败（错误码 {rc}）"));
@@ -151,6 +168,9 @@ impl UserPath for WindowsUserPath {
         // 目的：让资源管理器与之后新起的进程重新读环境块；没有窗口回应不算失败（改变量本身已生效）。
         let param = wide("Environment");
         let mut result: usize = 0;
+        // SAFETY: param 是存活的 NUL 结尾宽串 "Environment"；WM_SETTINGCHANGE 契约要求
+        // wParam=0 时 lParam 指向该串，指针在同步调用期间有效；HWND_BROADCAST 是系统预定义
+        // 广播伪句柄；SMTO_ABORTIFHUNG 加 5000ms 超时保证调用必然返回，&mut result 指向本栈局部。
         unsafe {
             SendMessageTimeoutW(
                 HWND_BROADCAST as HWND,

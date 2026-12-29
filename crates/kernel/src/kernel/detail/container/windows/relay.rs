@@ -61,6 +61,7 @@ impl HostFacts for WinHost {
         const LOOPBACK: u32 = u32::from_ne_bytes([127, 0, 0, 1]);
         const ANY: u32 = 0;
         let mut size: u32 = 0;
+        // SAFETY: 首参 null 是尺寸查询用法：API 只向 &mut size 写所需字节数，不解引用空表指针；AF_INET/表类/保留参 0 均为合法常量组合。
         unsafe {
             GetExtendedTcpTable(
                 std::ptr::null_mut(),
@@ -75,6 +76,7 @@ impl HostFacts for WinHost {
             return Vec::new();
         }
         let mut buf = vec![0u8; size as usize];
+        // SAFETY: buf 按上一次查询的 size 分配，as_mut_ptr() 起恰有 size 个可写字节且调用期间存活；两次调用之间表变大时 API 返回非 0（下方已处理），不会越界写。
         let rc = unsafe {
             GetExtendedTcpTable(
                 buf.as_mut_ptr() as *mut c_void,
@@ -89,7 +91,10 @@ impl HostFacts for WinHost {
         if rc != 0 {
             return Vec::new();
         }
+        // SAFETY: rc==0 时 API 已写入表头，buf 至少含 4 字节 dwNumEntries；Vec<u8> 经 Windows 系统分配器（HeapAlloc）分配，对齐不小于 8/16 字节，满足按 u32 读取的对齐要求。
         let count = unsafe { *(buf.as_ptr() as *const u32) } as usize;
+        // SAFETY: rc==0 时整张表已写入 buf：偏移 4 起是 count 行 MIB_TCPROW_OWNER_PID（全 DWORD 的 #[repr(C)] 结构，任意位模式合法）；元素数用 buf.len()/size_of 封顶，不越过缓冲。
+        // SAFETY: Windows 系统分配器对齐（HeapAlloc ≥8 字节）满足 u32 对齐，add(4) 保持对齐；buf 存活覆盖 rows 的使用期。
         let rows = unsafe {
             std::slice::from_raw_parts(
                 buf.as_ptr().add(4) as *const MIB_TCPROW_OWNER_PID,
@@ -106,6 +111,7 @@ impl HostFacts for WinHost {
     /// 目的：本机进程表里的「子 → 父」映射（Toolhelp32 快照）；查不到就返回空表，按「不是本产品」处理。
     fn parent_map() -> HashMap<u32, u32> {
         let mut map = HashMap::new();
+        // SAFETY: PROCESSENTRY32W 全字段为整数/定长 wchar 数组，全零合法，dwSize 已按 Toolhelp 契约置为结构尺寸；Process32FirstW/NextW 只写 &mut entry；快照句柄仅在本块内使用并恰好 CloseHandle 一次。
         unsafe {
             let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
             if snapshot.is_null() {
@@ -125,6 +131,7 @@ impl HostFacts for WinHost {
 
     /// 目的：某个进程的镜像完整路径；读不到（权限不足 / 已退出）返回 `None`。
     fn process_image(pid: u32) -> Option<PathBuf> {
+        // SAFETY: handle 已判非空（OpenProcess 失败返回 null）；buf 是 1024 个 u16 的栈数组，len 初值即容量，QueryFullProcessImageNameW 成功时写入不超过 len 个 u16 并回写实际长度，故 buf[..len] 不越界；句柄恰好 CloseHandle 一次。
         unsafe {
             let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if handle.is_null() {
@@ -159,11 +166,13 @@ pub(crate) fn run(
     let (in_read, in_write) = pipe()?;
     let (out_read, out_write) = pipe()?;
     // 子进程只拿「读命令」「写结果」这两端；另两端留在宿主手里，是另一端的存活信号。
+    // SAFETY: in_write/out_read 是 pipe() 刚建出的有效管道句柄，本进程独占；SetHandleInformation 只改句柄标志位、无指针参数，清继承位不影响句柄有效性。
     let ok = unsafe {
         SetHandleInformation(in_write, HANDLE_FLAG_INHERIT, 0) != 0
             && SetHandleInformation(out_read, HANDLE_FLAG_INHERIT, 0) != 0
     };
     if !ok {
+        // SAFETY: 四个句柄都来自上面两次成功的 pipe()，尚未被关闭；此错误路径各恰好关闭一次后立即返回，无双重关闭。
         unsafe {
             CloseHandle(in_read);
             CloseHandle(in_write);
@@ -206,6 +215,7 @@ pub(crate) fn run(
         env_keys,
     );
     // 子进程那两端在宿主侧立刻放掉：留着会让自己永远等不到 EOF。
+    // SAFETY: in_read/out_write 是交给子进程那两端的宿主副本，句柄有效且尚未关闭；无论 spawn 成败都在这里恰好关闭一次（子进程若已继承则持有自己的副本），宿主只保留 in_write/out_read。
     unsafe {
         CloseHandle(in_read);
         CloseHandle(out_write);
@@ -213,6 +223,7 @@ pub(crate) fn run(
     let pi = match spawned {
         Ok(pi) => pi,
         Err(e) => {
+            // SAFETY: spawn 失败路径：in_write/out_read 仍有效且未关闭（子进程那两端已在上面关闭），此处各恰好关闭一次后返回错误。
             unsafe {
                 CloseHandle(in_write);
                 CloseHandle(out_read);
@@ -220,7 +231,9 @@ pub(crate) fn run(
             return Err(e);
         }
     };
+    // SAFETY: in_write 是 CreatePipe 建出的有效写端，子进程副本已关闭、宿主独占所有权；from_raw_handle 接管后由 to_relay 负责 CloseHandle，不会双重关闭。
     let to_relay = unsafe { File::from_raw_handle(in_write as RawHandle) };
+    // SAFETY: out_read 与 in_write 同源（另一根管道的读端），宿主独占所有权；接管给 from_relay 后由其统一关闭，无双重关闭。
     let from_relay = unsafe { File::from_raw_handle(out_read as RawHandle) };
     pump::<_, _, WinHost>(to_relay, from_relay, ports.to_vec());
     wait_and_reap(pi)
@@ -244,6 +257,7 @@ fn relay_child(args: &[String]) -> Result<i32, String> {
     let ports = parse_ports(args.get(2))?;
     // 这两端不能再被真正的命令继承：命令拿到管道就等于能顶替中继、自己报端口。
     for h in [read_end, write_end] {
+        // SAFETY: h 是宿主经句柄继承交给本进程的有效管道端（parse_handle 已拒空值）；SetHandleInformation 只改标志位、无指针参数。
         if unsafe { SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0) } == 0 {
             return Err(format!(
                 "SetHandleInformation 失败（{}）",
@@ -251,9 +265,11 @@ fn relay_child(args: &[String]) -> Result<i32, String> {
             ));
         }
     }
+    // SAFETY: write_end 是宿主继承来的有效管道写端，宿主侧副本已关闭、本进程独占所有权；接管后由 to_host 负责关闭，不会双重关闭。
     let to_host = Arc::new(Mutex::new(unsafe {
         File::from_raw_handle(write_end as RawHandle)
     }));
+    // SAFETY: read_end 是继承来的有效管道读端，本进程独占所有权；接管给 from_host 后由其统一关闭，无双重关闭。
     let mut from_host = unsafe { File::from_raw_handle(read_end as RawHandle) };
     // 先绑好端口再起命令：命令一启动就可能连过来。
     let mut listeners: Vec<(u16, TcpListener)> = Vec::new();
@@ -334,6 +350,7 @@ fn relay_child(args: &[String]) -> Result<i32, String> {
         }
     });
     let mut code: u32 = FENCE_FAILED as u32;
+    // SAFETY: child 来自 spawn_inner 成功的 CreateProcessW，两个句柄本进程独占且未关闭；WaitForSingleObject/GetExitCodeProcess 只读进程状态，&mut code 为本地 out 参数；两个 CloseHandle 各恰好一次。
     unsafe {
         WaitForSingleObject(child.hProcess, INFINITE);
         GetExitCodeProcess(child.hProcess, &mut code);
@@ -354,16 +371,20 @@ fn spawn_inner() -> Result<PROCESS_INFORMATION, String> {
         .collect();
     let app_wide = to_wide(Path::new(&app));
     let cwd_wide = to_wide(Path::new(&cwd));
+    // SAFETY: STARTUPINFOW 全字段为整数/句柄，全零是合法初始值；cb、dwFlags 与三个标准句柄随后显式赋值。
     let mut si: STARTUPINFOW = unsafe { std::mem::zeroed() };
     si.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
     si.dwFlags = STARTF_USESTDHANDLES;
+    // SAFETY: GetStdHandle 只收常量标识、无指针参数；返回的句柄值原样写入 si，不发生解引用。
     unsafe {
         si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
         si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
         si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     }
+    // SAFETY: PROCESS_INFORMATION 全字段为句柄/整数，全零合法；成功时由 CreateProcessW 完整填充，失败路径不读取。
     let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
     // 环境块给 null：命令原样继承中继的环境（它就是围栏的白名单，不必再拼一遍）。
+    // SAFETY: app_wide/line/cwd_wide 均为补 NUL 的 UTF-16 缓冲且活到调用结束，line 给可写指针；标志 0 用普通 STARTUPINFOW（cb 已置），环境 null 表继承父环境，&mut pi 为本地 out 参数。
     let created = unsafe {
         CreateProcessW(
             app_wide.as_ptr(),
@@ -397,6 +418,7 @@ fn pipe() -> Result<(HANDLE, HANDLE), String> {
     };
     let mut read: HANDLE = std::ptr::null_mut();
     let mut write: HANDLE = std::ptr::null_mut();
+    // SAFETY: sa 的 nLength 取结构尺寸、安全描述符 null 表示默认（文档用法）；&mut read/&mut write 是本地 out 参数，nSize=0 取系统默认缓冲；成功时两个句柄归本函数所有。
     if unsafe { CreatePipe(&mut read, &mut write, &sa, 0) } == 0 {
         return Err(format!(
             "CreatePipe 失败（{}）",

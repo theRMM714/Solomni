@@ -15,6 +15,7 @@ pub(crate) fn clone_file(from: &Path, to: &Path) -> bool {
     let Ok(dst) = CString::new(to.as_os_str().as_bytes()) else {
         return false;
     };
-    // 安全前提：src / dst 是合法 NUL 结尾 C 串；clonefile 要求目标不存在，flags=0 表示整文件克隆。
+    // SAFETY: src / dst 是 CString，保证 NUL 结尾且在调用期间存活；clonefile 只读这两个路径串。
+    // flags=0 表示整文件克隆；目标须不存在是 clonefile 的调用前提，不满足时返回 -1 且不落半成品。
     unsafe { libc::clonefile(src.as_ptr(), dst.as_ptr(), 0) == 0 }
 }

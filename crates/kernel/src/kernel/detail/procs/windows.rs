@@ -28,6 +28,10 @@ fn job_object() -> usize {
         JobObjectExtendedLimitInformation, SetInformationJobObject,
     };
     static JOB: OnceLock<usize> = OnceLock::new();
+    // SAFETY: CreateJobObjectW 两参均可空（默认安全属性、匿名对象），返回句柄已查空；
+    //   JOBOBJECT_EXTENDED_LIMIT_INFORMATION 全为整数字段，全零是合法位模式，按 JobObjectExtendedLimitInformation
+    //   类以 &info 与 size_of 传入，指针/大小/类三者匹配，内核同步读取；句柄存入 OnceLock 活到进程结束
+    //   （KILL_ON_JOB_CLOSE 要求句柄常开，进程退出时系统关闭并收掉组内进程）。
     *JOB.get_or_init(|| unsafe {
         let h = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
         if h.is_null() {
@@ -56,6 +60,8 @@ pub(crate) fn assign(process: *mut std::ffi::c_void) -> Result<(), String> {
     if job == 0 {
         return Err("建作业对象失败（子进程不会被作业兜底）".to_string());
     }
+    // SAFETY: job 非 0 已检查，是 OnceLock 里活到进程结束的有效作业句柄；process 由调用方传入（bind 传 Child 的
+    //   原始句柄，测试故意传只带查询权的句柄造失败）；Win32 按句柄访问权校验，权不够只返回 0 报错，不构成 UB。
     if unsafe { AssignProcessToJobObject(job as *mut _, process) } == 0 {
         return Err("把子进程绑进作业对象失败".to_string());
     }
@@ -68,6 +74,9 @@ pub(super) fn created(pid: u32) -> Option<u64> {
     use windows_sys::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
+    // SAFETY: OpenProcess 失败回 null 已检查；四个 FILETIME 全零初始化（各两个 u32，合法位模式），&mut 独占可写，
+    //   GetProcessTimes 只需 PROCESS_QUERY_LIMITED_INFORMATION（与打开权一致）；h 在每条开出路径上恰好
+    //   CloseHandle 一次后才返回。
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
@@ -104,6 +113,8 @@ pub(super) fn presence(pid: u32) -> Presence {
     use windows_sys::Win32::System::Threading::{
         GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
+    // SAFETY: OpenProcess 失败回 null 已检查（该分支无句柄可关）；code 初始 0，&mut code 独占可写，
+    //   GetExitCodeProcess 只需 PROCESS_QUERY_LIMITED_INFORMATION；h 在开出后恰好 CloseHandle 一次。
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {

@@ -61,6 +61,8 @@ pub(super) fn write_ace(
     let mut old_dacl: *mut ACL = std::ptr::null_mut();
     let mut sd: PSID = std::ptr::null_mut();
     let w = wide(path);
+    // SAFETY: w 是 wide() 产的 NUL 结尾 UTF-16 路径，调用期间存活；old_dacl 与 sd 是有效栈上出参，其余出参按约定给空。
+    // 成功时系统以 LocalAlloc 分配 SD，old_dacl 指向其内部；sd 在本函数各出口恰好 LocalFree 一次。
     let rc = unsafe {
         GetNamedSecurityInfoW(
             w.as_ptr(),
@@ -109,14 +111,20 @@ pub(super) fn write_ace(
         Trustee: trustee,
     };
     let mut new_dacl: *mut ACL = std::ptr::null_mut();
+    // SAFETY: ea 是栈上有效入参；其 trustee 指向的 sid（或 objects）由调用方保证是合法 SID 且调用期间存活，
+    // objects 是本函数栈上变量；old_dacl 来自成功的 GetNamedSecurityInfoW（为空表示空 DACL，API 允许）；new_dacl 是有效出参。
     let rc = unsafe { SetEntriesInAclW(1, &ea, old_dacl as *const ACL, &mut new_dacl) };
     if rc != 0 || new_dacl.is_null() {
+        // SAFETY: sd 来自成功的 GetNamedSecurityInfoW（LocalAlloc 分配）；此失败分支提前返回，释放恰好一次，
+        // 不与成功路径末尾的释放重复；失败时 new_dacl 未被分配，无需释放。
         unsafe {
             LocalFree(sd);
         }
         return Err(format!("拼 ACL 失败（{}）：错误码 {}", path.display(), rc));
     }
     let rc = if recursive {
+        // SAFETY: w 是 NUL 结尾 UTF-16 路径且存活；new_dacl 来自成功的 SetEntriesInAclW（LocalAlloc 分配），调用期间有效；
+        // 其余安全信息参数按约定给空；PROGRESS_INVOKE_NEVER 保证不回调，进度指针与回调参数给空安全。
         unsafe {
             TreeSetNamedSecurityInfoW(
                 w.as_ptr(),
@@ -133,6 +141,8 @@ pub(super) fn write_ace(
             )
         }
     } else {
+        // SAFETY: w 是 NUL 结尾 UTF-16 路径且存活；new_dacl 来自成功的 SetEntriesInAclW，调用期间有效；
+        // owner/group/sacl 按约定给空，只写 DACL_SECURITY_INFORMATION 指定的部分。
         unsafe {
             SetNamedSecurityInfoW(
                 w.as_ptr(),
@@ -145,6 +155,8 @@ pub(super) fn write_ace(
             )
         }
     };
+    // SAFETY: new_dacl 与 sd 分别来自成功的 SetEntriesInAclW 与 GetNamedSecurityInfoW（均 LocalAlloc 分配）；
+    // 写入调用已结束、两者不再被引用，此处各释放恰好一次（SetEntriesInAclW 失败分支已提前返回并单独释放过 sd）。
     unsafe {
         LocalFree(new_dacl as *mut c_void);
         LocalFree(sd);
@@ -160,6 +172,8 @@ pub(crate) fn revoke_one(sid: PSID, path: &Path, recursive: bool) -> Result<(), 
     let mut old_dacl: *mut ACL = std::ptr::null_mut();
     let mut sd: PSID = std::ptr::null_mut();
     let w = wide(path);
+    // SAFETY: w 是 wide() 产的 NUL 结尾 UTF-16 路径，调用期间存活；old_dacl 与 sd 是有效栈上出参，其余出参按约定给空。
+    // 成功时系统以 LocalAlloc 分配 SD，old_dacl 指向其内部；sd 在本函数各出口恰好 LocalFree 一次。
     let rc = unsafe {
         GetNamedSecurityInfoW(
             w.as_ptr(),
@@ -188,8 +202,11 @@ pub(crate) fn revoke_one(sid: PSID, path: &Path, recursive: bool) -> Result<(), 
         },
     };
     let mut new_dacl: *mut ACL = std::ptr::null_mut();
+    // SAFETY: ea 是栈上有效入参，trustee 的 sid 由调用方保证合法且调用期间存活；old_dacl 来自成功的
+    // GetNamedSecurityInfoW（为空表示空 DACL，API 允许）；new_dacl 是有效栈上出参。
     let rc = unsafe { SetEntriesInAclW(1, &ea, old_dacl as *const ACL, &mut new_dacl) };
     if rc != 0 {
+        // SAFETY: sd 来自成功的 GetNamedSecurityInfoW（LocalAlloc 分配）；此失败分支提前返回，释放恰好一次，不与末尾释放重复。
         unsafe {
             LocalFree(sd);
         }
@@ -200,6 +217,8 @@ pub(crate) fn revoke_one(sid: PSID, path: &Path, recursive: bool) -> Result<(), 
         ));
     }
     let rc = if recursive {
+        // SAFETY: w 是 NUL 结尾 UTF-16 路径且存活；new_dacl 来自成功的 SetEntriesInAclW（LocalAlloc 分配），调用期间有效；
+        // 其余安全信息参数按约定给空；PROGRESS_INVOKE_NEVER 保证不回调，进度指针与回调参数给空安全。
         unsafe {
             TreeSetNamedSecurityInfoW(
                 w.as_ptr(),
@@ -216,6 +235,8 @@ pub(crate) fn revoke_one(sid: PSID, path: &Path, recursive: bool) -> Result<(), 
             )
         }
     } else {
+        // SAFETY: w 是 NUL 结尾 UTF-16 路径且存活；new_dacl 来自成功的 SetEntriesInAclW，调用期间有效；
+        // owner/group/sacl 按约定给空，只写 DACL_SECURITY_INFORMATION 指定的部分。
         unsafe {
             SetNamedSecurityInfoW(
                 w.as_ptr(),
@@ -228,6 +249,8 @@ pub(crate) fn revoke_one(sid: PSID, path: &Path, recursive: bool) -> Result<(), 
             )
         }
     };
+    // SAFETY: sd 来自成功的 GetNamedSecurityInfoW（LocalAlloc 分配），释放恰好一次（失败分支已提前返回）；
+    // new_dacl 非空时才是 SetEntriesInAclW 分配的 ACL，判空后释放，避免对空指针调 LocalFree。
     unsafe {
         if !new_dacl.is_null() {
             LocalFree(new_dacl as *mut c_void);

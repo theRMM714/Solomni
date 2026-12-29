@@ -27,6 +27,8 @@ impl PathGate {
     pub(crate) fn enter(path: &Path) -> Result<PathGate, String> {
         let name = mutex_name(path);
         let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: wide 是 NUL 结尾的 UTF-16 互斥体名，调用期间存活；安全属性传 null 为契约允许，
+        // bInitialOwner=0 表示创建时不持有。返回句柄先查空指针，非空才进入等待。
         let handle = unsafe { CreateMutexW(std::ptr::null(), 0, wide.as_ptr()) };
         if handle.is_null() {
             return Err(render(
@@ -35,9 +37,12 @@ impl PathGate {
                     .arg("detail", std::io::Error::last_os_error()),
             ));
         }
+        // SAFETY: handle 是上方刚创建、已排除空指针的互斥体句柄，等待期间保持打开；
+        // WaitForSingleObject 只读句柄状态，WAIT_MS 给出超时上限。
         match unsafe { WaitForSingleObject(handle, WAIT_MS) } {
             WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(PathGate { handle }),
             other => {
+                // SAFETY: handle 有效且未关闭；等待未成功即不持有互斥体，只需关句柄，此后不再使用。
                 unsafe { CloseHandle(handle) };
                 Err(render(
                     &Note::error(codes::FENCE_GATE_WAIT_TIMEOUT)
@@ -51,6 +56,8 @@ impl PathGate {
 
 impl Drop for PathGate {
     fn drop(&mut self) {
+        // SAFETY: enter 成功（WAIT_OBJECT_0 或 WAIT_ABANDONED）即本线程持有该互斥体，
+        // Drop 恰好执行一次：先 ReleaseMutex 归还所有权再 CloseHandle，句柄此后不再使用。
         unsafe {
             ReleaseMutex(self.handle);
             CloseHandle(self.handle);

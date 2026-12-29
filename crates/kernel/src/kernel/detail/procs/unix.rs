@@ -15,6 +15,8 @@ pub(super) fn guard(cmd: &mut Command) {
         // 父进程没了就收信号：核心被强杀时，长驻子进程不该继续攥着资源。
         #[cfg(target_os = "linux")]
         {
+            // SAFETY: pre_exec 闭包在 fork 后 exec 前的子进程单线程上下文运行：只做 prctl(PR_SET_PDEATHSIG, SIGKILL)
+            //   这一个异步信号安全系统调用（该选项内核只取 arg2 信号值），无捕获、无分配、无锁。
             unsafe {
                 cmd.pre_exec(|| {
                     libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
@@ -122,6 +124,7 @@ pub(super) fn watch(child: &Child) -> Result<(), String> {
 pub(super) fn watchdog_serve(parent: u32, child: u32) -> i32 {
     #[cfg(target_os = "macos")]
     {
+        // SAFETY: kqueue() 无指针参数，返回新事件队列 fd 或 -1；失败分支已检查并退出。
         let kq = unsafe { libc::kqueue() };
         if kq < 0 {
             eprintln!(
@@ -132,6 +135,7 @@ pub(super) fn watchdog_serve(parent: u32, child: u32) -> i32 {
         }
         // 先盯核心：注册不上只可能是它已经没了。
         if let Err(e) = watch_exit(kq, parent) {
+            // SAFETY: kq 是 kqueue() 成功返回的有效 fd（<0 已提前返回）；此早退分支是唯一关闭点，return 后不再使用。
             unsafe { libc::close(kq) };
             if e.raw_os_error() == Some(libc::ESRCH) {
                 kill_group(child);
@@ -142,6 +146,7 @@ pub(super) fn watchdog_serve(parent: u32, child: u32) -> i32 {
         }
         // 再盯子进程：它已经退出就没什么可收的，也不去 KILL 一个可能被复用的组。
         if let Err(e) = watch_exit(kq, child) {
+            // SAFETY: kq 是 kqueue() 成功返回的有效 fd（<0 已提前返回）；此早退分支是唯一关闭点，return 后不再使用。
             unsafe { libc::close(kq) };
             if e.raw_os_error() == Some(libc::ESRCH) {
                 return 0;
@@ -149,9 +154,13 @@ pub(super) fn watchdog_serve(parent: u32, child: u32) -> i32 {
             eprintln!("[进程] 守门进程盯不住子进程（{}）", e);
             return 2;
         }
+        // SAFETY: libc::kevent 是纯整数/指针字段的 repr(C) 结构，全零对每个字段都是合法位模式（udata 为空指针合法）；
+        //   只作 kevent() 的输出缓冲，返回 n>0 后才按值读字段。
         let mut event: libc::kevent = unsafe { std::mem::zeroed() };
         loop {
             let n =
+                // SAFETY: kq 有效；changelist=null 与 nchanges=0 配对一致；&mut event 指向一个合法对齐的 kevent，
+                //   nevents=1，内核至多写一个事件；timeout=null 表示无限等待；n>0 才读 event。
                 unsafe { libc::kevent(kq, std::ptr::null(), 0, &mut event, 1, std::ptr::null()) };
             if n < 0 {
                 let e = std::io::Error::last_os_error();
@@ -159,6 +168,7 @@ pub(super) fn watchdog_serve(parent: u32, child: u32) -> i32 {
                     continue;
                 }
                 eprintln!("[进程] 守门进程等不到事件（{}）", e);
+                // SAFETY: kq 是 kqueue() 成功返回的有效 fd；此错误早退分支是唯一关闭点，return 后不再使用。
                 unsafe { libc::close(kq) };
                 return 2;
             }
@@ -167,6 +177,7 @@ pub(super) fn watchdog_serve(parent: u32, child: u32) -> i32 {
             }
             // packed 结构：字段按值读。
             let who = event.ident as u32;
+            // SAFETY: kq 有效；事件已收到，这是退出循环前的唯一关闭点，其后 return（kill_group 不再用 kq）。
             unsafe { libc::close(kq) };
             if who == parent {
                 kill_group(child);
@@ -193,6 +204,8 @@ fn watch_exit(kq: std::os::raw::c_int, pid: u32) -> std::io::Result<()> {
         data: 0,
         udata: std::ptr::null_mut(),
     };
+    // SAFETY: kq 由调用方保证有效（kqueue() 成功后才调）；change 全字段显式初始化，&change 指向一个合法对齐的
+    //   kevent，nchanges=1；eventlist=null 与 nevents=0 配对；内核在调用期间只读 change。
     let n = unsafe { libc::kevent(kq, &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) };
     if n < 0 {
         Err(std::io::Error::last_os_error())
@@ -204,6 +217,8 @@ fn watch_exit(kq: std::os::raw::c_int, pid: u32) -> std::io::Result<()> {
 /// 目的：按进程组收掉子进程（它起的时候就是组长）。
 #[cfg(target_os = "macos")]
 fn kill_group(pid: u32) {
+    // SAFETY: kill 负 pid 按进程组投递 SIGKILL：组号=组长 pid（spawn 时 process_group(0) 保证自成组）；
+    //   组已不存在时内核回 ESRCH，无副作用；无指针参数；macOS pid 上限（99999）内 u32→i32 无损。
     unsafe {
         libc::kill(-(pid as i32), libc::SIGKILL);
     }
@@ -212,6 +227,8 @@ fn kill_group(pid: u32) {
 /// 目的：用 `kill -0` 判活；`ESRCH` 是已不在，其余（`EPERM` 等）是判不了。
 /// 约束：直接走 libc 才拿得到错误码（另起 `kill` 进程只能看到退出码），与 `terminate` 同一套信号接口。
 pub(super) fn presence(pid: u32) -> Presence {
+    // SAFETY: sig=0 是纯探测：内核只查进程存在性与权限，不投递信号；pid 来自账本/Child，在平台 pid 上限内
+    //   u32→i32 无损；错误经 errno 区分 ESRCH 与其它。
     if unsafe { libc::kill(pid as i32, 0) } == 0 {
         return Presence::Live;
     }
@@ -224,8 +241,12 @@ pub(super) fn presence(pid: u32) -> Presence {
 /// 目的：先按进程组 TERM，再 KILL；不是组长就退回单 pid。
 pub(super) fn terminate(pid: u32) -> Result<(), String> {
     // 组号 = 组长 pid：组长自己也在这一组里，按组发就等于连它一起发。
+    // SAFETY: 负 pid 按进程组发信号：组号=组长 pid（guard 设 process_group(0)），调用方（reconcile）先按命令行
+    //   标记确认身份才动手；sig 只取 SIGTERM/SIGKILL（见调用点）；组不存在回 ESRCH，无副作用；pid 转换在平台 pid 上限内无损。
     let group = |sig: libc::c_int| unsafe { libc::kill(-(pid as i32), sig) == 0 };
     let one = |sig: libc::c_int| {
+        // SAFETY: 单 pid 发信号，sig 只取 SIGTERM/SIGKILL（见调用点）；目标是我们 spawn 的子进程 pid，
+        //   已退出时回 ESRCH，无副作用；无指针参数。
         unsafe { libc::kill(pid as i32, sig) };
     };
     if !group(libc::SIGTERM) {
@@ -233,6 +254,7 @@ pub(super) fn terminate(pid: u32) -> Result<(), String> {
     }
     // 给它几秒落盘；组长还在、或组里还有不理会 TERM 的成员，就继续等。
     for _ in 0..30 {
+        // SAFETY: sig=0 对进程组纯探测（不投递信号）：组长已退出且组已空时回 ESRCH；无指针参数，pid 转换无损。
         if !alive(pid) && unsafe { libc::kill(-(pid as i32), 0) } != 0 {
             return Ok(());
         }
@@ -241,6 +263,7 @@ pub(super) fn terminate(pid: u32) -> Result<(), String> {
     if !group(libc::SIGKILL) {
         one(libc::SIGKILL);
     }
+    // SAFETY: sig=0 对进程组纯探测（不投递信号）：组已空时回 ESRCH；无指针参数，pid 转换在平台 pid 上限内无损。
     if alive(pid) || unsafe { libc::kill(-(pid as i32), 0) } == 0 {
         return Err(format!("收不掉进程 {}", pid));
     }

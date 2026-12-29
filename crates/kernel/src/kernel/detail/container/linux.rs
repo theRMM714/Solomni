@@ -55,7 +55,9 @@ struct NetnsPre {
 /// 约束：uid/gid 必须在 `unshare` **之前**读——进了新 user namespace 之后 `geteuid()` 回的是未映射的溢出号（65534），
 ///   拿它写映射一定被拒；映射本身**写一次**即定，失败不能重试。
 fn netns_prep() -> NetnsPre {
+    // SAFETY: geteuid 是无参纯查询系统调用，不接收指针、不写内存、恒成功；libc 将全部 extern 函数声明为 unsafe，此处无额外前提。
     let uid = unsafe { libc::geteuid() };
+    // SAFETY: getegid 同 geteuid：无参纯查询，不触碰指针与共享状态，恒成功；unsafe 仅因 libc 的 extern 声明。
     let gid = unsafe { libc::getegid() };
     NetnsPre {
         path_setgroups: cstr("/proc/self/setgroups"),
@@ -77,7 +79,9 @@ fn cstr(text: &str) -> CString {
 /// 约束：只做系统调用，不分配、不加锁。
 /// 错误：先试裸 `CLONE_NEWNET`（有 `CAP_SYS_ADMIN` 时不必动身份，uid 原样保留），被拒才叠 `CLONE_NEWUSER`。
 fn enter_netns(pre: &NetnsPre) -> Option<i32> {
+    // SAFETY: unshare 只接收整数标志、无指针参数，失败仅返回 -1 并置 errno；只改变本进程的命名空间归属，无内存安全前提。
     let only_net = unsafe { libc::unshare(libc::CLONE_NEWNET) } == 0;
+    // SAFETY: unshare 无指针参数；CLONE_NEWUSER 要求调用进程单线程——enter_netns 只在 fork 出的子进程或 pre_exec（fork 后 exec 前）里调用，满足该不变量。
     if !only_net && unsafe { libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET) } != 0 {
         return Some(ERR_UNSHARE);
     }
@@ -101,6 +105,7 @@ fn enter_netns(pre: &NetnsPre) -> Option<i32> {
 
 /// 目的：写一个只允许写一次的 proc 文件（`setgroups` / `uid_map` / `gid_map`），只用系统调用。
 fn write_proc(path: &CString, text: &[u8]) -> Result<(), std::io::Error> {
+    // SAFETY: path 是存活的 CString，as_ptr() 给出以 NUL 结尾的有效 C 串指针，借用保证调用期间不被释放；O_WRONLY|O_CLOEXEC 不含 O_CREAT，第三参 mode 被内核忽略；返回的 fd 由本函数独占管理。
     let fd = unsafe {
         libc::open(
             path.as_ptr(),
@@ -113,24 +118,29 @@ fn write_proc(path: &CString, text: &[u8]) -> Result<(), std::io::Error> {
     }
     let mut off = 0usize;
     while off < text.len() {
+        // SAFETY: fd 是上方 open 成功且尚未关闭的描述符；循环条件保证 off < text.len()，text[off..].as_ptr() 起恰有 text.len()-off 个可读字节，切片存活覆盖整个调用。
         let n = unsafe { libc::write(fd, text[off..].as_ptr() as *const _, text.len() - off) };
         if n <= 0 {
             let err = std::io::Error::last_os_error();
+            // SAFETY: fd 由本函数 open 独占持有，这是错误路径上唯一一次关闭；关闭后立即返回，不再使用该 fd。
             unsafe { libc::close(fd) };
             return Err(err);
         }
         off += n as usize;
     }
+    // SAFETY: 写入循环已结束，fd 仍由本函数独占持有且未关闭；这是成功路径上唯一一次关闭，此后不再使用。
     unsafe { libc::close(fd) };
     Ok(())
 }
 
-/// 目的：`struct ifreq` 里只用得到接口名与 flags 两项。
+/// 目的：完整 `struct ifreq` 缓冲（40 字节）：内核按 sizeof(ifreq) 拷贝，须给足；只用接口名与 flags 两项。
 #[repr(C)]
 struct LoopbackReq {
     name: [u8; 16],
     flags: i16,
+    _pad: [u8; 22],
 }
+const _: () = assert!(std::mem::size_of::<LoopbackReq>() == 40);
 
 /// 目的：把 `lo` 拉起——用原生 `ioctl`，不依赖 `ip` 之类外部程序（发行版要求开箱即用）。
 fn loopback_up() -> Result<(), std::io::Error> {
@@ -138,9 +148,13 @@ fn loopback_up() -> Result<(), std::io::Error> {
     let mut req = LoopbackReq {
         name: [0u8; 16],
         flags: IFF_UP,
+        _pad: [0u8; 22],
     };
     req.name[0] = b'l';
     req.name[1] = b'o';
+    // SAFETY: sock 是存活 UdpSocket 的有效 fd；req 为 #[repr(C)] 的 40 字节栈对象（尺寸断言钉死），
+    //   与内核 sizeof(struct ifreq)=40 一致，name[16]+flags(i16) 落在 ifr_name/ifr_flags 偏移；
+    //   sock_do_ioctl 的 copy_from_user 读 40 字节完全落在本对象内，无越界；SIOCSIFFLAGS 只解释 name+flags。
     if unsafe { libc::ioctl(sock.as_raw_fd(), SIOCSIFFLAGS, &mut req) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
@@ -179,6 +193,7 @@ fn drop_capabilities() -> Result<(), std::io::Error> {
         inheritable: 0,
     };
     let data = [zero, zero];
+    // SAFETY: SYS_capset 按 _LINUX_CAPABILITY_VERSION_3 契约读 8 字节 header 与 2 段各 12 字节 data；CapHeader/CapData 均 #[repr(C)] 且字段与 UAPI 的 __user_cap_header_struct/__user_cap_data_struct 一一对应，version=V3、pid=0 指本线程；两个栈对象调用期间存活、按 u32 对齐，data 恰为 2 元素数组。
     let rc = unsafe { libc::syscall(libc::SYS_capset, &header as *const CapHeader, data.as_ptr()) };
     if rc != 0 {
         return Err(std::io::Error::last_os_error());
@@ -198,18 +213,22 @@ pub(crate) fn relay_available() -> bool {
 /// 目的：在子进程里试一次「建 netns + 拉起回环」，用退出码回结论（不碰本进程的任何状态）。
 fn probe_netns() -> bool {
     let pre = netns_prep();
+    // SAFETY: fork 无参数；本进程可能多线程，子进程只带调用线程——下方子分支只做系统调用并 _exit，不分配、不加锁、不跑析构，满足 fork 后子进程的执行约束。
     let pid = unsafe { libc::fork() };
     if pid == 0 {
         // fork 之后只做系统调用：失败一律 _exit，不走 Rust 的析构与分配。
         if enter_netns(&pre).is_some() {
+            // SAFETY: _exit 是裸终止系统调用，不跑 atexit/析构、不刷缓冲；在 fork 子进程里用它退出正是为避免触碰父进程共享状态。
             unsafe { libc::_exit(0) };
         }
+        // SAFETY: 同 _exit(0)：裸终止系统调用，子进程里不跑析构与 atexit，直接带退出码结束。
         unsafe { libc::_exit(1) };
     }
     if pid < 0 {
         return false;
     }
     let mut status: i32 = 0;
+    // SAFETY: pid 是本函数 fork 出的子进程号（pid<0 已提前返回，pid==0 是子进程分支不会到此）；&mut status 指向存活的本地 i32，waitpid 只向它写退出状态。
     unsafe {
         libc::waitpid(pid, &mut status, 0);
     }
@@ -257,6 +276,8 @@ pub(crate) fn run_relay(
         .arg(ports_arg(ports))
         .env(ENV_CMD, command)
         .env(ENV_CWD, &plan.cwd);
+    // SAFETY: pre_exec 闭包在 fork 后 exec 前的子进程里执行，须 async-signal-safe：闭包内只有 prctl/fcntl/open/write/close/unshare/ioctl/syscall 等裸系统调用（enter_netns 及其内部只走系统调用，见其约束），不分配、不加锁、不 panic。
+    // SAFETY: in_fd/out_fd 对应的 UnixStream 在父进程活到 spawn 之后，闭包执行期间两端有效；pre 与 ruleset_fd 按值 move 进闭包，无借用悬挂。
     unsafe {
         cmd.pre_exec(move || {
             // 守门进程一死中继跟着死：别留一个占着 netns 的孤儿。
@@ -310,6 +331,7 @@ fn relay_child(args: &[String]) -> Result<i32, String> {
     let ports = parse_ports(args.get(2))?;
     // 这两端不能被真正的命令继承：命令拿到管道就等于能顶替中继、自己报端口。
     for fd in [in_fd, out_fd] {
+        // SAFETY: fd 是宿主经 execve 继承来的管道端（宿主在 pre_exec 里已清 CLOEXEC），在本进程里是有效打开的描述符；fcntl(F_SETFD) 只改该 fd 标志位，无指针参数。
         if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } != 0 {
             return Err(format!(
                 "fcntl(F_SETFD) 失败（{}）",
@@ -317,7 +339,9 @@ fn relay_child(args: &[String]) -> Result<i32, String> {
             ));
         }
     }
+    // SAFETY: in_fd 是宿主 UnixStream::pair 建出、经 execve 继承的 socket 端；宿主侧已在 spawn 后 drop 自己的副本，本进程独占所有权，from_raw_fd 接管后由 from_host 负责关闭，不会双重关闭。
     let mut from_host = unsafe { UnixStream::from_raw_fd(in_fd) };
+    // SAFETY: out_fd 与 in_fd 同源（宿主 UnixStream::pair 的另一端），继承后本进程独占所有权；接管给 to_host 后由其统一关闭，无双重关闭。
     let to_host = Arc::new(Mutex::new(unsafe { UnixStream::from_raw_fd(out_fd) }));
     // 先绑好端口再起命令：命令一启动就可能连过来。
     let mut listeners: Vec<(u16, TcpListener)> = Vec::new();
@@ -412,6 +436,7 @@ fn spawn_inner() -> Result<std::process::Child, String> {
     let mut cmd = shell_command(&script);
     cmd.current_dir(Path::new(&cwd));
     // 中继一死命令跟着死：别让它在容器里变成孤儿。
+    // SAFETY: pre_exec 闭包在 fork 后 exec 前执行，须 async-signal-safe；闭包只调 prctl(PR_SET_PDEATHSIG) 这一个裸系统调用，不分配、不加锁、不 panic。
     unsafe {
         cmd.pre_exec(|| {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0);
@@ -574,6 +599,7 @@ mod tests {
     #[test]
     fn parent_of_agrees_with_the_kernel_getppid() {
         let me = std::process::id();
+        // SAFETY: getppid 是无参纯查询系统调用，只读本进程父进程号，无指针与内存副作用。
         assert_eq!(parent_of(me), Some(unsafe { libc::getppid() } as u32));
     }
 
@@ -607,7 +633,9 @@ mod tests {
     #[test]
     fn the_map_texts_use_the_real_ids() {
         let pre = netns_prep();
+        // SAFETY: geteuid 是无参纯查询系统调用，不触碰指针与共享状态，恒成功；unsafe 仅因 libc 的 extern 声明。
         let uid = unsafe { libc::geteuid() };
+        // SAFETY: getegid 同 geteuid：无参纯查询，恒成功，无内存安全前提。
         let gid = unsafe { libc::getegid() };
         assert_eq!(pre.uid_map, format!("0 {uid} 1\n").into_bytes());
         assert_eq!(pre.gid_map, format!("0 {gid} 1\n").into_bytes());
