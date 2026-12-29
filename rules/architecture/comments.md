@@ -51,9 +51,9 @@
 
 - 行内注释只回答"就地为什么"，而且必须**紧贴**它解释的那一行（`node run-hygiene.js`）：
 
-- 连续 `//` ≤ 2 行、单行 ≤ 150 字；中间不许空行，后面必须紧跟代码（成段说明属于文件头或 `///`）；
+- 连续 `//` ≤ 2 行、单行 ≤ 150 字；中间不许空行，后面必须紧跟代码（成段说明属于文件头或 `///`）；`// SAFETY:` 论证串豁免行数与字数限制（`run-hygiene.js` 的 `inlineRuleHits`）；
 - 契约、边界、机制位置这类信息只能进文件头或条目的 `///`；
-- unsafe 块必须紧邻块前写 `// SAFETY:` 行注释论证安全前提（`rules/architecture/rust-dev.md` 的「unsafe 与平台分叉」）；块注释不算，文件头不能替代。
+- unsafe 块必须紧邻块前写 `// SAFETY:` 行注释论证安全前提（半角冒号、大写 SAFETY，可多行；`clippy::undocumented_unsafe_blocks`）；块注释不算，文件头不能替代（`rules/architecture/rust-dev.md` 的「unsafe 与平台分叉」）。本可不用 unsafe 的操作不得包 unsafe，发现即改回安全代码（`rules/architecture/rust-dev.md`）。
 - 禁块注释 `/* */`（判定按词法：字符串、glob、散文里的 `/*` 不算）；
 - 历史措辞（曾经 / 原来 / 旧版 / 旧实现 / 改成 / 先是 / 后来 / 以前 / 与旧逻辑）与显式待办标记（TODO / FIXME / 待补）一律不许出现（`node run-hygiene.js`）。<!-- hygiene-ignore -->
 - 词表只收**叙事性**词：领域词（`临时 agent`、`后续片段`、`本地遗留`、`暂未暴露`）不算——它们描述的是当前状态。
