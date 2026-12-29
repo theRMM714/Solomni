@@ -2,8 +2,8 @@
 # 文件级条目：一个 Rust 测试模块 = 一条；搬实现只改适配层，这里仍指向行为。
 # 格式：- id: cargo/tests::<模块路径> | e2e/<旅程 id>，紧跟 tier 与一句 note。
 
-unit: tools
-title: 工具面与派发
+unit: shell
+title: shell 资源与工具面派发
 
 cases:
   - id: cargo/tests::api::tools

@@ -30,7 +30,6 @@ impl Assets for AssetsService {
     fn read(&self, doc: Doc) -> Result<String, String> {
         let dir = match doc {
             Doc::Presets => self.paths.agents(),
-            Doc::Names => self.paths.systools(),
         };
         self.fs.read(&dir.join(doc.file_name()))
     }
@@ -115,6 +114,6 @@ mod tests {
     fn missing_document_is_an_error() {
         let fs = FakeFs { files: vec![] };
         let assets = AssetsService::new(Path::new("product"), Box::new(fs));
-        assert!(assets.read(Doc::Names).is_err());
+        assert!(assets.read(Doc::Presets).is_err());
     }
 }

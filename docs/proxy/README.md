@@ -32,7 +32,7 @@
 - `src/units/business/proxy/domain/proxy.rs` 的拒绝文案、回执形状与 `*Args` → `src/tests/runtime/proxy.rs`、`src/tests/proxy.rs` 一起改（前者锁执行面与桥，后者锁三个请求校验器）。
 - `src/units/business/proxy/api.rs` 的 `ProxyHost` → 生产宿主 `ProxyBridge`（`src/units/business/runtime/service/bridge.rs`）与替身 `FakeProxyHost`（`src/tests/doubles/proxy.rs`）一起改；端口矩阵在 [rules/testing/doubles.md](../../rules/testing/doubles.md)。
 - `ProxyHandler` 的形状 → 装配点 `src/units/business/runtime/service/handle.rs` 的 `inject_proxy_handler` 一起改。
-- 工具名或工具面 → `各单元的 commands.yaml`、`systools/profiles.yaml`、会话装配机 `src/units/business/agentloop/domain/assemble.rs` 与 [docs/tools/tools-and-roles.md](../tools/tools-and-roles.md) 一起改。
+- 工具名或工具面 → `各单元的 commands.yaml`、`agents/presets.yaml`、会话装配机 `src/units/business/agentloop/domain/assemble.rs` 与 [docs/agentloop/tools-and-roles.md](../agentloop/tools-and-roles.md) 一起改。
 
 ## 本目录
 

@@ -19,7 +19,7 @@ pub struct Handle {
     /// 目的：日志句柄：呈现层经 LogOps 能力写日志，拿不到这个端口对象本身。
     pub(super) log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
     /// 目的：工具总表：动作参数校验与代理工具声明共用同一份。
-    pub(super) book: crate::units::business::tools::api::ToolBook,
+    pub(super) book: solomni_cli::ToolBook,
     /// 目的：组合根命令簿的只读句柄（`CommandOps::list` 与代理命令处理器从这里读声明）。
     pub(super) commands: Arc<solomni_cli::CommandBook>,
     /// 目的：工具执行面："人直接跑一个模块工具"（无会话）也走它，不另起一套执行机制。
@@ -54,8 +54,8 @@ impl Handle {
         let jobs = JobRegistry::new();
         let interactive = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let bus = crate::units::business::turn::turn::api::event_bus();
-        let book = core.systools_handle().book();
-        let commands = core.systools_handle().command_book();
+        let commands = core.commands_handle();
+        let book = commands.toolbook();
         let tools = core.tools_handle();
         let residents = core.residents_handle();
         let secrets = core.secrets_handle();

@@ -16,8 +16,8 @@ use crate::units::business::agentloop::domain::member_tools::{
 use crate::units::business::agentloop::domain::policy::{ToolRequest, Verdict, verdict_of};
 use crate::units::business::catalog::modules::api::Module;
 use crate::units::business::residents::api::ServiceView;
-use crate::units::business::tools::api::ToolBook;
 use crate::units::pure::registry_model::api::ToolMode;
+use solomni_cli::ToolBook;
 
 /// 目的：解释一席工具面要的全部形状事实（都由调用方从会话 meta 与各端口取来，本函数不碰 IO）。
 pub struct ExplainInput<'a> {
@@ -38,7 +38,7 @@ pub struct ExplainInput<'a> {
     /// 目的：工具总表（判「面里的 id 有没有形状」）。
     pub book: &'a ToolBook,
     /// 目的：组合根命令簿（按它的 toolbook 算开放配置命中的 id）。
-    pub commands: &'a crate::units::business::tools::api::CommandBook,
+    pub commands: &'a solomni_cli::CommandBook,
     /// 目的：这一席可能收进提示词的**静态文本**（文本标签, 原文）；空 = 不查「文本点名了面外的工具」。
     pub texts: &'a [(String, String)],
     /// 目的：会话当前的工具调用形态（决定 declared 的投影）。

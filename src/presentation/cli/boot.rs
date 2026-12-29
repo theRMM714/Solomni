@@ -11,7 +11,7 @@ use crate::units::business::system::api::JobState;
 use crate::units::business::system::api::{
     BuildRequest, EnsureRequest, Fault, GcRequest, ResetRequest, SetupMode, System, UpdateRequest,
 };
-use crate::units::business::tools::api::{ArgFault, Op, arg_fault_text, parse_op};
+use solomni_cli::{ArgFault, Op, parse};
 
 /// 目的：写操作要人点头时，由谁来问——命令行上没人可问，转录中心里就地一问。
 /// 约束：返回 false 表示没有明确点头（空输入、No、读不到输入都算没点头）。
@@ -55,7 +55,7 @@ pub(crate) fn run_asked(
     writes: bool,
 ) -> i32 {
     let words: Vec<&str> = operands.iter().map(String::as_str).collect();
-    let mut args = match parse_op(op, &words) {
+    let mut args = match parse(op, &words) {
         Ok(v) => v,
         Err(fault) => {
             errln!("[用法] {}", fault_text(op, &fault));
@@ -105,7 +105,7 @@ fn set_yes(args: &mut Value, on: bool) {
 
 /// 目的：参数错误的人话（与动作面同一套措辞，见 `tools::domain::systool`）。
 fn fault_text(op: &Op, fault: &ArgFault) -> String {
-    arg_fault_text(&op.id, &op.schema, fault)
+    solomni_cli::fault_text(&op.id, &op.schema, fault)
 }
 
 /// 目的：这条命令这次会不会写（写了才要确认）——判据在命令自己身上，不在参数解析里。

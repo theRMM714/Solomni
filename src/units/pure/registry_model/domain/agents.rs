@@ -230,7 +230,7 @@ pub fn validate_name(name: &str) -> Result<(), String> {
 }
 
 /// 目的：目录保留名校验：这些名字由落盘布局固定占用（工作区盘的 `work/`、`.work/` 与会话盘的 `children/` 等），
-///    agent 实例名不得占用。名单来自 `systools/names.yaml`，不硬编码在代码里。
+///    agent 实例名不得占用。名单由布局所有者（workspace / conversation::session）的 `reserved_agent_names` 归还，不在代码里硬编码。
 ///    大小写不敏感：Windows 的文件系统本来就不区分。
 pub fn check_reserved(name: &str, reserved: &[String]) -> Result<(), String> {
     if reserved.iter().any(|r| r.eq_ignore_ascii_case(name)) {

@@ -8,8 +8,9 @@ use crate::kernel::api::types::ToolOutcome;
 use crate::units::business::agentloop::api::ToolFace;
 use crate::units::business::agentloop::domain::member_tools::MemberTools;
 use crate::units::business::llm::api::ToolInvoke;
-use crate::units::business::tools::api::{ShellFacts, ToolSchema};
+use crate::units::business::shell::api::ShellFacts;
 use crate::units::business::transcript::api::SessionEvent;
+use solomni_cli::ToolSchema;
 
 /// 目的：一次调用的结果形态（标签，结果，shell 结构化事实），只为把签名读短。
 pub(crate) type CallDone = (String, ToolOutcome, Option<ShellFacts>);
@@ -40,13 +41,12 @@ impl Planned {
 pub(crate) struct CallCtl<'a> {
     pub ask: Option<&'a dyn crate::kernel::ports::AskUser>,
     pub cancel: &'a std::sync::atomic::AtomicBool,
-    pub budget: crate::units::business::tools::api::ResultBudget,
+    pub budget: crate::units::pure::exec_model::api::ResultBudget,
 }
 
 /// 目的：这条工具在 commands 声明里的执行边界是不是 fenced_process（不再靠名字猜 shell）。
 fn declared_fenced(ctx: &MemberTools, name: &str) -> bool {
-    ctx.face.commands.boundary_of(name)
-        == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+    ctx.face.commands.boundary_of(name) == Some(solomni_cli::Boundary::FencedProcess)
 }
 
 /// 目的：执行一次工具调用：元工具就地分派，其余交给 run_branch。
@@ -77,9 +77,9 @@ fn run_meta_branch(ctx: &MemberTools, name: &str, args_json: &str, ctl: &CallCtl
             Ok((module, tool, args)) => {
                 let (label, mut outcome, shell) =
                     run_branch(ctx, module.as_deref(), &tool, &args, ctl);
-                crate::units::business::tools::api::cap_result_with(
+                crate::units::pure::exec_model::api::cap_result_with(
                     &mut outcome,
-                    crate::units::business::tools::api::continuation_for(
+                    crate::units::pure::exec_model::api::continuation_for(
                         module.as_deref().unwrap_or(""),
                         ctx.face.commands.boundary_of(&tool),
                     ),
@@ -92,9 +92,9 @@ fn run_meta_branch(ctx: &MemberTools, name: &str, args_json: &str, ctl: &CallCtl
         return (String::new(), outcome, None);
     }
     let mut outcome = ctx.meta_outcome(name, args_json);
-    crate::units::business::tools::api::cap_result_with(
+    crate::units::pure::exec_model::api::cap_result_with(
         &mut outcome,
-        crate::units::business::tools::api::continuation_for(
+        crate::units::pure::exec_model::api::continuation_for(
             "",
             ctx.face.commands.boundary_of(name),
         ),
@@ -129,13 +129,6 @@ pub(crate) fn run_branch(
         (String::new(), outcome)
     } else if module.is_none() && crate::units::pure::tool_names::api::is_meta(name) {
         return run_meta_branch(ctx, name, args_json, ctl);
-    } else if crate::units::pure::tool_names::api::is_builtin(name) {
-        // 回报工具：不碰文件，按声明校验参数后把回报原样带出来（节点产出由它承载）。
-        let outcome = crate::units::business::tools::api::report_outcome(
-            ctx.face.builtin_tools.get(name),
-            args_json,
-        );
-        (String::new(), outcome)
     } else if declared_fenced(ctx, name) {
         let (outcome, facts) = if name.starts_with("filetools_") {
             run_filetools(ctx, name, args_json, *ask, cancel, *budget)
@@ -163,9 +156,9 @@ pub(crate) fn run_branch(
     };
     // 统一兜底：无论回报、shell、模块还是核心自有工具，回执进上下文前都按这一批的预算收口。
     let mut outcome = outcome;
-    crate::units::business::tools::api::cap_result_with(
+    crate::units::pure::exec_model::api::cap_result_with(
         &mut outcome,
-        crate::units::business::tools::api::continuation_for(
+        crate::units::pure::exec_model::api::continuation_for(
             module.unwrap_or(""),
             ctx.face.commands.boundary_of(name),
         ),
@@ -286,7 +279,7 @@ fn handler_for<'a>(
     ctx.handlers.iter().find(|h| h.owns(name))
 }
 
-/// 目的：现在是什么席位（回执里说清"我是谁"）。
+/// 目的：现在是什么席（回执里说清"我是谁"）。
 fn where_of(_ctx: &MemberTools) -> String {
     "这一席".to_string()
 }
@@ -409,13 +402,13 @@ fn check_call(
     };
     // shell 的语义校验（命令长度 / timeout）放在执行前：非法命令不落进程。
     if tool == crate::units::pure::tool_names::api::SHELL {
-        crate::units::business::tools::api::parse_shell(&schema, args_json)?;
+        crate::units::business::shell::api::parse_shell(&schema, args_json)?;
     } else if tool.starts_with("filetools_") {
         let args: serde_json::Value =
             serde_json::from_str(args_json).map_err(|e| format!("参数不是合法 JSON：{e}"))?;
-        schema.check_model(&args).map_err(|fault| {
-            crate::units::business::tools::api::arg_fault_text(tool, &schema, &fault)
-        })?;
+        schema
+            .check_model(&args)
+            .map_err(|fault| solomni_cli::fault_text(tool, &schema, &fault))?;
     }
     Ok(())
 }
@@ -427,7 +420,7 @@ pub(crate) fn run_batch(
     plan: &[Planned],
     ask: Option<&dyn crate::kernel::ports::AskUser>,
     cancel: &std::sync::atomic::AtomicBool,
-    budget: crate::units::business::tools::api::ResultBudget,
+    budget: crate::units::pure::exec_model::api::ResultBudget,
 ) -> Vec<CallDone> {
     // 预检：剩余上下文连一条最小回执都放不下时，整批都不执行——避免 shell 已经产生副作用却看不到输出。
     if budget.exhausted() {
@@ -527,7 +520,7 @@ pub(crate) fn run_batch(
                 crate::units::business::transcript::api::qualify(p.module.as_deref(), &p.tool);
             ctx.log.info(
                 "action",
-                &crate::units::business::tools::api::action_audit(
+                &crate::units::pure::exec_model::api::action_audit(
                     "agent",
                     &name,
                     outcome.ok,
@@ -549,9 +542,9 @@ pub(crate) fn run_shell(
     args_json: &str,
     ask: Option<&dyn crate::kernel::ports::AskUser>,
     cancel: &std::sync::atomic::AtomicBool,
-    budget: crate::units::business::tools::api::ResultBudget,
+    budget: crate::units::pure::exec_model::api::ResultBudget,
 ) -> (ToolOutcome, Option<ShellFacts>) {
-    use crate::units::business::tools::api;
+    use crate::units::business::shell::api;
     let Some(schema) = ctx.face.builtin_tools.get(name) else {
         return (crate::units::pure::tool_names::api::refuse(name), None);
     };
@@ -668,9 +661,9 @@ fn run_filetools(
     args_json: &str,
     ask: Option<&dyn crate::kernel::ports::AskUser>,
     cancel: &std::sync::atomic::AtomicBool,
-    budget: crate::units::business::tools::api::ResultBudget,
+    budget: crate::units::pure::exec_model::api::ResultBudget,
 ) -> (ToolOutcome, Option<ShellFacts>) {
-    use crate::units::business::tools::api;
+    use crate::units::business::shell::api;
     let Some(schema) = ctx.face.builtin_tools.get(name) else {
         return (crate::units::pure::tool_names::api::refuse(name), None);
     };
@@ -688,7 +681,7 @@ fn run_filetools(
         Err(e) => return (refuse(format!("参数不是合法 JSON：{e}")), None),
     };
     if let Err(fault) = schema.check_model(&args) {
-        return (refuse(api::arg_fault_text(name, schema, &fault)), None);
+        return (refuse(solomni_cli::fault_text(name, schema, &fault)), None);
     }
     let mut fence =
         crate::units::business::sandbox::api::plan_for_call(&ctx.face.bench, None, &ctx.face.fence)
@@ -735,7 +728,7 @@ pub(crate) fn dispatch_external(
     ctx: &MemberTools,
     inv: &ToolInvoke,
     ask: Option<&dyn crate::kernel::ports::AskUser>,
-    budget: crate::units::business::tools::api::ResultBudget,
+    budget: crate::units::pure::exec_model::api::ResultBudget,
 ) -> (String, ToolOutcome) {
     let module = match inv.module.as_deref() {
         Some(m) => m.to_string(),
@@ -816,9 +809,7 @@ pub(crate) fn dispatch_external(
                 match serde_json::from_str::<serde_json::Value>(&inv.args_json) {
                     Ok(args) => {
                         if let Err(fault) = book.check_model(&args) {
-                            let why = crate::units::business::tools::api::arg_fault_text(
-                                &full, book, &fault,
-                            );
+                            let why = solomni_cli::fault_text(&full, book, &fault);
                             return (module.clone(), refuse(why));
                         }
                     }

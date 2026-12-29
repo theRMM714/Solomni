@@ -35,11 +35,12 @@ pub(crate) fn registry_service(
     store: InMemorySettings,
     llm: Arc<dyn crate::units::business::llm::api::Llm + Send + Sync>,
 ) -> Box<dyn crate::units::business::catalog::registry::api::Registry> {
-    let presets = crate::units::business::catalog::registry::detail::yaml_presets::YamlPresets::new(
-        assets_at(&crate::tests::root_dir()),
-    )
-    .load()
-    .expect("内置 agent 预设必须合法");
+    let presets =
+        crate::units::business::catalog::registry::detail::yaml_presets::YamlPresets::new(
+            assets_at(&crate::tests::root_dir()),
+        )
+        .load()
+        .expect("内置 agent 预设必须合法");
     Box::new(
         crate::units::business::catalog::registry::service::RegistryService::new(
             Arc::new(store),

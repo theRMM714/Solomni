@@ -142,7 +142,7 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
             worktree: true,
             name: "组合".to_string(),
             agent: None,
-        tools: None,
+            tools: None,
             agents: picked,
             task: None,
             permission: None,

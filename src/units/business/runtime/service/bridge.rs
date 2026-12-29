@@ -293,7 +293,6 @@ impl CommandHandler {
                 "checklist",
                 "verdict",
                 "slate",
-                "submit_report",
                 "say",
                 "agree",
                 "leave",
@@ -308,9 +307,7 @@ impl CommandHandler {
                 "work_ignore",
             ];
             for id in book.toolbook().keys() {
-                if !crate::units::pure::tool_names::api::is_builtin(id)
-                    && book.boundary_of(id)
-                        != Some(crate::units::business::tools::api::Boundary::FencedProcess)
+                if book.boundary_of(id) != Some(solomni_cli::Boundary::FencedProcess)
                     && !id.contains('.')
                     && !NON_DISPATCH.contains(&id.as_str())
                 {

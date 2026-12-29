@@ -117,7 +117,7 @@
 - 真机验收的门槛：总闸 `SOLOMNI_VM_LIVE=1`（旅程段与平台探针都读它，缺省打 `[探针]` 跳过，不算通过）；`SOLOMNI_VM_QEMU` / `SOLOMNI_VM_VIRTIOFSD` 是夹具登记进 `settings.yaml` 的**工具路径**，登记与否决定这一趟算哪一共享档——Linux 要跑两趟：装了 virtiofsd 并登记它跑 virtiofs，本机确实没有 virtiofsd 时跑 9p；`SOLOMNI_VM_GUEST` 点名虚拟根，不设就取清单里装齐的那个（名字不写死在测试里）；`SOLOMNI_UNC_ROOT` 给第二个外部根。Windows 的 smbd 没有环境变量入口，走清单补齐或登记的 `smbd_path`。完整约定见 [rules/testing/execution-ci.md](../../rules/testing/execution-ci.md) 的「虚拟机档与真机行为（本地 opt-in）」。
 - 共享边界的读写验收按**当次允许集**判，不另设只读挂载档的探针（判据见本文「稳定挂载根」）：`vm` 旅程段的外部工作区子场景钉四条——只读授予写不进且宿主目录不出现新文件、可写挂载的写入实时落回宿主，另两条分辨「不给读」（EACCES）与「没挂上」（ENOENT）。Linux 的 9p / virtiofs 两趟与 Windows 的 SMB/cifs（含 UNC 外部根）均已拿到证据。
 - 取消的真机证据在 `vm` 旅程段里：一条长命令跑着时按「停止」，回执要 `[shell] 用户停止`、guest 内不留残留 `sleep`、会话不再在跑——判决以无孤儿 + 快速返回为准（不依赖共享后端）。`timeout_secs` 到点的超时回执与「两台 guest 共用一份基础镜像而互不写坏」的并发可写层当前没有等价用例，记在 `tests/gaps.yaml` 的 `vm.live-overlay-and-timeout`。
-- 直调通道只到状态行，cwd·耗时尾行由工具层在端到端 shell 回执里追加（见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「执行类系统工具：shell」）。
+- 直调通道只到状态行，cwd·耗时尾行由工具层在端到端 shell 回执里追加（见 [tools-and-roles.md](../agentloop/tools-and-roles.md) 的「执行类系统工具：shell」）。
 - macOS 保持检测 + 指路（缺口见 `tests/macos/gaps.yaml`）；产品侧构造链当前只有 Debian 配方，其它 Linux 发行版可用预构造镜像 + `guest.yaml`。
 
 ## 七、多平台组合与路径桥
@@ -130,7 +130,7 @@
 - 就绪检测按组合逐项报"现状 + 怎么补"；"验过没有"是数据表（`VERIFIED_HOSTS`），不是平台 `cfg`。
 - 路径桥（`crates/kernel/src/kernel/domain/path_bridge.rs`，宿主与 `sandbox` 共用同一份）：宿主路径 ↔ guest 路径只有一座桥；同方言时恒等（宿主路径原样在 guest 里成立）；跨方言时编进镜像根（宿主 `D:\a\b` → POSIX guest `/solomni-host/d/a/b`；POSIX 宿主 → Windows guest `C:\solomni-host\…`，非法字符转义）；UNC 根编成保留段（宿主 `\\server\share\a` → `/solomni-host/unc/server/share/a`，盘符段只可能是单字母，两种段不会撞）；宿主文件系统自己的错误（例如 Windows 对 `<>` 这类非法文件名的错误码）会原样出现在 guest 的回执里——这是共享盘语义，不是 guest 内核的判定。
 - 挂载表优先：宿主路径落在某个已挂稳定根 / 包根内时用该挂载的 guest 点，表外才退镜像根；外部工作区根同样由桥给挂载点（内部布局下共享区在会话树内，不额外挂）。
-- 挂载点与命令装配（`cwd` / 路径型 `env`）都走路径桥；反向也走它：系统工具跑在宿主侧，靠它把模型给的 guest 写法译回宿主路径（`PathCodec`，见 `docs/tools/tools-and-roles.md` 的「路径模型」）。起 guest 前校验每个稳定根都能经桥往返（`check_stable_roots`）；UNC 经保留段编码后往返成立（虚拟机档因此支持 UNC 外部根），卷 GUID 与非 UTF-8 如实拒绝。
+- 挂载点与命令装配（`cwd` / 路径型 `env`）都走路径桥；反向也走它：系统工具跑在宿主侧，靠它把模型给的 guest 写法译回宿主路径（`PathCodec`，见 `docs/agentloop/tools-and-roles.md` 的「路径模型」）。起 guest 前校验每个稳定根都能经桥往返（`check_stable_roots`）；UNC 经保留段编码后往返成立（虚拟机档因此支持 UNC 外部根），卷 GUID 与非 UTF-8 如实拒绝。
 - 工作环境提示词按**事实**分发（`prompts/shared/tools.yaml` 的 `envs` / `env_shared` 的 `when`）：`sandbox`（host / vm）与 `os` 选中平台块——虚拟机档给出的路径就是 guest 内路径；`shared`（direct / versioned）单独选中共享区说明。系统工具与模块工具同一套写法（路径规矩只在提示词册的 `path_rules` 里说一次，核心在寻址前翻译）。
 - 补齐入口是界面里的一个动作：虚拟机档不可用、或选中的虚拟根未装齐时，配置面板与创建向导给出「补齐虚拟机依赖」（先看清单与体积、再确认下载、按进度长轮询）；CLI `solomni --provision --ensure --yes` 是没有界面时的等价路径。
 - 两件外部工具（QEMU + 本平台共享 helper）的位置只有一个解析器：`provision::api::vm_tools` 把设置登记值与项目内补齐那份收成一份 `VmTools`，判据、启动装配与 `--doctor` 都读它，界面不另算一套。
@@ -143,7 +143,7 @@
 - `rules/specs/runtime.md` → 包契约；`docs/builds/README.md` → 构建；本单元的用例测试在 `src/tests/vm/`。
 - 改虚拟根构造 / guest-tools / 统一产物 → `docs/provision/README.md`（构造与构建入口）；改 `GuestSpec.seed` / `guest_wait_agent` 契约要同步那里的编排说明。
 - 新增端口或替身 → `rules/testing/doubles.md` 的端口矩阵。
-- `rules/specs/registry.md` → `max_guests` 等设置字段；`docs/tools/tools-and-roles.md` → 路径模型与系统工具寻址。
+- `rules/specs/registry.md` → `max_guests` 等设置字段；`docs/agentloop/tools-and-roles.md` → 路径模型与系统工具寻址。
 
 ## 本目录
 | 文件 | 内容 |

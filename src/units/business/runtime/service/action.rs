@@ -99,7 +99,7 @@ impl Handle {
         };
         self.log.info(
             "action",
-            &crate::units::business::tools::api::action_audit(&who, id, ok, detail),
+            &crate::units::pure::exec_model::api::action_audit(&who, id, ok, detail),
         );
     }
 
@@ -274,6 +274,17 @@ impl Handle {
                 let out =
                     crate::units::business::turn::turn::api::multi_node_start(self, work, args)?;
                 Ok(CommandResult::Done(out))
+            }
+            "submit_report" => {
+                let schema = self.book.get("submit_report");
+                let outcome = crate::units::business::turn::turn::api::report_outcome(
+                    schema,
+                    &serde_json::to_string(args).unwrap_or_default(),
+                );
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": outcome.ok,
+                    "output": outcome.output,
+                })))
             }
             "set_module_enabled" => {
                 let id = s("module");
@@ -930,7 +941,7 @@ impl CommandOps for Handle {
                     } else {
                         schema
                             .check(&args)
-                            .map_err(|fault| arg_fault_text(&id, &schema, &fault))
+                            .map_err(|fault| solomni_cli::fault_text(&id, &schema, &fault))
                     };
                     match checked {
                         Err(e) => Err(e),

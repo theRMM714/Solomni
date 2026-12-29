@@ -16,7 +16,8 @@
 | --- | --- |
 | `src/units/business/runtime.rs` | 单元入口与公开面 |
 | `src/units/business/runtime/api.rs` | 入站契约：`RuntimeOps`（启用 / 改需求 / 停止）、`CommandOps`（命令目录与分发）、`LogOps` 与动作词汇（`Caller` / `CommandCall` / `ActionView` / `CommandResult`）；另有内核词汇 `i18n` / `Note` / `Severity` 的转出（呈现层因此不必依赖 kernel）；`CliActionHost` / `cli_action_handler` 是未专门注册的 `tool: true` 命令共用的 CLI 动作 handler（呈现层只适配命令面、语言与输出 sink），`action_and_print` / `print_receipt` 从 runtime 单元统一给出回执判断；别处单元的形状不再经这里转出 |
-| `src/units/business/runtime/cli_commands.rs` | CLI 一次性命令的 runtime handler：`CliCommandHost` 把呈现层的 Faces 收窄为所需入站面；diagnose / explain / prompts / secret / resident / config / workspace / provider / model / core 十个 handler 与 `register_command_handlers`；以及 `register_action_handlers`（把所有 `tool: true` 且无专门 handler 的命令接 `cli_action_handler`） |
+| `src/units/business/runtime/cli_commands.rs` | CLI 一次性命令的 runtime handler：`CliCommandHost` 把呈现层的 Faces 收窄为所需入站面；diagnose / explain / prompts / secret / resident / config / workspace 等 handler 与 `register_command_handlers`；以及 `register_action_handlers`（把所有 `tool: true` 且无专门 handler 的命令接 `cli_action_handler`） |
+| `src/units/business/runtime/cli_registry.rs` | 登记处资源的 CLI 一次性命令 flow：provider / agent / model / core 的列、看、写与动作面调用 |
 | `src/units/business/runtime/cli_packages.rs` | 运行包管理的一次性 CLI handler：`runtime list` / `install` / `remove` 的预览、`--yes` 与 JSON/人读回执 |
 | `src/units/business/runtime/service.rs` | 子模块声明与共用 import（各单元 `api` 的类型、压缩工厂、动作词汇）；不含任何用例身体 |
 | `src/units/business/runtime/service/packages.rs` | 运行包管理用例 `RuntimePackageService`：列已装（Library + install.json）、安装/卸载预览与执行、占用判定（活会话 / 常驻服务 / requires 闭包） |

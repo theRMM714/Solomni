@@ -15,3 +15,4 @@
 | `src/units/business/catalog/registry/domain/providers.rs` | 登记处的设置状态与通道解析：`AppSettings`（`settings.yaml` 的基本设置，沙箱只留 `sandbox.machine.windows.write_acl` 机器授权）、`Settings`（四份 yaml 的内存合体）与 `impl Settings` 的通道解析、工具形态、上下文窗口、思考片段与视图；设置与压缩的校验；供应商与模型的值形态在 `pure` 的 registry_model |
 | `src/units/business/catalog/registry/domain/picks.rs` | 拟名单与模型的落地：`resolve_picks` 把核心拟的名单逐条校验成 agent 实例并给出拒收理由、`unique_instance_name` 去重尾号、`model_listing` 渲染可用模型清单（被校验的形状在 `pure` 的 registry_model） |
 | `src/units/business/catalog/registry/detail/yaml_settings.rs` | `SettingsStore` 的磁盘实现：providers / models / settings / agents 四份 yaml 的读写（密钥只落 `providers.yaml`；私密权限经 `fs_meta::restrict_private_file`） |
+| `src/units/business/catalog/registry/detail/yaml_presets.rs` | 内置 agent 预设的装载：从 `agents/presets.yaml` 读成 `AgentPresets` 并做装配期校验 |

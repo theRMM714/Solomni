@@ -25,6 +25,8 @@ pub(crate) use crate::units::business::turn::turn::service::multi::{
 /// 目的：回放一段转录得到对话与压缩边界（重建会话与回档都只经这里）。
 #[allow(unused_imports)]
 pub use crate::units::business::turn::turn::service::rebuild::replay_dialogue;
+/// 目的：回报工具的回执（节点子会话的 submit_report）。
+pub use crate::units::business::turn::turn::service::report::report_outcome;
 /// 目的：代理会话的私有工作目录名与核心说话人名称（宿主建代理会话时要这两样）。
 use crate::units::business::turn_state::api::{Gates, Turn};
 
@@ -225,4 +227,11 @@ pub trait TurnOps: Send + Sync {
     fn compact(&self, sid: &str) -> Result<Advance, String>;
     #[allow(dead_code)]
     fn is_running(&self, sid: &str) -> bool;
+}
+
+/// 目的：本单元拥有的命令声明（`commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
+pub fn commands() -> Result<Vec<solomni_cli::Command>, String> {
+    let book = solomni_cli::CommandBook::from_yaml(include_str!("../commands.yaml"))
+        .map_err(|e| format!("turn 的 命令声明非法：{e}"))?;
+    Ok(book.commands().to_vec())
 }

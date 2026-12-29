@@ -108,7 +108,7 @@ impl Handle {
             && let Err(fault) = schema.check(&module_args)
         {
             let full = format!("module.{}.{}", module.manifest.id, tool);
-            return Err(arg_fault_text(&full, &schema, &fault));
+            return Err(solomni_cli::fault_text(&full, &schema, &fault));
         }
         let work = work.map(std::path::PathBuf::from);
         let mut fence = crate::units::business::sandbox::api::plan_standalone(
@@ -147,7 +147,7 @@ impl Handle {
             host_plan.path.as_deref(),
             decl.parallel,
             None,
-            crate::units::business::tools::api::ResultBudget::full(),
+            crate::units::pure::exec_model::api::ResultBudget::full(),
         );
         // 按次收尾：撤 ACE、删按次 profile 与临时目录；失败如实记录（残留由 reconcile 按死归属回收）。
         if let Err(e) = self.tools.release_call(&fence) {

@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：介质名常量（`DATA` / `HOME` / `STATE` / `LOGS` / `SESSION` / `WORKSPACES` / `VM` / `MODULES` / `RUNTIMES` / `BIN` / `PROMPTS` / `SYSTOOLS` / `LOCALES` / `GUEST_SPEC`）与由安装根派生的访问器（`data` / `home` / `state` / `locks` / `logs` / `session` / `workspaces` / `vm` / `modules_data` / `runtimes` / `modules_src` / `bin` / `prompts` / `systools` / `locales` / `guest_spec`）。
+- 管：介质名常量（`DATA` / `HOME` / `STATE` / `LOGS` / `SESSION` / `WORKSPACES` / `VM` / `MODULES` / `RUNTIMES` / `BIN` / `PROMPTS` / `AGENTS` / `LOCALES` / `GUEST_SPEC`）与由安装根派生的访问器（`data` / `home` / `state` / `locks` / `logs` / `session` / `workspaces` / `vm` / `modules_data` / `runtimes` / `modules_src` / `bin` / `prompts` / `agents` / `locales` / `guest_spec`）。
 - 不管：介质里装什么、谁在什么时机建它们（归属方在各自的资源单元）；内核不认识任何产品路径。
 - 不管：IO。纯路径拼接，纯单元判据见 [direction.md](../../rules/architecture/direction.md) 的「`pure` 的内容判据」。
 

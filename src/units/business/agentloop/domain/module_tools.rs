@@ -1,4 +1,4 @@
-//! 目的：模块清单 → 工具面——把 `module.yaml` 声明的工具与参数契约转成工具单元认识的形态。
+//! 目的：模块清单 → 工具面——把 `module.yaml` 声明的工具与参数契约转成共享工具模型认识的形态。
 //! 管：参数契约的声明形态（`ToolDecl::schema`）、模型侧的工具参数段与工具清单段。
 //! 不管：`module.yaml` 的读取与参数**声明形态**（`Param` / `ParamType` 归 `registry_model`）——这里只消费。
 //! 联动：由本单元的 `service/` 在装配工具面时调用；参数声明形态来自 `registry_model`。
@@ -8,16 +8,14 @@ use crate::units::business::prompt::api::{Prompt, Segment};
 use solomni_cli::ToolSchema;
 
 impl ToolDecl {
-    /// 目的：把这个工具声明的参数契约转成工具单元认识的形态（校验与渲染共用）。
+    /// 目的：把这个工具声明的参数契约转成共享工具模型认识的形态（校验与渲染共用）。
     /// 返回：声明了参数时给出 schema；没声明 = `None` = 不校验。
     pub fn schema(&self) -> Option<ToolSchema> {
-        self.params
-            .as_ref()
-            .map(|p| crate::units::business::tools::api::ToolSchema {
-                desc: self.desc.clone(),
-                params: Some(p.clone()),
-                parallel: self.parallel,
-            })
+        self.params.as_ref().map(|p| solomni_cli::ToolSchema {
+            desc: self.desc.clone(),
+            params: Some(p.clone()),
+            parallel: self.parallel,
+        })
     }
 }
 

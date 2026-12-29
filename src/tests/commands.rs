@@ -5,7 +5,7 @@
 
 use crate::presentation::cli::argv;
 use crate::presentation::cli::catalog;
-use crate::units::business::tools::api::{CommandBook, Op, OpBook, Phase, Runtime};
+use solomni_cli::{CommandBook, Op, OpBook, Phase, Runtime};
 use std::sync::OnceLock;
 
 /// 启动相的分派实现（只按名字取字段；旗语与位置参数由声明解析）。
@@ -18,6 +18,8 @@ const COMMANDS: &str = include_str!("../presentation/cli/commands.rs");
 const FLOWS: &str = include_str!("../presentation/cli/flows.rs");
 /// 已迁入 runtime 单元的一次性 CLI 命令执行函数（诊断 / 密钥 / 常驻 / 配置 / 工作区）。
 const CLI_COMMANDS: &str = include_str!("../units/business/runtime/cli_commands.rs");
+/// 登记处资源的 CLI 一次性命令 flow（provider / agent / model / core）。
+const CLI_REGISTRY: &str = include_str!("../units/business/runtime/cli_registry.rs");
 /// 转录中心的分派实现（转录相命令的落点：主循环与共用词法）。
 const CLI: &str = concat!(
     include_str!("../presentation/cli.rs"),
@@ -49,8 +51,9 @@ fn command_book_is_assembled_from_unit_contributions() {
         crate::units::business::residents::api::commands(),
         crate::units::business::runtime::api::commands(),
         crate::units::business::session_ops::api::commands(),
+        crate::units::business::shell::api::commands(),
         crate::units::business::system::api::commands(),
-        crate::units::business::tools::api::commands(),
+        crate::units::business::turn::turn::api::commands(),
         crate::units::business::versions::api::commands(),
         crate::units::business::workspace::api::commands(),
     ];
@@ -386,7 +389,7 @@ fn core_commands_match_cli_dispatch() {
             "转录相命令 {} 没有 handler 或界面分派",
             op.id
         );
-        if op.executor == crate::units::business::tools::api::Executor::Core
+        if op.executor == solomni_cli::Executor::Core
             && !matches!(op.id.as_str(), "tool" | "tools" | "tool_show")
         {
             assert!(
@@ -556,7 +559,10 @@ fn body_of<'a>(sources: &'a str, name: &str) -> Option<&'a str> {
 /// 对齐：转录相命令的执行函数读的参数名必须在这一条命令的声明里。
 #[test]
 fn executors_only_read_the_params_their_command_declares() {
-    let sources = format!("{}\n{}\n{}\n{}", COMMANDS, FLOWS, CLI, CLI_COMMANDS);
+    let sources = format!(
+        "{}\n{}\n{}\n{}\n{}",
+        COMMANDS, FLOWS, CLI, CLI_COMMANDS, CLI_REGISTRY
+    );
     let mut checked = 0;
     for op in phase(Phase::Core) {
         let declared = declared_of(op);
@@ -631,7 +637,7 @@ fn filetools_commands_are_fenced_model_tools() {
         assert_eq!(cmd.runtime, Runtime::Services);
         assert_eq!(
             cmd.boundary,
-            crate::units::business::tools::api::Boundary::FencedProcess,
+            solomni_cli::Boundary::FencedProcess,
             "{name} 必须以 fenced_process 跑"
         );
         let sub = name.strip_prefix("filetools_").expect("filetools 前缀");
@@ -645,7 +651,7 @@ fn filetools_commands_are_fenced_model_tools() {
             .and_then(|v| v.as_i64()),
         Some(1)
     );
-    let profiles = include_str!("../../systools/profiles.yaml");
+    let profiles = include_str!("../../agents/presets.yaml");
     for name in names {
         assert!(
             profiles.matches(name).count() >= 2,
@@ -700,8 +706,8 @@ fn patch_command_projects_exact_patch_syntax_and_required_file() {
     );
     assert!(
         matches!(
-            crate::units::business::tools::api::parse_op(op, &[]),
-            Err(crate::units::business::tools::api::ArgFault::Missing { .. })
+            solomni_cli::parse(op, &[]),
+            Err(solomni_cli::ArgFault::Missing { .. })
         ),
         "缺 file 必须在统一词法层被拒，而不是进到运行时才失败"
     );
@@ -761,7 +767,7 @@ fn work_cli_commands_are_declarations_of_the_standalone_work_cli() {
 /// 目的：每条命令都必须在 commands 声明自己的执行边界；shell 与 filetools 走 fenced_process，独立 work CLI 只留 host_cli。
 #[test]
 fn command_boundaries_are_declared_and_match_the_execution_surface() {
-    use crate::units::business::tools::api::Boundary;
+    use solomni_cli::Boundary;
     let b = book();
     assert_eq!(b.boundary_of("shell"), Some(Boundary::FencedProcess));
     assert_eq!(b.boundary_of("work_pull"), Some(Boundary::InProcess));
@@ -831,7 +837,7 @@ fn command_boundaries_are_declared_and_match_the_execution_surface() {
 /// 目的：solomni-mini 的本地 CLI 只由声明派生：有 CLI 词法且不在宿主进程内的全部命令，不手写选编名单。
 #[test]
 fn solomni_mini_local_cli_is_derived_from_command_declarations() {
-    use crate::units::business::tools::api::Boundary;
+    use solomni_cli::Boundary;
     let b = book();
     let local = b.local_cli_commands();
     assert_eq!(local.len(), 26);

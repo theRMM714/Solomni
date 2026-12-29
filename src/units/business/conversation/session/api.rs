@@ -5,6 +5,14 @@
 //! 联动：别的单元经 `turn_state::api::History` 造会话、追流水、读元信息、删会话；`turn` 从 `turn_state` 取流程面、
 //!   从 `agentloop::api` 取整场装配（它构造工具面活对象，装配机必须与工具面同单元）；呈现层经 runtime 的队列代理调 `HistoryOps`。
 
+/// 目的：会话盘固定占用的子目录名（`children`）：agent 实例名不得占用。
+pub const CHILDREN: &str = "children";
+
+/// 目的：会话盘对 agent 实例名的保留名。
+pub fn reserved_agent_names() -> Vec<String> {
+    vec![CHILDREN.to_string()]
+}
+
 // 落盘手柄：工作线程按"一次模型调用"的粒度增量落盘。
 #[allow(unused_imports)]
 pub use crate::units::business::conversation::session::service::{

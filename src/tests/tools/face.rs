@@ -498,7 +498,7 @@ pub(crate) fn module_lease_serializes_exclusive_calls_but_allows_parallel_reader
                         None,
                         parallel,
                         None,
-                        crate::units::business::tools::api::ResultBudget::full(),
+                        crate::units::pure::exec_model::api::ResultBudget::full(),
                     );
                 });
             }
@@ -546,7 +546,7 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
             worktree: true,
             name: "w".to_string(),
             agent: None,
-        tools: None,
+            tools: None,
             agents: vec![AgentMeta {
                 name: "a".to_string(),
                 transient: true,
@@ -632,10 +632,8 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
 /// 目的：版本工具都在命令与工具目录里，写版本组保持串行（它们会改共享区或会话分支）。
 #[test]
 pub(crate) fn work_versioning_tools_are_in_the_catalog() {
-    use crate::units::business::tools::api::Tools;
     use crate::units::business::workbench::api::SHARED_TOOLS;
-    let tools = test_tools_svc();
-    let book = tools.book();
+    let book = test_systools();
     for id in [
         "work_add",
         "work_commit",
@@ -685,7 +683,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     use crate::units::pure::registry_model::api::ToolMode;
 
     let prompt = test_prompts();
-    let book = test_systools().tools;
+    let book = test_systools();
     let params = serde_json::Value::Null;
     let agent = "甲";
     let sb = test_sandbox(agent, &[]);
@@ -856,11 +854,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     }
     let product = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     // 座次由**内置预设**派生：产品表改了矩阵自动跟着变（不在这里另写一份工具面）。
-    let presets = crate::units::business::catalog::registry::detail::yaml_presets::YamlPresets::new(
-        assets_at(&product),
-    )
-    .load()
-    .expect("内置 agent 预设必须合法");
+    let presets = crate::tests::doubles::test_presets();
     let seats = vec![
         Seat {
             label: "standard".to_string(),
@@ -868,7 +862,10 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
         },
         Seat {
             label: "proxy".to_string(),
-            tools: presets.get("proxy").map(|p| p.tools.clone()).unwrap_or_default(),
+            tools: presets
+                .get("proxy")
+                .map(|p| p.tools.clone())
+                .unwrap_or_default(),
         },
     ];
     assert!(seats.len() >= 2, "矩阵至少要覆盖标准与代理两种工具面");
@@ -887,7 +884,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     let modules_none: Vec<Module> = Vec::new();
 
     let prompt = test_prompts();
-    let book = test_systools().tools;
+    let book = test_systools();
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     let versioned =
         crate::units::business::versions::api::versioned_policy(Arc::clone(&work.versions));

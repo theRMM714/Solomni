@@ -32,10 +32,9 @@ commands:
         desc: 工作名（落盘目录名）；省略 = 由核心派生并保证不重名
       sandbox:
         type: object
-        required: true
         desc: |
           执行环境声明 {"policy":"策略 id","params":{"guest":"虚拟根名"},"pins":{},"acknowledge":false}——创建会话时**必选**；
-          policy=none（无沙箱）必须 acknowledge=true 显式确认风险。
+          policy=none（无沙箱）必须 acknowledge=true 显式确认风险。人类 CLI 用全局 --sandbox <id> / --no-sandbox 指定，由呈现层装成这份对象。
       workspace:
         type: string
         desc: 挂进哪个已有工作区（按 id）；省略 = 新开或按根复用

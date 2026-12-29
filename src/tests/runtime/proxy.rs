@@ -10,10 +10,9 @@ use crate::tests::builders::decl_of;
 use crate::units::business::proxy::api as d;
 use crate::units::business::proxy::api::ProxyTools;
 
-
 fn rig() -> (Arc<FakeProxyHost>, ProxyTools) {
     let host = Arc::new(FakeProxyHost::new());
-    let tools = ProxyTools::new(host.clone(), test_systools().tools);
+    let tools = ProxyTools::new(host.clone(), test_systools());
     (host, tools)
 }
 
@@ -52,14 +51,11 @@ pub(crate) fn the_six_proxy_tools_are_declared_with_schemas() {
         d::MESSAGES,
     ];
     for name in SIX {
-        let schema = st.tools.get(name).expect("代理工具必须在总表里");
+        let schema = st.get(name).expect("代理工具必须在总表里");
         assert!(!schema.desc.trim().is_empty(), "{} 缺说明", name);
         assert!(schema.params.is_some(), "{} 缺参数契约", name);
     }
-    assert!(
-        !st.tools.contains_key("proxy"),
-        "proxy 是会话类型，不是工具"
-    );
+    assert!(!st.contains_key("proxy"), "proxy 是会话类型，不是工具");
 }
 #[test]
 pub(crate) fn without_a_grant_nothing_reaches_the_host() {
@@ -659,7 +655,11 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
         .session_ops
         .create_work(spec.clone())
         .expect("建代理会话");
-    assert_eq!(opened.agents, vec!["proxy".to_string()], "代理就是普通 agent");
+    assert_eq!(
+        opened.agents,
+        vec!["proxy".to_string()],
+        "代理就是普通 agent"
+    );
     let (meta, _) = faces.history.open(&opened.sid).expect("落盘");
     assert_eq!(meta.agents[0].name, "proxy");
     assert!(
@@ -751,7 +751,10 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     use crate::units::business::vm::api::{VmTools, vm_policy};
     let shell = r#"{"type":"tool","name":"shell","args":{"command":"echo hi"}}"#;
     let mut member = BTreeMap::new();
-    member.insert("proxy".to_string(), vec![shell.to_string(), "好".to_string()]);
+    member.insert(
+        "proxy".to_string(),
+        vec![shell.to_string(), "好".to_string()],
+    );
     let gateway: Arc<dyn ChatGateway + Send + Sync> = Arc::new(gw(member, vec![]));
     let llm = test_llm(
         Arc::clone(&gateway),

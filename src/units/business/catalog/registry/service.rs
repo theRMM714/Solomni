@@ -504,10 +504,7 @@ impl Registry for RegistryService {
 
     fn agent_remove(&mut self, name: &str) -> Result<bool, String> {
         if let Some(p) = self.presets.get(name) {
-            return Err(format!(
-                "内置 agent 预设不可删除：{}（{}）",
-                p.id, p.name
-            ));
+            return Err(format!("内置 agent 预设不可删除：{}（{}）", p.id, p.name));
         }
         let removed = self.settings.agents.remove(name).is_some();
         if removed {

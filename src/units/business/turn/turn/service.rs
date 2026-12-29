@@ -13,5 +13,6 @@ pub mod history;
 pub mod model;
 pub mod multi;
 pub mod rebuild;
+pub mod report;
 pub mod store;
 pub mod turn;

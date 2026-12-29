@@ -6,13 +6,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::units::business::agentloop::api::{ToolNotes, tool_notes};
 use crate::units::business::agentloop::domain::member_tools::{
     ModuleTools, ServiceOp, ToolInfo, catalog_of, service_ops_for_modules, tool_table,
 };
 use crate::units::business::catalog::modules::api::Module;
 use crate::units::business::prompt::api::Prompt;
 use crate::units::business::residents::api::{ResidentOps, ServiceView};
-use crate::units::business::tools::api::{ToolNotes, tool_notes};
 use crate::units::business::workbench::api::Bench;
 use crate::units::pure::exec_model::api::ToolHandler;
 
@@ -61,8 +61,7 @@ pub fn serviced_tools(
             let Some(schema) = &op.parameters else {
                 continue;
             };
-            let signature =
-                crate::units::business::tools::api::json_schema_lines(schema).join("\n");
+            let signature = solomni_cli::json_schema_lines(schema).join("\n");
             if signature.is_empty() {
                 continue;
             }
@@ -82,7 +81,7 @@ pub struct FaceInput<'a> {
     pub injected_tools: &'a [String],
     pub modules: &'a [Module],
     /// 目的：组合根命令簿（开放配置按它的 toolbook 选 id；不再回读中央命令文件）。
-    pub commands: &'a crate::units::business::tools::api::CommandBook,
+    pub commands: &'a solomni_cli::CommandBook,
     pub bench: &'a Bench,
     pub prompt: &'a dyn Prompt,
     pub residents: &'a dyn ResidentOps,
@@ -111,7 +110,7 @@ pub struct SeatFace {
 pub(crate) fn face_ids(
     wanted: &[String],
     table: &BTreeMap<String, ModuleTools>,
-    commands: &crate::units::business::tools::api::CommandBook,
+    commands: &solomni_cli::CommandBook,
 ) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for id in commands.toolbook().keys() {

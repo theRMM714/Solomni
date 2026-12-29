@@ -24,7 +24,7 @@ const TRACKED_DIRS = [
   "demo",
   "locales",
   "prompts",
-  "systools",
+  "agents",
   "bin",
   "data",
   ".github",

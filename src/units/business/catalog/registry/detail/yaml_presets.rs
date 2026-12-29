@@ -25,9 +25,9 @@ impl YamlPresets {
         let text = self
             .assets
             .read(Doc::Presets)
-            .map_err(|e| format!("内置 agent 预设表读不了（agents/presets.yaml）：{e}"))?;
+            .map_err(|e| format!("内置 agent 预设表读不了（{}）：{e}", Doc::Presets.label()))?;
         let presets: AgentPresets = yaml_serde::from_str(&text)
-            .map_err(|e| format!("内置 agent 预设表非法（agents/presets.yaml）：{e}"))?;
+            .map_err(|e| format!("内置 agent 预设表非法（{}）：{e}", Doc::Presets.label()))?;
         presets.validate()?;
         Ok(presets)
     }

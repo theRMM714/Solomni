@@ -35,7 +35,6 @@ use crate::units::business::session_ops::api::{
     SessionEdit, SessionOpened, SessionSpec, SessionView, ThinkingView, WorkspaceView,
 };
 use crate::units::business::session_ops::domain::{session_started, validate_work_name};
-use crate::units::business::tools::api::Tools;
 use crate::units::business::transcript::api::{OptionView, SessionEvent};
 use crate::units::business::turn_state::api::History;
 use crate::units::business::turn_state::api::{Session, Turn};
@@ -100,8 +99,8 @@ pub struct SessionOpsService {
     modules: Arc<dyn Modules + Send + Sync>,
     /// 工具执行面（**不持它的端口**，R12）：跑外部/内置工具、释放围栏授权都走它。
     tools: Arc<dyn Executor + Send + Sync>,
-    /// 工具总表的入站面：表本体在工具单元里，与册子互不依赖。
-    systools: Arc<dyn Tools>,
+    /// agent 实例名的保留名：布局所有者归还、运行时装配期合成。
+    reserved_agents: Vec<String>,
     log: Arc<dyn Log + Send + Sync>,
     /// 目的：已知上传会话所在的暂存目录（upload_id → `.uploads`）；盘上的 meta + part 是持久事实。
     uploads: std::sync::Mutex<BTreeMap<String, PathBuf>>,
@@ -126,7 +125,7 @@ impl SessionOpsService {
         provision: Arc<dyn Provision + Send + Sync>,
         modules: Arc<dyn Modules + Send + Sync>,
         tools: Arc<dyn Executor + Send + Sync>,
-        systools: Arc<dyn Tools>,
+        reserved_agents: Vec<String>,
         log: Arc<dyn Log + Send + Sync>,
     ) -> SessionOpsService {
         let works = Arc::new(WorkOpsService::new(
@@ -147,7 +146,7 @@ impl SessionOpsService {
             provision,
             modules,
             tools,
-            systools,
+            reserved_agents,
             log,
             uploads: std::sync::Mutex::new(BTreeMap::new()),
             works,

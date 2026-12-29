@@ -164,7 +164,7 @@ pub(crate) fn exhausted_budget_skips_the_whole_batch() {
             "{\"command\":\"echo hi\"}".to_string(),
         ),
     ];
-    let budget = crate::units::business::tools::api::ResultBudget::for_batch(20_000, 19_800, 2);
+    let budget = crate::units::pure::exec_model::api::ResultBudget::for_batch(20_000, 19_800, 2);
     assert!(budget.exhausted(), "构造前提：预算已枯竭");
     let done = run_batch(&mut tools, &plan, None, &cancel, budget);
     assert_eq!(done.len(), 2, "每个调用都要有回执");
@@ -193,7 +193,7 @@ pub(crate) fn module_and_service_params_share_one_header() {
         ),
     );
     let service_sections = vec!["- m0.svc.echo\nx（integer，必填）".to_string()];
-    let notes = crate::units::business::tools::api::tool_notes(
+    let notes = crate::units::business::agentloop::api::tool_notes(
         &test_prompts(),
         std::slice::from_ref(&m),
         &service_sections,
@@ -215,7 +215,7 @@ pub(crate) fn module_and_service_params_share_one_header() {
 
     // 只有服务参数时同样只出现一个标题，也不能退回"没声明参数"的空态。
     let only_service =
-        crate::units::business::tools::api::tool_notes(&test_prompts(), &[], &service_sections);
+        crate::units::business::agentloop::api::tool_notes(&test_prompts(), &[], &service_sections);
     assert_eq!(
         only_service
             .module_tool_params

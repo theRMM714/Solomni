@@ -214,6 +214,32 @@ impl Chat for NativeChat {
 }
 
 /// 目的：原生形态的成员：沙箱用测试根，模块表为空，工具执行走替身 runner。
+/// 目的：测试替身里的回报工具处理器：与生产 CommandHandler 同一条 turn::report_outcome 路径。
+struct TestReportHandler;
+
+impl crate::units::pure::exec_model::api::ToolHandler for TestReportHandler {
+    fn owns(&self, name: &str) -> bool {
+        name == "submit_report"
+    }
+
+    fn run(
+        &self,
+        _ctx: &crate::units::pure::exec_model::api::ToolCtx,
+        name: &str,
+        args_json: &str,
+    ) -> crate::kernel::api::types::ToolOutcome {
+        let book = crate::presentation::cli::catalog::command_book()
+            .expect("命令簿可构建")
+            .toolbook();
+        crate::units::business::turn::turn::api::report_outcome(book.get(name), args_json)
+    }
+}
+
+/// 目的：测试成员的工具处理器表：回报工具与生产一样由处理器认领，而不是引擎特判。
+pub(crate) fn report_handler() -> Arc<dyn crate::units::pure::exec_model::api::ToolHandler> {
+    Arc::new(TestReportHandler)
+}
+
 pub(crate) fn native_member(
     id: &str,
     steps: Vec<NativeStep>,
@@ -264,7 +290,7 @@ pub(crate) fn native_member(
                 tools_this_turn: test_prompts()
                     .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
                     .to_string(),
-                builtin_tools: test_systools().tools,
+                builtin_tools: test_systools(),
                 commands: Default::default(),
                 unavailable: BTreeMap::new(),
                 fence: crate::units::business::sandbox::api::plan_for_session(
@@ -292,7 +318,7 @@ pub(crate) fn native_member(
             shell_live: None,
             reply_seq: 0,
             line: Default::default(),
-            handlers: Vec::new(),
+            handlers: vec![report_handler()],
             prompt: Arc::new(test_prompts()),
             policy: crate::units::business::agentloop::api::default_policy(),
         }),

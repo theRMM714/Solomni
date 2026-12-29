@@ -10,7 +10,6 @@ use super::prelude::*;
 #[cfg(not(target_os = "macos"))]
 use crate::presentation::faces::Faces;
 
-
 /// 造一台"根在给定目录、补齐面报给定清单"的核心（只为验外部工具路径的取法）。
 fn runtime_rooted(
     root: &std::path::Path,

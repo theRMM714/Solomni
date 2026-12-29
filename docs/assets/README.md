@@ -1,25 +1,25 @@
 # assets（随包只读内容）
 
-> 定位：`prompts/`、`systools/`、`locales/` 这三块**随包只读内容**的唯一主人——介质名、固定文档清单、按文档读文本、提示词册的目录枚举与排序。
+> 定位：`prompts/`、`agents/`、`locales/` 这三块**随包只读内容**的唯一主人——介质名、固定文档清单、按文档读文本、提示词册的目录枚举与排序。
 > 效力：规范｜核对：2026-12-29｜依据：`src/units/resource/assets/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
-- 管：**落点**——`prompts/`、`systools/`、`locales/` 三处的拼法（只经 `layout` 的介质名，别处不另拼）。
-- 管：**固定文档清单**——`agents/presets.yaml`（`Doc::Presets`），`systools/` 目录已删除。
+- 管：**落点**——`prompts/`、`agents/`、`locales/` 三处的拼法（只经 `layout` 的介质名，别处不另拼）。
+- 管：**固定文档清单**——`agents/presets.yaml`（`Doc::Presets`）；命令声明在各单元 `commands.yaml`，保留名归各布局所有者。
 - 管：**读法**——按文档读全文（`read`）；提示词册递归收 `.yaml`、按路径排序、逐份读出（`prompt_docs`）。装配必须确定：同一份代码在任何机器上装配出同一册子。
-- 不管：**文档形态与解码**——`agents/presets.yaml` 的 `AgentPresets` 与校验规则归 `catalog/registry`，提示词册的合并与渲染归 `prompt`；统一命令目录由各单元的 `commands.yaml` 编译期读入，不经过本单元。资源单元不依赖任何业务 DTO。
-- 不管：**`commands.yaml`**——它由 `tools` 的 `include_str!` 编译期编入（命令、工具与动作共用一份目录），不是运行期盘 IO，因此不在 `Doc` 里。
+- 不管：**文档形态与解码**——`agents/presets.yaml` 的 `AgentPresets` 与校验规则归 `catalog/registry`，提示词册的合并与渲染归 `prompt`；命令声明由各单元 `commands.yaml` 编译期读入，不经过本单元。资源单元不依赖任何业务 DTO。
+- 不管：**`commands.yaml`**——它由各单元 `include_str!` 编译期编入（命令、工具与动作共用一份目录），不是运行期盘 IO，因此不在 `Doc` 里。
 - 不管：**`locales/` 的运行期读取**——文案在编译期由 `kernel` 的 `include_str!` 编进来；本单元只给落点，免得别处另拼。
 - 不管：**`bin/` 与 `modules/`**——前者由 `layout` 给、后者是模块源码（归 `content` 的私有区与之分离）。
 
 ## 入站契约与状态归属
 
-- 入站面：`api`——`Assets`（`read(doc)` / `prompt_docs()`）、`Doc`（两份固定文档）、`PromptDoc`（一份提示词文档）、`paths(install) -> AssetPaths`（落点派生，纯函数，没有生产读者）。
+- 入站面：`api`——`Assets`（`read(doc)` / `prompt_docs()`）、`Doc`（`Presets` 一份固定文档）、`PromptDoc`（一份提示词文档）、`paths(install) -> AssetPaths`（落点派生，纯函数，没有生产读者）。
 - 出站端口：`AssetFiles` **只由 `service.rs` 持有**（R12）；真实实现 `detail::FsAssetFs` 只由组合根构造。
 - 状态归属：**无内存状态**——`AssetsService` 只持落点派生器与端口，每次读都重新落盘取；不缓存文件内容。
-- 契约方向：`prompt` / `tools` / `conversation` 的装配输入适配器持有 `Arc<dyn Assets>`，本单元**不依赖任何业务单元**。
+- 契约方向：`prompt` / `catalog/registry` / `conversation` 的装配输入适配器持有 `Arc<dyn Assets>`，本单元**不依赖任何业务单元**。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
@@ -34,13 +34,13 @@
 | 落点 | 路径 | 内容归谁解释 | 可写 |
 | --- | --- | --- | --- |
 | 提示词册 | `prompts/`（递归 `.yaml`） | `prompt`（合并成 `Prompts`） | 否 |
-| 名字表 | `systools/names.yaml` | `tools`（保留名） | 否 |
-| 命令表 | `各单元的 commands.yaml` | `tools`（编译期 `include_str!`） | 否 |
+| 内置预设 | `agents/presets.yaml` | `catalog/registry`（`AgentPresets`） | 否 |
+| 命令表 | `各单元的 commands.yaml` | 各自单元（编译期 `include_str!`） | 否 |
 | 界面语言 | `locales/<tag>.ftl` | `kernel`（编译期 `include_str!`） | 否 |
 
 - 这些内容随包分发、可能装在只读位置，**运行期只读**；落点与清单收口在本单元，扩展写入面只改本单元。
 
-## 二、为什么 `systools/` 要收口到一个单元
+## 二、为什么 `agents/` 要收口到一个单元
 
 - `agents/` 的目录与文档清单归本单元：业务只问文档文本，不自己拼目录名；`presets.yaml` 由 `catalog/registry` 读（`src/units/business/catalog/registry/detail/yaml_presets.rs`）。
 

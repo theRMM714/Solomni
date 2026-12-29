@@ -202,13 +202,13 @@ impl Handle {
                     .unwrap_or("")
                     .trim()
                     .to_string();
-                agents.push(AgentMeta::normalized(
-                    name, modules, model, chara, true,
-                ));
+                agents.push(AgentMeta::normalized(name, modules, model, chara, true));
             }
         }
         if agent.is_none() && agents.is_empty() {
-            return Err("至少要选一个已存 agent（agent）或内联一个临时 agent（agents）".to_string());
+            return Err(
+                "至少要选一个已存 agent（agent）或内联一个临时 agent（agents）".to_string(),
+            );
         }
         if agent.is_some() && !agents.is_empty() {
             return Err("agent 与内联 agents 只能二选一".to_string());

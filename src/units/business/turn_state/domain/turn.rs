@@ -18,7 +18,6 @@ use crate::units::business::residents::api::ResidentOps;
 use crate::units::business::sandbox::api::Executor;
 use crate::units::business::sandbox::api::SandboxPolicies;
 use crate::units::business::session_model::api::{SessionId, UsageTotals};
-use crate::units::business::tools::api::Tools;
 use crate::units::business::turn_state::api::History;
 use crate::units::business::turn_state::domain::decisions::Gates;
 use crate::units::business::turn_state::domain::live::{Session, TurnState};
@@ -52,8 +51,8 @@ pub struct Turn {
         reason = "执行面句柄保留给工具装配；内置文件工具移除后生产路径仅用 exec"
     )]
     pub(crate) tools: Arc<dyn Executor + Send + Sync>,
-    /// 目的：工具总表：内置工具表从它读；会话类型声明另由 `decls` 携带。
-    pub(crate) systools: Arc<dyn Tools>,
+    /// 目的：组合根命令簿（只读）：内置工具表与声明面从它读。
+    pub(crate) commands: Arc<solomni_cli::CommandBook>,
     /// 目的：提示词册：一席的工具说明与压缩提示从它取段。
     pub(crate) prompt: Arc<dyn Prompt>,
     /// 目的：llm 用例面：一席的收发句柄按它造。
@@ -88,7 +87,7 @@ impl Turn {
         residents: Arc<dyn ResidentOps + Send + Sync>,
         secrets: Arc<dyn SecretOps + Send + Sync>,
         tools: Arc<dyn Executor + Send + Sync>,
-        systools: Arc<dyn Tools>,
+        commands: Arc<solomni_cli::CommandBook>,
         prompt: Arc<dyn Prompt>,
         llm: Arc<dyn Llm + Send + Sync>,
         log: Arc<dyn Log + Send + Sync>,
@@ -109,7 +108,7 @@ impl Turn {
             residents,
             secrets,
             tools,
-            systools,
+            commands,
             prompt,
             llm,
             log,
@@ -133,7 +132,7 @@ impl Turn {
             llm: Arc::clone(&self.llm),
             log: Arc::clone(&self.log),
             prompt: Arc::clone(&self.prompt),
-            systools: Arc::clone(&self.systools),
+            commands: Arc::clone(&self.commands),
             policies: Arc::clone(&self.policies),
             residents: Arc::clone(&self.residents),
             bench_policies: Arc::clone(&self.bench_policies),

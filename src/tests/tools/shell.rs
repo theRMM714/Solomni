@@ -3,13 +3,13 @@
 //! 不管：真实进程 / 平台围栏（在 kernel 的 process 测试）与 VM 引擎实现。
 //! 联动：各单元的 commands.yaml 的 shell 声明、tools/domain/shell.rs、session 的 engine/tools。
 use super::super::prelude::*;
-use crate::units::business::tools::api::ToolBook;
 use crate::units::pure::permission::api::{PermissionDefaults, ProfileId};
+use solomni_cli::ToolBook;
 
 /// 目的：档位不再裁剪工具面——两档都给 shell，差别只在网络。
 #[test]
 pub(crate) fn profile_does_not_change_the_tool_face() {
-    let book: ToolBook = crate::tests::doubles::test_systools().tools;
+    let book: ToolBook = crate::tests::doubles::test_systools();
     assert!(book.contains_key("shell"), "shell 要在工具书里");
     let face = ["shell".to_string()];
     // 工具面只按 id 记账：形状（说明与参数契约）在工具书里，面里没有的不该出现。

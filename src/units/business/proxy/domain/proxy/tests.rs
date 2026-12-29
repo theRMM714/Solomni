@@ -178,7 +178,10 @@ fn agent_create_session_only_accepts_inline_agents() {
         "task": "做事",
         "request_id": "r9"
     }));
-    assert!(extra.is_err(), "权限 / 环境 / 工作区字段不在参数结构里，直接拒绝");
+    assert!(
+        extra.is_err(),
+        "权限 / 环境 / 工作区字段不在参数结构里，直接拒绝"
+    );
 }
 /// 授权是硬条件：没授权 / 越范围 / 超期 / 模型或会话不在授权内都拒绝。
 #[test]

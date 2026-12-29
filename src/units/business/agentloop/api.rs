@@ -12,8 +12,7 @@ pub use crate::units::business::agentloop::domain::assemble::{
 pub use crate::units::business::agentloop::domain::assembly::member_face;
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::assembly::{
-    MemberEnvParts, MemberSpec, RebuildSpec, SingleSpec, rebuild_single,
-    single_session,
+    MemberEnvParts, MemberSpec, RebuildSpec, SingleSpec, rebuild_single, single_session,
 };
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::explain::{
@@ -24,6 +23,8 @@ pub use crate::units::business::agentloop::domain::member_tools::{
     ModuleTools, ServiceOp, ShellLive, ShellSlot, ToolFace, declared_for, last_shell,
     service_ops_for_modules, tool_table,
 };
+#[allow(unused_imports)]
+pub use crate::units::business::agentloop::domain::notes::{ToolNotes, tool_notes};
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::policy::default_policy;
 #[allow(unused_imports)]
@@ -61,4 +62,16 @@ pub fn commands() -> Result<Vec<solomni_cli::Command>, String> {
     let book = solomni_cli::CommandBook::from_yaml(include_str!("commands.yaml"))
         .map_err(|e| format!("agentloop 的 命令声明非法：{e}"))?;
     Ok(book.commands().to_vec())
+}
+
+/// 目的：把一份参数契约渲染成供应商的原生工具声明（llm 专属形状留在业务侧，`ToolSchema` 本体在 `solomni-cli`）。
+pub fn llm_tool_decl(
+    schema: &solomni_cli::ToolSchema,
+    name: &str,
+) -> crate::units::business::llm::api::ToolDecl {
+    crate::units::business::llm::api::ToolDecl {
+        name: name.to_string(),
+        description: schema.desc.clone(),
+        parameters: schema.to_json_schema(),
+    }
 }

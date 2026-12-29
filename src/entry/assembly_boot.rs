@@ -10,7 +10,7 @@ use crate::units::business::catalog::registry::api::Registry as _;
 use std::sync::Arc;
 
 /// 目的：命令簿投影成的 op 书——入口分派、自洽检查与模块保留名都读它；命令簿由 `catalog` 从各单元显式聚合。
-pub(crate) fn command_ops() -> &'static crate::units::business::tools::api::OpBook {
+pub(crate) fn command_ops() -> &'static solomni_cli::OpBook {
     if let Err(e) = crate::presentation::cli::catalog::command_book() {
         eprintln!("[装配失败] 命令声明非法：{}", e);
         std::process::exit(1);
@@ -94,17 +94,18 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             &root,
             Box::new(crate::units::resource::assets::detail::FsAssetFs),
         ));
-    let presets = match crate::units::business::catalog::registry::detail::yaml_presets::YamlPresets::new(
-        std::sync::Arc::clone(&assets),
-    )
-    .load()
-    {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!("[装配失败] {}", e);
-            std::process::exit(1);
-        }
-    };
+    let presets =
+        match crate::units::business::catalog::registry::detail::yaml_presets::YamlPresets::new(
+            std::sync::Arc::clone(&assets),
+        )
+        .load()
+        {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("[装配失败] {}", e);
+                std::process::exit(1);
+            }
+        };
     // **登记处子业务**：四份 yaml 的状态与用例都在它里面（runtime 只按 `Registry` 用它，看不见字段）。
     let mut registry =
         match crate::units::business::catalog::registry::service::RegistryService::new(
@@ -190,12 +191,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             std::process::exit(1);
         }
     };
-    // 工具总表自身要自洽（id 非空且无空白）；装配期就挡下，不拖到运行期。
-    // 名字表与工具总表归**工具单元**（加载器在它自己的 detail 里；装载后由它的 service 持有）。
-    let systools_source = crate::units::business::tools::detail::yaml_systools::YamlSystools::new(
-        std::sync::Arc::clone(&assets),
-    );
-
     // 工具执行：外层拉起的守门进程就是本程序自己（围栏在它里面装）。
     let tools = crate::kernel::detail::process::ProcTools::new(
         std::env::current_exe().unwrap_or_default(),
@@ -209,8 +204,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     crate::kernel::api::fs::install_lock_space(crate::kernel::api::fs::LockSpace::new(
         crate::units::pure::layout::api::locks(&root),
     ));
-    // **工具单元**：两张表由加载器读进来，两个出站端口（外部执行 / 围栏释放）
-    // 只由它的 service 持有（R12）。装配期就挡下"悬空引用 / 缺能力"。
+    // 执行与围栏端口由 host 策略与执行服务持有（R12）；命令声明由各单元的 commands.yaml 在装配期合成。
     let fence_host: Arc<dyn crate::kernel::ports::FenceHost + Send + Sync> =
         Arc::new(crate::kernel::detail::confine::FenceHostAdapter::new(
             root.clone(),
@@ -223,25 +217,17 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             std::process::exit(1);
         }
     };
-    let tools_svc = match crate::units::business::tools::service::ToolsService::new(
-        &systools_source,
-        Arc::clone(&command_book),
-    ) {
-        Ok(svc) if crate::units::business::tools::api::Tools::problems(&svc).is_empty() => {
-            Arc::new(svc)
-        }
-        Ok(svc) => {
-            eprintln!(
-                "[装配失败] 系统工具总表不自洽：{}",
-                crate::units::business::tools::api::Tools::problems(&svc).join("；")
-            );
-            std::process::exit(1);
-        }
-        Err(e) => {
-            eprintln!("[装配失败] {}", e);
-            std::process::exit(1);
-        }
-    };
+    if command_book.toolbook().is_empty() {
+        eprintln!("[装配失败] 工具总表里一个工具都没有（命令簿里的 tool: true 条目）");
+        std::process::exit(1);
+    }
+    if !command_book.problems().is_empty() {
+        eprintln!(
+            "[装配失败] 命令总表不自洽：{}",
+            command_book.problems().join("；")
+        );
+        std::process::exit(1);
+    }
     let executor_svc = Arc::new(
         crate::units::business::sandbox::service::exec::ExecutorService::new(
             Arc::new(tools),
@@ -250,12 +236,8 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     );
     let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         executor_svc;
-    let systools: Arc<dyn crate::units::business::tools::api::Tools + Send + Sync> = tools_svc;
-
-    // 保留名表（内置工具名）由**组合根**问一次工具单元后交进去：清单校验归 modules，名字空间归 tools，
-    // 两边不互相依赖。模块 id 还与产品命令词互斥（它是动作 id 前缀），命令词在这里并进同一份保留名。
-    let mut module_reserved =
-        crate::units::business::tools::api::Tools::reserved_modules(&*systools);
+    // 保留名由各布局所有者归还，装配期合成：清单校验归 modules，名字空间分属工作区 / 会话 / 模块资源。
+    let mut module_reserved = crate::units::business::catalog::modules::api::reserved_names();
     module_reserved.extend(command_ops().ids());
     let source = crate::units::business::catalog::modules::detail::FsModules::new(
         crate::units::business::catalog::modules::api::source_dir(&root),
@@ -550,7 +532,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         Arc::clone(&llm),
         toolexec,
         prompt,
-        systools,
+        Arc::clone(&command_book),
         std::sync::Arc::clone(&log),
         Arc::new(crate::kernel::detail::HostProbeAdapter),
         residents,

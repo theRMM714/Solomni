@@ -42,8 +42,8 @@
 | 能力的载体（一个文件夹 = 提示词 + 工具 + 工作区） | **模块**（方向性叙述里可以说"应用 / app"） | 插件、技能、skill |
 | 代码里按边界切分的一块：`units.yaml` 一行一个（业务单元即 `src/units/<桶>/<单元>/`，桶是角色：`pure` / `resource` 盘主 / `business` 其余），种类是 `pure` / `mechanism` / `usecase`；`kernel` 是 crate 不是单元；根（入口层）与呈现层是适配器，不入表 | **单元**（unit） | 模块、组件 |
 | 业务边界（`src/units/<单元>/<子业务>/`；独立业务的判据见 `rules/architecture/boundaries.md`） | **子业务**（能力 / capability） | 业务模块、模块 |
-| 一次任务里"用谁、怎么组合、谁拍板" | **会话类型**（single / proxy） | 模式、架构、拓扑 |
-| 一个会话类型的组成（id 与显示名、是否整块交给核心、固定工具组、agent 能否建它） | **会话类型**（`Profiles`；数据在 `systools/profiles.yaml`；落盘是 `ServiceSpec`） | 会话模板、流程模板 |
+| 一次任务里"用谁、怎么组合、谁拍板" | **agent**（根会话的发言人，可带模块） | 模式、架构、拓扑 |
+| 一个 agent 的工具面基座（标准 / 代理，只读） | **内置 agent 预设**（`AgentPresets`；数据在 `agents/presets.yaml`；落盘是 `ServiceSpec`） | 会话类型、会话模板、流程模板 |
 | 运行期一个 agent 实例占的位置：它这一回合的工具面、工作面与执行句柄 | **席**（seat；`SeatFace` / `SeatPlan` / `SeatFacts` / `seat_benches`） | 席位、席位声明、成员位 |
 | 一次运行与它的落盘单元 | **会话**（session） | 对话、聊天 |
 | 挂在父会话 `children/` 下的会话 | **子会话**（强调"它是一场完整工作"时可写**子工作**） | 子 agent、子任务 |

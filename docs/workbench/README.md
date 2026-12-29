@@ -31,7 +31,7 @@
 - `docs/session/session-model.md` → 工具面、工作台策略与文件工具的版本契约口径。
 - `docs/versions/README.md` → `BenchDriver` 只有 `after_batch`（共享工作树自动提交 main）；独立工作树没有回合钩子。
 - `docs/workspace/README.md` → 工作区不保存策略；工作树开关属于会话。
-- `docs/tools/tools-and-roles.md` → 工具处理器由策略挂载，工具面由策略 `tools()` 与模式 / 模块工具组共同决定、不硬编码 `work_*`。
+- `docs/agentloop/tools-and-roles.md` → 工具处理器由策略挂载，工具面由策略 `tools()` 与模式 / 模块工具组共同决定、不硬编码 `work_*`。
 
 ## 本目录
 

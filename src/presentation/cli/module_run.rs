@@ -5,7 +5,7 @@
 
 use crate::presentation::cli::{catalog, shell};
 use crate::units::business::catalog::modules::api::{Module, ModuleManifest, ToolDecl};
-use crate::units::business::tools::api::usage_named;
+use solomni_cli::usage_named;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -248,7 +248,7 @@ fn tool_help(
     module: &Module,
     name: &str,
     decl: &ToolDecl,
-    op: &crate::units::business::tools::api::Op,
+    op: &solomni_cli::Op,
     head: &str,
 ) -> String {
     let m = &module.manifest;

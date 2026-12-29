@@ -163,7 +163,10 @@ pub(super) fn proxy_flow(
     };
     cursor = drain(faces, &sid, cursor);
     workspace_note(opts);
-    term::line(&format!("[提示] 已创建核心代理会话（agent：proxy）· {}", sid));
+    term::line(&format!(
+        "[提示] 已创建核心代理会话（agent：proxy）· {}",
+        sid
+    ));
     outln!("{}", opened_line("核心代理", &sid, opts));
     if let Some(seed) = seed {
         say(faces, &sid, &mut cursor, &seed);

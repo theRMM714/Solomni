@@ -24,7 +24,7 @@ pub struct AgentSession {
     /// 会话参数（派生的前提）：不占对话的位置，每次调用现渲染。
     params: SessionParams,
     /// 目的：**只有对话**：user / assistant / tool（+ 核心注入的系统消息）。
-    ///   身份与环境不在这里——它们由 params 现渲染（见 docs/tools/tools-and-roles.md 二）。
+    ///   身份与环境不在这里——它们由 params 现渲染（见 docs/agentloop/tools-and-roles.md 二）。
     pub(crate) dialogue: Vec<Msg>,
     pub(crate) chat: BoxedChat,
     /// 目的：工具环境：该 agent 的沙箱与工具面（shell / 回报 / 元工具 + 模块声明的外部工具）。

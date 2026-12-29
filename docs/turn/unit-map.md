@@ -17,7 +17,8 @@
 | `src/units/business/turn.rs` | 单元分区声明：`turn`（回合驱动）一个子业务 |
 | `src/units/business/turn/turn.rs` | 子业务入口与公开面 |
 | `src/units/business/turn/turn/api.rs` | 入站契约：宿主端口 `TurnHost`（核心线程改状态、事件台、guest、裁决队与提问端口、生成登记、点火、回答裁决卡）与命令面 `TurnOps`（`say` / `continue_flow` / `answer_card` / `open_queue` / `compact` / `is_running`）；事件台读写两端（`EventLine` 与 `EventFeed` / `Events`、`event_bus`）、生成入口与点火器、`replay_dialogue`、代理会话常量 `PROXY_PRIVATE_DIR` / `SPEAKER`，以及 `Output` / `Advance` / `Prepared` |
-| `src/units/business/turn/turn/service.rs` | 推进与生成驱动的分区声明（十个模块，含 `multi` 与 `store`） |
+| `src/units/business/turn/turn/service.rs` | 推进与生成驱动的分区声明（含 `multi`、`report` 与 `store`） |
+| `src/units/business/turn/commands.yaml` | `multi_node` 与 `submit_report` 的命令声明 |
 | `src/units/business/turn/turn/service/bus.rs` | 事件发布台本体：入箱与裁剪（上限一万条、保留五千条）、重置快照水印、按序号取批与历史合流的实时尾巴；结构不出单元，只经 `EventFeed`（读）与 `Events`（写）两端 |
 | `src/units/business/turn/turn/service/admit.rs` | 会话准入：`admit`（落盘 + 进在世表）、`ensure_session`（不在世就重建再放入）、`dispatch_gate`（终态会话拒绝派发）、`resume_subtree`（把停掉的子树拉回运行态） |
 | `src/units/business/turn/turn/service/facts.rs` | 一席事实的取用：`sandboxes`（把每席计划交 `workspace::api::seat_benches`）/ `permissions_for`（`session_model::api::permissions`）/ `shared_scope_for`（`workspace::api::scope_from`）/ `workspace_decl_chain` / `access_for_agent` / `member_env`（`sandbox::api::member_env`）/ `member_face` 的取数与转调、`context_budget` 的窗口与阈值，以及 `build_single` 取完事实后交 `agentloop` 装配；只经各单元 `api` 取，不持端口 |
@@ -30,3 +31,4 @@
 | `src/units/business/turn/turn/service/multi.rs` | multi_node 工具：校验 DAG、为每个节点建 single 子会话并注入 submit_report、按依赖解锁，失败向下游传播并汇总；全部结算后通知主会话；快照落父会话 meta 并在启动时恢复 Running 节点 |
 | `src/units/business/turn/turn/service/store.rs` | Turn 的会话收放与子会话派生：节点同步执行、按父会话造子会话、代理收尾通知与用量累计；`turn_state::domain::multi` 的结果经这里寻址 |
 | `src/units/business/turn/turn/service/generation/compact.rs` | 手动压缩：让模型自己压，队列只占「取 / 交」，压不动如实说 |
+| `src/units/business/turn/turn/service/report.rs` | `submit_report` 的参数校验与回执 `report_outcome` |

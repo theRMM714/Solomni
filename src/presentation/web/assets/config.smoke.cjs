@@ -145,7 +145,7 @@ const VM_NEEDS_STUCK = [
   { id: "base", label: "虚拟根", met: false, detail: "没有选定虚拟根", fix: { kind: "download", summary: "在创建向导或配置界面点「补齐依赖…」把虚拟根装进项目内", deps: ["vm.guest.debian-13"], consent: true } },
 ];
 const CFG = {
-  sid: "w", kind: "single", flows: false, started: true,
+  sid: "w", agent: "standard", started: true,
   agents: [{ name: "调研员", modules: ["research"], model: "m1", chara: "会话快照人设" }],
   sandbox: { policy: "vm", params: { guest: "debian-13" }, pins: { python: "3.12", ruby: "3.2" } },
   choices: { default: "host", policies: [POLICY_HOST, policyVm(true, [], ["debian-13", "debian-12"])], guests: GUESTS, capabilities: {} },
@@ -179,7 +179,7 @@ const CFG = {
   runtimes_dir: "/runtimes",
 };
 const RAW = { // 还没开过的协作会话：名字可改、本机档
-  sid: "raw", kind: "collab", flows: true, started: false,
+  sid: "raw", agent: "proxy", started: false,
   agents: [{ name: "x", modules: ["research"], model: "" }, { name: "y", modules: ["research"], model: "m2" }],
   sandbox: { policy: "host", params: {}, pins: {} },
   // 这台机器**不具备**客机策略的前置条件：界面必须禁用客机并给出后端原话（本机不受影响）。
@@ -208,13 +208,11 @@ const sandbox = {
       return jsonRes({
         modules: [{ id: "research", brief: "调研" }, { id: "db", brief: "数据库" }],
         providers: [], models: [{ id: "m1", name: "模型一" }, { id: "m2", name: "模型二" }],
-        core: "m1", rejected: [], agents: [],
+        core: "m1", rejected: [],
         settings: { streaming: true, show_reasoning: true },
-        // 类型表由后端给（向导与侧栏的名字都查它）。
-        session_types: [
-          { kind: "single", name: "单机", hint: "一个 agent 直接干活。", flows: false, roster: true, needs_task: false },
-          { kind: "collab", name: "会议", hint: "先讨论再执行。", flows: true, roster: true, needs_task: true },
-          { kind: "proxy", name: "代理", hint: "决定权整块交给核心。", flows: false, roster: false, needs_task: false },
+        agents: [
+          { name: "standard", note: "标准工作 agent（默认）。", builtin: true },
+          { name: "proxy", note: "带会话工具的核心代理。", builtin: true },
         ],
         // 工作区是一等实体：共享区与版本库归它；是否独立工作树由会话自己选。
         workspaces: [
@@ -223,8 +221,8 @@ const sandbox = {
         ],
         sessions: [],
         history: [
-          { name: "w", kind: "single", ts: 1, done: true },
-          { name: "busy-one", kind: "collab", flows: true, ts: 2, done: false },
+          { name: "w", agent: "standard", ts: 1, done: true },
+          { name: "busy-one", agent: "proxy", ts: 2, done: false },
         ],
       });
     }
@@ -249,7 +247,7 @@ const sandbox = {
       return jsonRes({ id: "ws-new", name: "ws-new", root: null, created_at: 3, trees: [] });
     }
     // 建会话（虚拟机会慢）：故意拖一会儿，好在请求在飞的时候验"按钮在转圈"。
-    if (url === "/api/commands/create_session") {
+    if (url === "/api/commands/session_create") {
       await new Promise((r) => setTimeout(r, 60));
       return jsonRes({ sid: "new-1", agents: ["research"] });
     }
@@ -283,7 +281,7 @@ const sandbox = {
         capabilities: {},
       } });
     }
-    if (/\/api\/history\/[^/]+$/.test(url)) return jsonRes({ meta: { kind: "single" }, events: [] });
+    if (/\/api\/history\/[^/]+$/.test(url)) return jsonRes({ meta: { agent: "standard", agents: [{ name: "standard" }] }, events: [] });
     if (/\/files$/.test(url)) return jsonRes({ work: [], agents: [], roots: { work: "/session/w/work", agents: [] } });
     if (/\/api\/sessions\/w\/config$/.test(url)) return jsonRes({ config: CFG });
     if (/\/api\/sessions\/raw\/config$/.test(url)) return jsonRes({ config: RAW });
@@ -331,7 +329,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (loadErrors.length) return finish();
 
   await sleep(80); // 让启动路径的 refreshState 落地（renderHistory 用的是桩历史）
-  state.sessions.set("busy-one", { sid: "busy-one", sending: false, running: true, running_known: true, kind: "collab", flows: true }); // 本标签页收到了它的运行态事件
+  state.sessions.set("busy-one", { sid: "busy-one", sending: false, running: true, running_known: true, agent: "proxy" }); // 本标签页收到了它的运行态事件
   renderHistory();
 
   /* ---- 会话列表：铅笔菜单 + 点条目不进会话 + 生成中禁用「编辑配置」 ---- */
@@ -403,7 +401,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const t = allText(modal);
   check("config: 标题带会话名", t.indexOf("配置：w") >= 0);
   check("config: 冻结说明（名单与形态）", t.indexOf("名单与形态已冻结") >= 0, t.slice(0, 200));
-  check("config: 类型说明", t.indexOf("会话类型：单机（没有流程，直接轮循环）") >= 0, t.slice(0, 400));
+  check("config: agent 说明", t.indexOf("根 agent：standard") >= 0, t.slice(0, 400));
   check("config: agent 名字只读", t.indexOf("名字（只读）") >= 0);
   check("config: 模块选项来自 /api/state", t.indexOf("research") >= 0 && t.indexOf("+ 添加模块") >= 0);
   const selects = walk(modal, []).filter((x) => x.tag === "select");
@@ -539,7 +537,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check("config(raw): 没有冻结提示", t2.indexOf("名单与形态冻结") < 0);
   const nameInputs = walk(m2, []).filter((n) => n.tag === "input" && String(n.placeholder).indexOf("agent 名字") >= 0);
   check("config(raw): 名字可编辑（会话还没开过）", nameInputs.length === 2 && nameInputs.every((n) => n.disabled !== true));
-  check("config(raw): 有流程的类型说明", t2.indexOf("会话类型：会议（按流程推进）") >= 0, t2.slice(0, 400));
+  check("config(raw): agent 说明", t2.indexOf("根 agent：proxy") >= 0, t2.slice(0, 400));
   check("config(raw): 本机档不渲染别人的参数", !sandboxSelect(m2));
   // 前置条件不具备 = 虚拟机档禁用（不让选），并把后端给的原因原样呈现；本机档照旧可选。
   const radiosRaw = walk(m2, []).filter((x) => x.type === "radio");
@@ -627,11 +625,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   guestNameInp.value = 'guest-not-ready';
   const addErr = addTempAgentWithModule(wizGuestRoot);
   check('wizard: 能通过加号新建临时 agent 并选模块', !addErr, addErr);
-  const createsBefore = calls.filter((c) => /\/api\/commands\/create_session$/.test(c.url)).length;
+  const createsBefore = calls.filter((c) => /\/api\/commands\/session_create$/.test(c.url)).length;
   findButton(wizGuestRoot, '创建并开始').onclick();
   await sleep(30);
   check('wizard: 未装齐时创建被本地拦住（不发请求）',
-    calls.filter((c) => /\/api\/commands\/create_session$/.test(c.url)).length === createsBefore);
+    calls.filter((c) => /\/api\/commands\/session_create$/.test(c.url)).length === createsBefore);
   const guestBlockMsg = findByClass(reg.get('#modal-root'), 'modal-msg')[0];
   check('wizard: 拦住时说明缺哪几条',
     !!guestBlockMsg && String(guestBlockMsg.textContent).indexOf('还没装齐') >= 0
@@ -675,7 +673,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     && String(busyMsg.textContent).indexOf('虚拟机') >= 0, busyMsg && busyMsg.textContent);
   await pending;
   await sleep(120);
-  const createCall = calls.filter((c) => /create_session$/.test(c.url)).pop();
+  const createCall = calls.filter((c) => /session_create$/.test(c.url)).pop();
   let sentCreate = {};
   try { sentCreate = JSON.parse(createCall.body); } catch (e) { sentCreate = {}; }
   check('busy: 建会话体带 agent 人设',
@@ -727,17 +725,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const noneName = walk(noneRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('会话名') >= 0);
   noneName.value = 'none-check';
   addTempAgentWithModule(noneRoot);
-  const createsBeforeNone = calls.filter((c) => /\/api\/commands\/create_session$/.test(c.url)).length;
+  const createsBeforeNone = calls.filter((c) => /\/api\/commands\/session_create$/.test(c.url)).length;
   findButton(noneRoot, '创建并开始').onclick();
   await sleep(30);
   check('none: 创建前要显式确认风险',
-    calls.filter((c) => /\/api\/commands\/create_session$/.test(c.url)).length === createsBeforeNone
+    calls.filter((c) => /\/api\/commands\/session_create$/.test(c.url)).length === createsBeforeNone
     && allText(reg.get('#modal-root')).indexOf('无沙箱确认') >= 0);
   const go = findButton(reg.get('#modal-root'), '我已了解风险，继续创建');
   check('none: 确认按钮在场', !!go && typeof go.onclick === 'function');
   go.onclick();
   await sleep(150);
-  const noneCall = calls.filter((c) => /create_session$/.test(c.url)).pop();
+  const noneCall = calls.filter((c) => /session_create$/.test(c.url)).pop();
   let noneSent = {};
   try { noneSent = JSON.parse(noneCall.body); } catch (e) { noneSent = {}; }
   check('none: 提交带 acknowledge、带工作区 id、共享工作树、不带工作台',

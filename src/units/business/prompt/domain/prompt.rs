@@ -325,7 +325,7 @@ impl CoreTexts {
     /// 目的：**按名字取一段原文**：册子的布局只在这里露面（新加一段 = 这里加一支 match）。
     pub fn segment(&self, seg: Segment) -> &str {
         match seg {
-                Segment::AgentSystem => &self.agent.system,
+            Segment::AgentSystem => &self.agent.system,
             Segment::AgentChara => &self.agent.chara,
             Segment::ToolCallingEnvelope => &self.tool_calling_envelope,
             Segment::ToolCallingNative => &self.tool_calling_native,

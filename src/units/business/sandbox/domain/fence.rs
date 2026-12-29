@@ -1,7 +1,7 @@
 //! 目的：从固定授予派生围栏描述符（策略在这里，机制与类型在 kernel）。
 //! 管：FencePlan::for_call / for_session / standalone——把沙箱与模块事实变成可达范围；裁决卡材料（fence_ask 与选项 id）。
 //! 不管：描述符自身的形状（在 kernel::contracts::fence）、裁决与回执文案（在 service/fence.rs）、平台机制（在 kernel::detail::confine）。
-//! 联动：经 tools::api 给成员循环与协调业务用；kernel 不反向依赖本模块。
+//! 联动：经 sandbox::api 给成员循环与协调业务用；kernel 不反向依赖本模块。
 
 use crate::kernel::api::fence::{Access, FenceBlocked, FencePlan, Grant, NetPolicy, Reach};
 use crate::kernel::api::types::Ask;

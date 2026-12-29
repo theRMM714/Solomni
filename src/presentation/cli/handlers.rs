@@ -7,8 +7,8 @@ use super::shell;
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::CliActionHost;
 use crate::units::business::system::api::System;
-use crate::units::business::tools::api::Op;
 use serde_json::Value;
+use solomni_cli::Op;
 use solomni_cli::{HandlerRegistry, Outcome};
 
 /// 目的：一次转录相命令的 handler 上下文：呈现层拿到的入站面 + 这次调用的全局修饰。

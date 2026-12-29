@@ -21,9 +21,6 @@ cases:
   - id: cargo/tests::api::usage
     tier: T3
     note: 跨单元 api 面：上下文用量逐次上报、累计与 fork / 重建
-  - id: cargo/tests::detail::profiles
-    tier: T1
-    note: 会话类型表：产品自带表合法、缺文件 / 坏表是装配错误
   - id: cargo/tests::session::edit
     tier: T1
     note: 会话编辑（也覆盖 permission 的编辑裁决）

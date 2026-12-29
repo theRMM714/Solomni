@@ -16,7 +16,7 @@ const FLAG = /(?<![\w-])--[a-z][a-z0-9-]*/g;
 const BASE_GENERIC_FLAGS = new Set(["--help", "--schema", "--json", "--all"]);
 const PROMPT_MARKER = /filetools/i;
 /** 这几处是内置工具契约、提示词与本地化文案的落点；开发 / 测试命令文档不在这里。 */
-const CONTRACT_PREFIXES = ["docs/tools/", "docs/session/", "docs/filetools/", "docs/prompt/", "docs/i18n/", "docs/receipt/"];
+const CONTRACT_PREFIXES = ["docs/agentloop/", "docs/session/", "docs/filetools/", "docs/prompt/", "docs/i18n/", "docs/receipt/"];
 const CONTRACT_FILES = new Set(["README.md", "README_EN.md", "docs/product.md", "docs/systool.md", "rules/conventions.md"]);
 
 function walk(root, dir, ext, out = []) {
@@ -34,7 +34,7 @@ function walk(root, dir, ext, out = []) {
 /** 代理工具集合：会话类型表的固定工具组 + 版本工具组 + 节点注入的 submit_report。 */
 function agentTools(root) {
   const out = new Set(["submit_report"]);
-  const profiles = fs.readFileSync(path.join(root, "systools/profiles.yaml"), "utf8");
+  const profiles = fs.readFileSync(path.join(root, "agents/presets.yaml"), "utf8");
   for (const m of profiles.matchAll(/^\s*tools:\s*\[(.*?)\]\s*$/gm)) {
     for (const id of m[1].split(",")) if (id.trim()) out.add(id.trim());
   }
@@ -133,7 +133,7 @@ function selfTest() {
   const problems = [];
   const flags = new Map([["--expect", ["filetools_write"]]]);
   const mustHit = [
-    ["docs/tools/x.md", "wire --expect here", "--expect"],
+    ["docs/agentloop/x.md", "wire --expect here", "--expect"],
     ["prompts/shared/x.yaml", "用 --expect", "--expect"],
     ["docs/session/x.md", "*** SEARCH", "补丁语法"],
     ["docs/session/x.md", "solomni filetools read", "filetools 调用"],
@@ -146,7 +146,7 @@ function selfTest() {
   const allowed = [
     ["prompts/shared/x.yaml", "用 --help 或 --schema 查用法", []],
     ["docs/testing/x.md", "node expo.js --expect-dest", []],
-    ["docs/tools/x.md", "参数、格式与用法以 commands.yaml 为准", []],
+    ["docs/agentloop/x.md", "参数、格式与用法以 commands.yaml 为准", []],
   ];
   for (const [file, text, want] of allowed) {
     const got = textProblems(file, text, flags);

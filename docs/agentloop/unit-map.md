@@ -11,11 +11,13 @@
 | --- | --- |
 | `src/units/business/agentloop.rs` | 单元根：声明 `api` / `domain` / `engine` 三个入口 |
 | `src/units/business/agentloop/api.rs` | 入站面：重导出会话对象与回合事实、面装配与整场装配（含 `SessionPorts` 与 standard / rebuild 入口）、工具面解释与消息回灌 |
-| `src/units/business/agentloop/domain.rs` | 定义入口：声明 `assemble` / `assembly` / `explain` / `member_tools` / `policy` / `ports` / `reply` / `session` 八个概念子模块 |
+| `src/units/business/agentloop/domain.rs` | 定义入口：声明 `assemble` / `assembly` / `explain` / `member_tools` / `module_tools` / `notes` / `policy` / `ports` / `reply` / `session` 十个概念子模块 |
 | `src/units/business/agentloop/domain/session.rs` | 单 agent 会话运行时：上下文、行 id、回合与回复簿记、压缩、约定文档上下文（名单 / 账本 / 回执） |
 | `src/units/business/agentloop/domain/session/context_docs.rs` | 约定文档上下文：名单与账本两份事实、`DocAction` 收敛判据、头部注入行与变化 / 删除回执 |
 | `src/units/business/agentloop/domain/session/prompt.rs` | 系统提示拼装：agent 身份与代理会话身份两条入口、模块提示、回合参数、环境块 |
 | `src/units/business/agentloop/domain/member_tools.rs` | 成员工具面：`ToolFace`、上下文判定面（`ContextHooks`）与执行面句柄、工作台策略与回合钩子、shell 状态槽 |
+| `src/units/business/agentloop/domain/module_tools.rs` | 模块清单 → 工具面：`ToolDecl::schema` 与模块工具清单 / 参数段渲染 |
+| `src/units/business/agentloop/domain/notes.rs` | 工具说明块素材 `ToolNotes` 与 `tool_notes` |
 | `src/units/business/agentloop/domain/assemble.rs` | 工具面的唯一装配机：按固定事实合成 `SeatFace`（工具 id 集、执行者与回合钩子） |
 | `src/units/business/agentloop/domain/explain.rs` | 工具面的解释（纯函数，不碰 IO、不执行）：列出各来源工具、每个 id 的授权判定与理由、孤儿 id 与面外点名，供 `session explain` 与人读诊断 |
 | `src/units/business/agentloop/domain/policy.rs` | 授权端口：`Policy::decide` 与默认实现 `DefaultPolicy`、`ToolRequest` 与裁决词汇；职责与「在不在场」分开 |

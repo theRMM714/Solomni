@@ -12,8 +12,8 @@ use crate::units::business::agentloop::domain::member_tools::MemberTools;
 use crate::units::business::i18n::api::{Lang, render};
 use crate::units::business::llm::api::{self as envelope};
 use crate::units::business::llm::api::{Chat, Chunk, CompleteOpts, Msg};
-use crate::units::business::tools::api::{ResultBudget, cap_result_with, continuation_for};
 use crate::units::business::transcript::api::{LineView, SessionEvent, ToolCallView};
+use crate::units::pure::exec_model::api::{ResultBudget, cap_result_with, continuation_for};
 use crate::units::pure::receipt::api as codes;
 
 /// 目的：把 tool_call 网关在调度前展开成真实能力——工具行的名字、模块归属与并发性都按真实工具算。
@@ -552,7 +552,7 @@ pub fn converse_with(
                         }
                         if let Some(facts) = shell.as_mut() {
                             facts.truncated =
-                                crate::units::business::tools::api::truncated(&outcome.notes);
+                                crate::units::business::shell::api::truncated(&outcome.notes);
                         }
                         ToolCallView {
                             speaker: speaker.to_string(),
@@ -767,7 +767,7 @@ pub fn converse_with(
                         );
                         if let Some(facts) = shell.as_mut() {
                             facts.truncated =
-                                crate::units::business::tools::api::truncated(&outcome.notes);
+                                crate::units::business::shell::api::truncated(&outcome.notes);
                         }
                         ToolCallView {
                             speaker: speaker.to_string(),

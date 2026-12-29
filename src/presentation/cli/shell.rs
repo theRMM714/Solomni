@@ -7,11 +7,9 @@ use super::*;
 use crate::units::business::catalog::modules::api::{Module, Roster, ToolDecl};
 use crate::units::business::runtime::api::{Caller, CommandCall};
 use crate::units::business::system::api::System;
-use crate::units::business::tools::api::{
-    Executor, Op, Phase, Runtime, ToolSchema, arg_fault_text, parse_op, usage_named,
-};
 use crate::units::business::turn::turn::api::Output;
 use serde_json::{Value, json};
+use solomni_cli::{Executor, Op, Phase, Runtime, ToolSchema, parse, usage_named};
 
 /// 目的：这一次调用带进来的全局修饰：命令行与转录中心各自填，后面的分派只认这几个事实。
 #[derive(Clone)]
@@ -377,11 +375,14 @@ fn run_op(
         );
         return Outcome::Done(2);
     }
-    let args = match parse_op(op, tail) {
+    let args = match parse(op, tail) {
         Ok(v) => v,
         Err(fault) => {
             // 参数不符的回执自带签名与写法（与动作面同一套措辞）。
-            outln!("[用法] {}", arg_fault_text(&op.id, &op.schema, &fault));
+            outln!(
+                "[用法] {}",
+                solomni_cli::fault_text(&op.id, &op.schema, &fault)
+            );
             return Outcome::Done(2);
         }
     };
@@ -420,7 +421,36 @@ fn dispatch(
         faces: faces.clone(),
         opts: opts.clone(),
     };
-    if let Some(outcome) = handlers.dispatch(&ctx, system, op, args) {
+    // 人类 CLI 的执行环境走全局 `--sandbox <id>` / `--no-sandbox`；`session create` 的声明面收的是
+    // 对象，这里把全局选择装成同一份对象，动作面仍只认一个入口。
+    let mut injected = args.clone();
+    if op.id == "session_create"
+        && let Some(obj) = injected.as_object_mut()
+    {
+        if !obj.contains_key("sandbox") {
+            match opts.sandbox.as_deref() {
+                Some(id) => {
+                    obj.insert(
+                        "sandbox".to_string(),
+                        json!({
+                            "policy": id,
+                            "params": {},
+                            "pins": {},
+                            "acknowledge": id == "none"
+                        }),
+                    );
+                }
+                None => {
+                    outln!("[用法] session create 需要执行环境：给 --sandbox <id> 或 --no-sandbox");
+                    return Outcome::Done(2);
+                }
+            }
+        }
+        if !obj.contains_key("worktree") && opts.no_version_control {
+            obj.insert("worktree".to_string(), json!(false));
+        }
+    }
+    if let Some(outcome) = handlers.dispatch(&ctx, system, op, &injected) {
         return outcome;
     }
     outln!("[提示] {} 还没有接上执行者（装配时漏了）", op.id);
@@ -798,8 +828,12 @@ pub(crate) fn tool_args(
                     .map_err(|e| format!("[错误] 这条工具的参数是整段 JSON：{}", e))
             }
         }
-        Some(_) => parse_op(op, words)
-            .map_err(|fault| format!("[用法] {}", arg_fault_text(head, &op.schema, &fault))),
+        Some(_) => parse(op, words).map_err(|fault| {
+            format!(
+                "[用法] {}",
+                solomni_cli::fault_text(head, &op.schema, &fault)
+            )
+        }),
     }
 }
 
@@ -812,7 +846,7 @@ pub(crate) fn tool_op(module: &Module, name: &str, decl: &ToolDecl) -> Op {
         brief: decl.desc.clone(),
         phase: Phase::Core,
         executor: Executor::Core,
-        boundary: crate::units::business::tools::api::Boundary::FencedProcess,
+        boundary: solomni_cli::Boundary::FencedProcess,
         confirm: false,
         cli: Vec::new(),
         tool: false,

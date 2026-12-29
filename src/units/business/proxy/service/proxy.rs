@@ -3,9 +3,10 @@
 //! 不管：工具逻辑的纯规则（`domain/proxy.rs`）；会话机制本身（经 `ProxyHost` 落到宿主实现）。
 //! 联动：宿主契约在 `api.rs`；工具名单在 `各单元的 commands.yaml`。
 
+use crate::kernel::api::types::ToolOutcome;
 use crate::units::business::proxy::api::ProxyHost;
 use crate::units::business::proxy::domain::proxy as d;
-use crate::units::business::tools::api::{ToolBook, ToolOutcome, arg_fault_text};
+use solomni_cli::ToolBook;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 /// 目的：代理工具的执行器：持有宿主端口、工具声明书、回执文案与幂等账本。
@@ -39,7 +40,7 @@ impl ProxyTools {
             Err(e) => return deny(format!("{} 的参数不是合法 JSON：{}", name, e)),
         };
         if let Err(fault) = schema.check_model(&value) {
-            return deny(arg_fault_text(name, schema, &fault));
+            return deny(solomni_cli::fault_text(name, schema, &fault));
         }
         let mut value = value;
         schema.apply_model_defaults(&mut value);

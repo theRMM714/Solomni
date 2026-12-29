@@ -545,8 +545,6 @@ pub fn resolve_new_session(args: &CreateArgs, catalog: &Catalog) -> Result<NewSe
     })
 }
 
-
-
 /// 目的：send_session_message——目标与种类的语义校验；多目标在这里规整成一张表。
 pub fn relay(args: &SendArgs, call: &ProxyCall) -> Result<(Vec<String>, Relayed), String> {
     let targets: Vec<String> = args
@@ -717,8 +715,6 @@ fn parse_agents(items: &[serde_json::Value]) -> Result<Vec<ParsedAgent>, String>
     }
     Ok(out)
 }
-
-
 
 fn reject_extra(
     obj: &serde_json::Map<String, serde_json::Value>,

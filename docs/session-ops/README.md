@@ -22,8 +22,8 @@
 
 ## 入站契约与状态归属
 
-- 入站面：`api` 的 DTO（`SessionSpec` / `SessionOpened` / `SessionTypeView`（会话类型表给界面的那份）/ `SessionConfig` / `SessionEdit` / `SessionView` / `ContinueView` / `FilesView` / `RuntimeReport` / `SandboxChoices` / `PermissionView` / `ThinkingView` / `AgentSuggestion` / `ConfigAgent` / `SessionTypeView`）与 guest 三类（`GuestBoot` / `GuestStop` / `EditGuest` / `GuestDiagnose`）；`session_ops` 自己的 `SessionOps`、`turn` 的 `TurnOps` 与 `runtime` 的 `RuntimeOps` 签名直接用这些类型。
-- 状态归属：`SessionOpsService` 只持各单元的入站面（`root` / `history` / `workspace` / `versions` / `vm` / `packages` / `provision` / `modules` / `llm` / `tools` / `prompt` / `systools` / `log` / `flows`）与两张策略表（`sandbox` 的 `SandboxPolicies`、`workbench` 的 `BenchPolicies`），**不自持会话状态**：会话在世表、运行态与裁决队都在 `turn`，经形参 `&Turn` / `&mut Turn` 读写；`registry` / `probe` 同样按次传入。
+- 入站面：`api` 的 DTO（`SessionSpec` / `SessionOpened` / `SessionConfig` / `SessionEdit` / `SessionView` / `ContinueView` / `FilesView` / `RuntimeReport` / `SandboxChoices` / `PermissionView` / `ThinkingView` / `AgentSuggestion` / `ConfigAgent`）与 guest 三类（`GuestBoot` / `GuestStop` / `EditGuest` / `GuestDiagnose`）；`session_ops` 自己的 `SessionOps`、`turn` 的 `TurnOps` 与 `runtime` 的 `RuntimeOps` 签名直接用这些类型。
+- 状态归属：`SessionOpsService` 只持各单元的入站面（`root` / `history` / `workspace` / `versions` / `vm` / `packages` / `provision` / `modules` / `llm` / `tools` / `prompt` / `log` / `reserved_agents`）与两张策略表（`sandbox` 的 `SandboxPolicies`、`workbench` 的 `BenchPolicies`），**不自持会话状态**：会话在世表、运行态与裁决队都在 `turn`，经形参 `&Turn` / `&mut Turn` 读写；`registry` / `probe` 同样按次传入。
 - 两段式的中间产物（`PreparedSession` / `PendingSession` / `PreparedEdit` / `PreparedActivation`）只在本单元内流转，不在 `api` 出现。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）

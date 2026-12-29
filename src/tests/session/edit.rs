@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{ServiceSpec};
+use crate::units::business::session_model::api::ServiceSpec;
 use crate::units::business::transcript::api::Content;
 
 #[test]

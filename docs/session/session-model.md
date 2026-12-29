@@ -12,7 +12,7 @@
 - 会话不再有类型：根是一个 agent（已存/内置预设按 `agent` 字段，或内联临时 agent 按 `agents` 数组），agent 决定它的工具面。
 - 内置预设声明在 `agents/presets.yaml`（只读、不可改）：`standard` 是直接干活的标准工具面，`proxy` 在其上带会话工具（`create_session` / `catalog_agents` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`）；用户 agent 声明在 `data/.home/agents.yaml`，工具面继承基座预设 `standard`。
 - 创建时把 agent 解析成 `ServiceSpec` 落进 `meta.yaml` 的 `spec`：`tools` / `injected_tools`。之后装配只看这份声明（`src/units/business/session_ops/service/create.rs`）。`tools` 是选中 agent 的工具面快照，`injected_tools` 是创建者在创建时注入的工具（multi_node 节点子会话得到 `submit_report`）。
-- **工具面在创建时确定、整场不变**：agent 工具面（内置预设或用户 agent 继承的 `standard`）∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里。细则见 [tools-and-roles.md](../tools/tools-and-roles.md)。
+- **工具面在创建时确定、整场不变**：agent 工具面（内置预设或用户 agent 继承的 `standard`）∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里。细则见 [tools-and-roles.md](../agentloop/tools-and-roles.md)。
 - 会话树：顶层会话由人建；带会话工具的 agent 用 `create_session` 建子会话（只接受内联临时 agent，权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话），`multi_node` 为每个节点建一个单 agent 子会话。子会话在 `data/session/<父会话>/children/<父名>--<名字>/`，可以任意深度嵌套；`meta.parent` 是归属判据。整棵树共用工作区的同一个共享区 `work/`（工作根 = 沿 `meta.parent` 走到顶）。
 - 在世会话只有 `Session::Single` 一种（`src/units/business/turn_state/domain/live.rs`）；单机、代理与节点子会话都是它，走同一套会话机制与同一条轮循环。
 - 落盘布局（机制口径，全项目只在这里画全）：
@@ -115,7 +115,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 一次回复在上下文里是「一条助手消息 + N 条结果」，由唯一的构造函数 `session::api::reply_msgs` 按当前形态产出。
 - **工具声明里的 `parallel` 决定并发**（缺省 false = 独占）：一次回复里连续的可并发调用合成一批并发跑，其余各自独占；工具行与结果消息一律按原始调用顺序回填（`src/units/business/agentloop/domain/session.rs`）。
 - **文件工具不设允许根表**：可达边界是执行它的 `FencePlan`（直调 filetools 工具与 shell 共用同一 plan；虚拟机档在 guest 内执行独立发布的 solomni-mini，不回宿主文件系统）；独立工作树会话的共享主副本不进围栏，要读它先由工作树工具检出到当前沙箱。`work_*` 的提交路径仍按共享区的 `SharedScope` 收口。
-- **文件读写是 `filetools_*` 工具**：由 `src/units/business/filetools/commands.yaml` 声明 `tool: true`、`boundary: fenced_process` 的普通工具；它们用同一份 schema，经 `ExecKind::FileTools` 起受围 helper 子进程执行，不在核心线程读盘。`solomni filetools` 仍是同一命令目录的根前 CLI 入口，shell-only 会话也经 CLI 调用；命令、参数契约与帮助由该声明派生。用法见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「文件工具」。
+- **文件读写是 `filetools_*` 工具**：由 `src/units/business/filetools/commands.yaml` 声明 `tool: true`、`boundary: fenced_process` 的普通工具；它们用同一份 schema，经 `ExecKind::FileTools` 起受围 helper 子进程执行，不在核心线程读盘。`solomni filetools` 仍是同一命令目录的根前 CLI 入口，shell-only 会话也经 CLI 调用；命令、参数契约与帮助由该声明派生。用法见 [tools-and-roles.md](../agentloop/tools-and-roles.md) 的「文件工具」。
 - **覆盖 / 编辑 / 删除 / 移动已有文件有严格版本前置**：锁内校验当前整文件版本，不符即拒绝、不写盘；写操作经 `solomni-fs` 的锁内事务（`crates/filetools/src/ops.rs`），检查与发布在同一把锁里，失败不落盘。
 - **多文件 `patch` 全有或全无**：全部输入先校验并暂存，任一文件失败整笔不写（`crates/filetools/src/patch.rs`）。
 - 会话的旁路配置记录（`{"type":"config"}`）只在编辑提交时追加，不进模型上下文，回放与状态派生跳过它。
@@ -125,10 +125,10 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 - 同一个会话的工具面由会话事实在创建时定下，整场不变：`Profile.tools` ∪ 工作台策略 `tools()` ∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`（`src/units/business/agentloop/domain/assemble.rs`）。它只回答“有没有这个工具”，不按就绪状态筛：`ServiceView.operations` 来自 `ServiceDecl.operations` 静态声明，服务未就绪也在面里；调用失败由回执说明。
 - **面分两份，各有各的读者**：**能力面**（`ToolFace.allowed`）是授权、拒绝回执、工具卡、`tool_call` 网关与 CLI 工具门读的唯一判据，整场不变；**声明面**（`ToolFace.declared`）是 `declared_for(ToolMode, allowed)` 从能力面投影出的原生 `tools[]` 子集（standard = 核心工具 `shell` / `submit_report` / `tool_search` / `tool_help` / `tool_call`，按能力面存在才声明；shell-only = 仅 `shell`；envelope = 空）。换模式只重投影声明，不动能力面（`src/tests/tools/face.rs` 的 `tool_blocks_and_decls_list_only_this_turns_face`）。
-- 每回合的稳定前缀是三块：**L0 身份块**、**工具卡**（`messages[1]`，按 `allowed` 分组列 id + 摘要）、**工具使用说明**（`messages[2]`，机制 + 按 `ToolMode` 的调用约定）。**整本工具总表不进提示词**；参数 schema 只由 `tools[]` 或 `tool_help` 给，模块 `system` 也从 `tool_help` 按需取（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 与 [prompts.md](../prompt/prompts.md) 的「稳定前缀」）。
-- **工具面只有一个投影入口**：`src/units/business/agentloop/domain/assemble.rs` 的 `face_ids` 从 agent 工具面、命令目录、已装模块与静态服务操作里选出 id；`assemble` 把它包成 `SeatFace`。机制提示词只按工具面事实（`when.has_tool`）选，不按预设名或会话类型分支；整场不变。
+- 每回合的稳定前缀是三块：**L0 身份块**、**工具卡**（`messages[1]`，按 `allowed` 分组列 id + 摘要）、**工具使用说明**（`messages[2]`，机制 + 按 `ToolMode` 的调用约定）。**整本工具总表不进提示词**；参数 schema 只由 `tools[]` 或 `tool_help` 给，模块 `system` 也从 `tool_help` 按需取（细则见 [tools-and-roles.md](../agentloop/tools-and-roles.md) 与 [prompts.md](../prompt/prompts.md) 的「稳定前缀」）。
+- **工具面只有一个投影入口**：`src/units/business/agentloop/domain/assemble.rs` 的 `face_ids` 从 agent 工具面、命令目录、已装模块与静态服务操作里选出 id；`assemble` 把它包成 `SeatFace`。机制提示词只按工具面事实（`when.has_tool`）选，不按预设名分支；整场不变。
 - **派发按类别但共用一条校验路径**：这一回合的工具面里，元工具（`tool_search` / `tool_help` / `tool_call`）在引擎内就地分派，执行类 `shell` 经 `Executor::run_shell`；模块工具走 `dispatch_external`，核心自有工具（`work_*`、代理工具等）与 `submit_report` 问注入的 `ToolHandler` 谁认领它。所有类别都先过同一处能力面在场与 `Policy` 授权（`src/units/business/agentloop/engine/tools.rs`；`ToolHandler` 见 `crates/kernel/src/kernel/ports.rs`）。
-- **多节点节点子会话的 `submit_report` 不是会话类型的固定工具**：它只在 `multi_node` 建节点子会话时经 `ServiceSpec.injected_tools` 注入（见六）。
+- **多节点节点子会话的 `submit_report` 不是内置预设的固定工具**：它只在 `multi_node` 建节点子会话时经 `ServiceSpec.injected_tools` 注入（见六）。
 
 ### 四之一、会话参数与对话分开
 
@@ -225,7 +225,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 ## 十一、联动
 
-- 系统工具、会话类型与工具面、节点子会话：见 [tools-and-roles.md](../tools/tools-and-roles.md)
+- 系统工具、agent 与工具面、节点子会话：见 [tools-and-roles.md](../agentloop/tools-and-roles.md)
 - 产品视角：见 [docs/product.md](../product.md)
 - 持久化、工作区与版本：[workspace/README.md](../workspace/README.md)
 
@@ -236,7 +236,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 工具面与节点子会话 → `src/tests/tools/face.rs`、`src/tests/tools/multi_node.rs`。
 
 ## 路由
-- 工具、会话类型与工具面：[../tools/tools-and-roles.md](../tools/tools-and-roles.md)
+- 工具、agent 与工具面：[../agentloop/tools-and-roles.md](../agentloop/tools-and-roles.md)
 - 呈现层契约：[../presentation/contracts.md](../presentation/contracts.md)
 - 权限语义：[../permission/README.md](../permission/README.md)
 - 架构约束：[../architecture/README.md](../architecture/README.md)

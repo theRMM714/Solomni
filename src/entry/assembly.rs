@@ -322,12 +322,9 @@ pub(crate) fn system(root: &Path, base: &BaseFacts) -> Result<SystemService, Str
                     crate::units::business::catalog::modules::detail::FsModules::new(
                         crate::units::business::catalog::modules::api::source_dir(root),
                         crate::units::pure::tool_names::api::names(),
-                        // 启动相没有工具单元可问：命令词直接取编译进来的命令表投影；
-                        // 名字表的 modules 块由核心装配在装载工具单元后再并入（启动相不派发模块动作）。
+                        // 启动相直接取编译进来的命令表投影；模块保留词由各资源声明在装配期并入（启动相不派发模块动作）。
                         crate::presentation::cli::catalog::command_book()
-                            .map(|b| {
-                                crate::units::business::tools::api::OpBook::from_commands(b).ids()
-                            })
+                            .map(|b| solomni_cli::OpBook::from_commands(b).ids())
                             .unwrap_or_default(),
                         content(root),
                     ),

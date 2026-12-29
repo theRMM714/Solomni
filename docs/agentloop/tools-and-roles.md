@@ -4,7 +4,7 @@
 > 效力：规范｜核对：2026-12-29｜依据：`src/units/business/agentloop/domain/assemble.rs`、`agents/presets.yaml`、`prompts/shared/mechanisms.yaml`
 
 ## 适用与判据
-- 工具面的来源、会话类型与机制提示、越权判定与节点子会话以本文为准（`docs/tools/tools-and-roles.md`）。
+- 工具面的来源、agent 预设与机制提示、越权判定与节点子会话以本文为准（`docs/agentloop/tools-and-roles.md`）。
 - 模块工具在各自 `module.yaml` 声明（`rules/specs/module.md`）；`filetools` 是独立工具，命令声明在 `src/units/business/filetools/commands.yaml`。
 - 违反由 T0 结构审查与 `src/tests/detail/` 的装配用例判定。
 
@@ -20,7 +20,7 @@
 - **命令目录只说"这个工具长什么样"**：没有 `capability` / `publish` / `callers` / `effect` / `reach` / `scope`。谁能在 Agent 工具面调用由会话的固定工具面决定，执行环境边界由权限 / 围栏端口决定。
 - **没有逐次确认的工具卡**：一般工具调用不产生裁决卡；需要人定夺的是围栏这类工具层提问。
 - **工具描述只描述自身**：`tool: true` 条目的 `brief` / `desc` 不点名其它命令 / 工具 id，不写编排步骤或冲突处置（判据：`src/tests/detail/prompt.rs` 的 `tool_descriptions_only_name_themselves`）；编排提示写在身份说明或任务提示词里。
-- **`filetools` 是独立工具，不是 tools 单元的系统工具**：其命令在 `src/units/business/filetools/commands.yaml` 声明（`tool: true`、`boundary: fenced_process`），单机 / 代理会话的 `Profile.tools` 都含 `filetools_*`，不占系统工具保留名；根前 CLI `solomni filetools` 用同一份声明。`grep` 的默认过滤属于该入口自己的契约，不是工作区 `.workignore` 的检索面。
+- **`filetools` 是独立工具，不是内置工具**：其命令在 `src/units/business/filetools/commands.yaml` 声明（`tool: true`、`boundary: fenced_process`），`standard` / `proxy` 预设的工具面都含 `filetools_*`，不占系统工具保留名；根前 CLI `solomni filetools` 用同一份声明。`grep` 的默认过滤属于该入口自己的契约，不是工作区 `.workignore` 的检索面。
 - 参数不合法 → **如实拒绝并落工具行**。
 
 ### 内置预设、用户 agent 与机制提示
@@ -77,7 +77,7 @@ presets:
 - **工具面固定，授权只看放行面**：
     - 面里的 id 才可能执行；不在能力面里的调用在派发前被如实拒绝（未知工具 / 这一席没有工具），不产生副作用、不当表态。
     - 执行前 `Policy::decide` 只回答“在不在这一回合的放行面”：默认 `DefaultPolicy` 在放行面里就 `Allow`，否则 `Deny` 并列出能调的 id（`src/units/business/agentloop/domain/policy.rs`）。
-    - 默认策略没有按 agent 预设或会话类型的额外授权规则。
+    - 默认策略没有按 agent 预设的额外授权规则。
     - 代码里没有“哪个角色能调哪个工具”的固定名单；要换一组工具，改该 agent 的工具面（创建时快照）或模块。
 - **授权请求的形状**：`ToolRequest` 只有 `tool` 与 `allowed`；`Policy::decide` 返回 `Allow` 或 `Deny`（理由进回执）。
 - **拒绝的消息带上下文**：放行面拒绝列出这一刻能调的 id（`policy.rs` 的 `verdict_of` / `granted_note`）。
@@ -103,7 +103,7 @@ presets:
 
 ## 五、执行类系统工具：shell
 
-- `src/units/business/tools/commands.yaml` 的 `shell` 是唯一的执行类系统工具，参数里没有任何范围旋钮；它不新建执行机制：host 走 kernel 的 `ProcessRunner`，VM 走 guest helper。
+- `src/units/business/shell/commands.yaml` 的 `shell` 是唯一的执行类系统工具，参数里没有任何范围旋钮；它不新建执行机制：host 走 kernel 的 `ProcessRunner`，VM 走 guest helper。
 - 参数、默认值与回执结构以该命令声明及其派生 `--help` / `--schema` / `tool_help` 为准。cwd 固定私有沙箱；无交互 stdin / TTY；输出超限由回执预算统一收口。
 - 截断由唯一的回执预算在送回模型前施加（`src/units/pure/exec_model/domain/budget.rs`）；结构化状态与 cwd·耗时说明不随正文被切；调用是否真的跑过以结构化状态为准，不解析正文。
 - 回放只读结构化事实：`last_shell` 从内容日志 `Content` 取最后一条带命令的 shell 工具行的 `shell` 事实（cwd / 耗时毫秒 / 围栏准备 / 退出码 / 状态 / 是否截断），不解析回执正文；没有结构化事实的行跳过，派生快照标 `historical`（`src/units/business/agentloop/domain/member_tools.rs`）。
@@ -111,14 +111,14 @@ presets:
 - profile：只有 offline / online 两档；`online` 要求所选执行环境声明 `net_public`，否则创建 / 切档 / 编辑被拒。带围栏的执行环境要求围栏真强制（`allow_degraded=false`），装不上就拒绝；只有创建时显式选 `none` 并确认风险的会话不做 OS 围栏。
 - 平台：Linux / macOS 的 shell 工具优先 `bash -c`（PATH 上有 bash 时），否则 `sh -c`；宿主环境块直接报告实际选中的解释器与版本（探测）；Windows 用 PowerShell（pwsh 7 真身优先；无沙箱档也允许 Store 的 pwsh 7 执行别名，围栏档回退 5.1）；VM Linux guest 在 `/usr/bin/bash` 存在时用 `bash -c`，否则 `/bin/sh -c`。`/bin/sh` 在 Debian 仍是 dash：`sh` 脚本、shebang 与 `npm run` 的默认 script-shell 仍走 sh。实际解释器与 `SHELL` / `npm_config_script_shell` 一致。围栏基线：本机 Linux / macOS 的只读基线只对 `/dev/null` 例外给写权。
 - 状态：最近一次 shell 在会话状态栏出 chip；数据来自 `SessionView.shell`，不替代转录里的工具行。重建 / 回放的会话按转录派生（`historical`）。
-- **工具是否可用只看该会话的固定工具面**：`single` 与 `proxy` 的 `Profile.tools` 都列了 `shell`；节点子会话继承 `single` 的固定工具组。工具面没有另按角色发放的名单。
+- **工具是否可用只看该会话的固定工具面**：`standard` 与 `proxy` 预设都列了 `shell`；节点子会话继承父会话的固定工具组。工具面没有另按角色发放的名单。
 - 路径：shell 不接受模型给的 path 参数，不适用「七、路径模型」的寻址表；边界是围栏。隐私：shell 不注入模块的隐秘字段；模块私有区不在它的 rw 里。
 
 ## 六、节点子会话与 submit_report
 
-- **`multi_node` 是普通工具**：声明在 `src/units/business/agentloop/commands.yaml`，实现在 `src/units/business/turn/turn/service/multi.rs`，状态在 `src/units/business/turn_state/domain/multi.rs`。节点表与依赖关系的校验（唯一 id、依赖可解析且无环、agent 可解析）以该命令声明及其派生 `tool_help` 为准。
-- 调用立即为每个节点建一个单机子会话（`kind = single`、`parent` = 发起会话、`node` = 节点 id）；`spec.injected_tools = ["submit_report"]`。无依赖的节点立即派发；依赖全部 `Done` 的节点解锁并派发；任一依赖 `Failed` 的 Pending 节点直接标 `Failed`（注明依赖失败、未执行）。每个节点一个独立子会话，依赖满足的节点可并发。
-- **`submit_report` 只注入节点子会话**：声明在 `src/units/business/agentloop/commands.yaml`，参数契约以该声明为准；它就是这一轮的最终答复。普通单机 / 代理会话的 `Profile.tools` 没有它。节点收尾的产出摘要取最后一次 `submit_report` 的工具输出（`node_note`）；没提交就退回最后一条转录行，仍没有则为「（该节点没有产出）」。
+- **`multi_node` 是普通工具**：声明在 `src/units/business/turn/commands.yaml`，实现在 `src/units/business/turn/turn/service/multi.rs`，状态在 `src/units/business/turn_state/domain/multi.rs`。节点表与依赖关系的校验（唯一 id、依赖可解析且无环、agent 可解析）以该命令声明及其派生 `tool_help` 为准。
+- 调用立即为每个节点建一个普通 agent 子会话（`parent` = 发起会话、`node` = 节点 id）；`spec.injected_tools = ["submit_report"]`。无依赖的节点立即派发；依赖全部 `Done` 的节点解锁并派发；任一依赖 `Failed` 的 Pending 节点直接标 `Failed`（注明依赖失败、未执行）。每个节点一个独立子会话，依赖满足的节点可并发。
+- **`submit_report` 只注入节点子会话**：声明在 `src/units/business/turn/commands.yaml`，参数契约以该声明为准；它就是这一轮的最终答复。普通 `standard` / `proxy` 会话的工具面没有它。节点收尾的产出摘要取最后一次 `submit_report` 的工具输出（`node_note`）；没提交就退回最后一条转录行，仍没有则为「（该节点没有产出）」。
 - **全部结算时通知父会话**：区分全部成功与存在失败两种汇总通知，逐节点列出 id、agent 与 note（失败路径标明成功 / 失败），并以一条用户消息唤醒父会话继续处理。
 - **父会话的 `meta.multi_nodes` 存 JSON 快照**：只存未结算的运行（运行号 → `MultiRun`），每次节点状态推进后 `save_multi_snapshot` 写回 `meta.yaml`。`Handle::spawn` 启动时调 `resume_multi_nodes`：读全部会话的 `multi_nodes` 快照，把中断的 `Running` 节点改回 `Pending`，重建子会话映射与运行号，再 `advance_run` 重新派发就绪节点、补发未发的通知（`src/units/business/runtime/service/handle.rs`、`src/units/business/turn/turn/service/multi.rs`）。
 - 节点子会话的收尾先交回多节点调度（`multi_child_done`）；不是多节点节点且父是代理会话时，改为往父会话写子会话结束通知并唤醒父会话（`notify_proxy_of_child`）。
@@ -150,7 +150,7 @@ presets:
 
 ```text
 prompts/
-  shared/  agent.yaml（agent 身份）、mechanisms.yaml（按会话类型 id 的机制说明）、tools.yaml（工具约定）、texts.yaml（文案兜底）
+  shared/  agent.yaml（agent 身份）、mechanisms.yaml（按 `when.has_tool` 的机制说明）、tools.yaml（工具约定）、texts.yaml（文案兜底）
   roles/   已删除：代理身份来自内置预设的 chara
 ```
 
@@ -165,8 +165,8 @@ prompts/
 
 - **工具面能被问出来**：`explain_tools` 按会话 meta 的会话事实重算一份报告（`src/units/business/agentloop/domain/explain.rs`）：agent、工作区、模式 / 策略 / 注入工具、能力面与按当前模式投影的声明面、能力面每个 id 的授权判定与理由、面里但没有形状的孤儿 id、文本点名了面外工具的 `leaks`、`notes`。参数契约见 `src/units/business/session_ops/commands.yaml`。
 - **解释与装配同源**：报告与装配共用 `face_ids` 投影与 `verdict_of` 判定，所以解释不会与真实放行不一致。
-- **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时的会话类型、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`）。
-- `leaks` 用这一会话的静态提示词文本（身份段、按 kind 取的机制段与装上的模块 `brief` / `system`）对照面，按词边界找“点了名、面里却没有”的 id（`Prompt::audit_texts`）。
+- **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时的 agent 预设、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`）。
+- `leaks` 用这一会话的静态提示词文本（身份段、按工具面取的机制段与装上的模块 `brief` / `system`）对照面，按词边界找“点了名、面里却没有”的 id（`Prompt::audit_texts`）。
 - CLI 入口与输出选项以 `src/units/business/session_ops/commands.yaml` 及派生 `--help` 为准；`explain_tools` 动作本身也返回同一份报告。
 
 ## 十、边界
@@ -193,7 +193,7 @@ prompts/
 - 冲突按文件级三方比较判定，整次暂停并逐条点名，不做自动合并；版本发布 / 拉取逐提交重放时冲突：上游与会话头都不动，工作副本写冲突标记，`crates/work/src/local.rs` 保留剩余提交与冲突树；执行席把最终结果写进工作副本、只暂存冲突路径，再继续。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示；超大文件走分块清单，超过上限时提交 / 上传明确拒绝（阈值与清单形态以对应 `commands.yaml` 为准）。
 - 用户投喂是同一条提交路径里的权威提交（作者 = user）。用户在 Web 会话状态栏看提交历史、提交详情与文本预览；历史弹层先列当前会话树的工作树（主线 + 各 agent work，带当前 head 与最后提交），点选某一棵才按页读它自己的提交，顶部可“切换工作树”；两边分别显示总条数、总页数、页码窗口、页码输入跳转与每页条数选择，不带旧“加载更早”游标。共享区提交日志与卡片预览只读主线。**共享工作树（plain）会话也都能只读查看**（只拒绝版本写动作），终端里用独立 `solomni work` 资源查看当前 work（子命令与旗标见其派生帮助）；工作区操作菜单的“重建历史…”仅用户可点，把共享区主 work 的整条历史重建为一个提交。
-- **工具面**由会话事实固定（`Profile.tools` ∪ 工作台策略 `tools()` ∪ 模块工具 ∪ `injected_tools`）：`allowed` 是能力面，`declared` 按 `ToolMode` 投影，不按就绪状态筛；默认授权只看能力面；越权调用如实拒绝并落工具行。
+- **工具面**由会话事实固定（agent 预设工具面 ∪ 工作台策略 `tools()` ∪ 模块工具 ∪ `injected_tools`）：`allowed` 是能力面，`declared` 按 `ToolMode` 投影，不按就绪状态筛；默认授权只看能力面；越权调用如实拒绝并落工具行。
 - **节点子会话**：`multi_node` 是普通工具；每个节点一个普通 agent 子会话并注入 `submit_report`；父会话 `meta.multi_nodes` 存 JSON 快照，重启后按它重新派发 `Running` 节点并补发未完成的汇总通知。
 - 代理会话复用通用成员循环（没有“代理专用”分支）；工具动作经队列桥回核心线程执行。
 - 呈现面：Web 建工作向导含代理类型，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；约定文档名单在创建向导与会话配置两处设（契约见对应 `commands.yaml`）；CLI 有常驻与密钥入口，版本资源经独立 `solomni work` 资源访问。

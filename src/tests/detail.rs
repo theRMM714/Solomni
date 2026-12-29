@@ -56,8 +56,6 @@ use crate::units::business::llm::ports::{ChatGateway, ModelCatalog};
 use crate::units::business::prompt::detail::yaml_prompts::YamlPrompts;
 use crate::units::business::prompt::ports::PromptSource;
 use crate::units::business::session_model::api::SessionMeta;
-use crate::units::business::tools::detail::yaml_systools::YamlSystools;
-use crate::units::business::tools::ports::SystoolsSource;
 use crate::units::business::workspace::detail::fs_workspace::FsWorkspace;
 use crate::units::business::workspace::ports::WorkspaceStore;
 use crate::units::pure::registry_model::api::AgentMeta;

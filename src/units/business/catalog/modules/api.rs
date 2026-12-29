@@ -73,6 +73,11 @@ pub fn source_dir(install: &std::path::Path) -> std::path::PathBuf {
     crate::units::pure::layout::api::modules_src(install)
 }
 
+/// 目的：模块 id 不得占用的非命令类保留词（动作 id 前缀 `module.`）。
+pub fn reserved_names() -> Vec<String> {
+    vec!["module".to_string()]
+}
+
 /// 目的：本单元拥有的 命令声明（`commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
 pub fn commands() -> Result<Vec<solomni_cli::Command>, String> {
     let book = solomni_cli::CommandBook::from_yaml(include_str!("commands.yaml"))
