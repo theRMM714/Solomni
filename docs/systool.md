@@ -10,7 +10,7 @@
 | 一条动作**是什么**：id / 说明 / 参数契约 / 能否并发；按文件域 / 共享区版本化工作区 / 登记处动作 / 会话动作 / 代理工具 / 多节点工具分段（**谁能拿到它不在这张表里**，由会话模式的固定工具组、工作台策略、模块与创建者注入决定） | `各单元的 commands.yaml` |
 | 系统工具与模块工具的分别：**系统工具**由核心实现（声明在上表的工具总表），**模块工具**由模块自己的外部命令实现；模块工具是动态动作（`module.<模块id>.<工具名>`），清单来自各模块 | `modules/*/module.yaml`；[rules/specs/module.md](../rules/specs/module.md) |
 | 工作区布局**固定占用的目录名**（agent 实例名不得占用） | `src/units/business/workspace/api.rs`、`src/units/business/conversation/session/api.rs` 的保留名函数 |
-| 一个**内置 agent 预设**的 id、显示名、人设 `chara` 与固定工具面 `tools`；用户 agent 继承基座预设 | `agents/presets.yaml` |
+| 一个**内置 agent 预设**的 id、显示名、人设 `chara` 与固定工具面 `tools`；用户 agent 保存自己的 `tools` 完整清单（来自 `commands.yaml` 的 `agent: true`，不继承基座） | `agents/presets.yaml`、`data/.home/agents.yaml` |
 | 面里有的工具**这一刻准不准用** | 授权端口 `src/units/business/agentloop/domain/policy.rs`（默认实现只看这一席的放行面） |
 | agent 能建哪些会话、为什么不能改内置预设 | 只按 agent 名字解析（`src/units/business/session_ops/service/create.rs`）；内置预设只读，agent 的 `create_session` 只接受内联临时 agent |
 | 一条会话的工具面**为什么是这些 id**（每个来源交了哪些、声明面与放行面的差、每个 id 的授权判定与理由、面里的孤儿 id） | `explain_tools` 动作（只给 user）与 `src/units/business/agentloop/domain/explain.rs`；CLI `session explain-tools <会话>` |
@@ -42,7 +42,7 @@
 
 ## 改动时必须同步
 
-- `各单元的 commands.yaml` → 加 / 改一个系统工具：唯一真相在这里，同次补实现，把它放进对应 agent 工具面（内置预设或模块工具）或创建者注入，并补测试
+- `各单元的 commands.yaml` → 加 / 改一个系统工具：唯一真相在这里；同次用 `human` / `agent` / `engine` 声明使用面（`agent: true` 进入用户 agent 可选目录，`engine: true` 仅由工作台策略或引擎注入），补实现与测试
 - 保留目录名 → 改 `src/units/business/workspace/api.rs` / `src/units/business/conversation/session/api.rs` 的保留名函数：同次同步落盘布局文档 [docs/session/session-model.md](session/session-model.md)
 - `agents/presets.yaml` → 改内置预设的 `tools` / `chara`：同次同步 `prompts/shared/mechanisms.yaml` 的 `when.has_tool` 与 [docs/session/session-model.md](session/session-model.md)
 - `docs/agentloop/tools-and-roles.md` → 改路径模型 / 围栏口径：同次同步 [docs/architecture.md](architecture.md)

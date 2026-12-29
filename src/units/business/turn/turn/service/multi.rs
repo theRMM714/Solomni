@@ -343,6 +343,7 @@ impl Turn {
             };
             agents.insert(n.agent.clone(), a);
         }
+        // agent 侧的临时节点永远是标准基座 + 所选 agent 的模块：不继承登记处 agent 自选系统工具。
         let base = ServiceSpec::with_tools(registry.base_agent_tools());
         let runno = self.multi.next + 1;
         self.multi.next = runno;

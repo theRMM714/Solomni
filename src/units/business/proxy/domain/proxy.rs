@@ -361,7 +361,7 @@ pub struct ControlState {
 pub struct NewSession {
     /// 目的：按名字选定的持久 agent（仅人类表面）；None = 内联临时 agent。
     pub agent: Option<String>,
-    /// 目的：工具面快照覆盖（fork 继承原会话时用）；None = 按 agent 预设或标准基座解析。
+    /// 目的：工具面覆盖（fork 继承原会话、人类内联临时 agent 用）；None = 持久 agent 取登记处清单，agent 侧内联取标准基座。
     pub tools: Option<Vec<String>>,
     pub agents: Vec<AgentMeta>,
     /// 目的：**这个会话的开头 / 本次需求**：single = 它的第一句（点火用的派发），collab = 本次需求。

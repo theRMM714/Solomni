@@ -143,8 +143,13 @@ pub(super) fn agent_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
             }
             for a in &views {
                 let tag = if a.builtin { "内置" } else { "用户" };
+                let tools = if a.tools.is_empty() {
+                    "-".to_string()
+                } else {
+                    a.tools.join(",")
+                };
                 ctx.emit_line(&format!(
-                    "  {} [{}] modules={} model={} {}",
+                    "  {} [{}] modules={} tools={} model={} {}",
                     a.name,
                     tag,
                     if a.modules.is_empty() {
@@ -152,6 +157,7 @@ pub(super) fn agent_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                     } else {
                         a.modules.join(",")
                     },
+                    tools,
                     a.model.clone().unwrap_or_else(|| "-".to_string()),
                     a.note
                 ));
@@ -214,9 +220,19 @@ pub(super) fn agent_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                         .collect()
                 })
                 .unwrap_or_default();
+            let tools: Vec<String> = args
+                .get("tools")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
             let payload = json!({
                 "name": name,
                 "modules": modules,
+                "tools": tools,
                 "model": text(args, "model").unwrap_or_default(),
                 "note": text(args, "note").unwrap_or_default(),
                 "chara": text(args, "chara").unwrap_or_default(),

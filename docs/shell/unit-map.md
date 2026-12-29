@@ -13,4 +13,4 @@
 | `src/units/business/shell/api.rs` | 入站面：参数解析、结构化事实、命令声明（`commands()`） |
 | `src/units/business/shell/domain.rs` | 纯领域分区入口（`shell`） |
 | `src/units/business/shell/domain/shell.rs` | `shell` 参数 / timeout / 命令长度解析、`ShellCall`、`ShellFacts` 与回执稳定码派生 |
-| `src/units/business/shell/commands.yaml` | `shell` 工具的命令声明（参数契约与 `tool: true`） |
+| `src/units/business/shell/commands.yaml` | `shell` 工具的命令声明（参数契约与 `agent: true`） |

@@ -150,7 +150,7 @@ impl Handle {
         Ok(state)
     }
 
-    /// 目的：把呈现层给的参数规整成建会话载荷（持久 agent 用 `agent`，内联临时 agent 用 `agents`）。
+    /// 目的：把呈现层给的参数规整成建会话载荷（持久 agent 用 `agent`，人类内联临时 agent 用 `agents`，可带完整系统工具清单）。
     pub(super) fn build_new_session(
         &self,
         args: &serde_json::Value,
@@ -162,6 +162,8 @@ impl Handle {
             .filter(|s| !s.is_empty())
             .map(str::to_string);
         let mut agents: Vec<crate::units::pure::registry_model::api::AgentMeta> = Vec::new();
+        let mut inline_tools: Vec<String> = Vec::new();
+        let allowed_tools = self.commands.agent_tool_ids();
         if let Some(arr) = args.get("agents").and_then(|v| v.as_array()) {
             for (i, a) in arr.iter().enumerate() {
                 let obj = a
@@ -202,6 +204,26 @@ impl Handle {
                     .unwrap_or("")
                     .trim()
                     .to_string();
+                if let Some(value) = obj.get("tools") {
+                    let list = value
+                        .as_array()
+                        .ok_or_else(|| format!("agents[{}].tools 必须是系统工具 id 数组", i))?;
+                    for item in list {
+                        let tool = item
+                            .as_str()
+                            .ok_or_else(|| format!("agents[{}].tools 只能包含字符串", i))?;
+                        if !allowed_tools.iter().any(|a| a == tool) {
+                            return Err(format!(
+                                "无此系统工具：{}（可选：{}）",
+                                tool,
+                                allowed_tools.join(" · ")
+                            ));
+                        }
+                        if !inline_tools.iter().any(|t| t == tool) {
+                            inline_tools.push(tool.to_string());
+                        }
+                    }
+                }
                 agents.push(AgentMeta::normalized(name, modules, model, chara, true));
             }
         }
@@ -215,7 +237,13 @@ impl Handle {
         }
         Ok(d::NewSession {
             agent,
-            tools: None,
+            // 人类内联临时 agent 的工具面就是用户给的完整清单（空 = 不开放系统工具）；
+            // 持久 agent 的清单从登记处视图取；agent 侧 create_session 由标准基座解析。
+            tools: if agents.is_empty() {
+                None
+            } else {
+                Some(inline_tools)
+            },
             agents,
             task: args
                 .get("task")

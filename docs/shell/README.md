@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：`shell` 工具命令声明（`commands.yaml`、`tool: true`、`boundary: fenced_process`）与参数 / timeout / 命令长度解析（`parse`）。
+- 管：`shell` 工具命令声明（`commands.yaml`、`agent: true`、`boundary: fenced_process`）与参数 / timeout / 命令长度解析（`parse`）。
 - 管：`ShellCall`、`ShellFacts`（cwd / 耗时 / 围栏准备 / 退出码 / 状态 / 截断）以及执行回执的稳定码解析（`did_run` / `status` / `exit_code` / `place_notes` / `shared_exec_note`）。
 - 不管：进程拉起、围栏安装、虚拟机 guest 执行（`sandbox` / `kernel` / `vm`）；产品无关 shell 库（`crates/shell`）；工具面装配与引擎分派（`agentloop`）。
 - 不管：模块工具进程编排与文件工具（`filetools` 是独立工具）。

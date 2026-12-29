@@ -9,7 +9,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     parallel: true
     params:
       query:
@@ -25,7 +26,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     parallel: true
     params:
       id:
@@ -43,7 +45,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     params:
       id:
         type: string

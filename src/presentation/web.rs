@@ -845,6 +845,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "models": faces.registry.models()?,
         "core": faces.registry.core_model()?,
         "agents": faces.registry.agents()?,
+        // 用户 agent 可自由组合的系统工具目录：由 commands.yaml 的 agent 表面派生。
+        "agent_tools": faces.registry.agent_tools()?,
         "settings": settings,
         "vault": faces.secrets.status(),
         // 本机 IO 并发准入的只读快照：计数、峰值与最近拒绝（设置页与诊断读它）。

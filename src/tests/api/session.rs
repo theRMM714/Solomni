@@ -122,11 +122,11 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
     let (_h, faces) = ops_with(vec![module_of("a"), module_of("b")], Vec::new());
     faces
         .registry
-        .upsert_agent("甲", &["a".to_string(), "b".to_string()], "", "", "")
+        .upsert_agent("甲", &["a".to_string(), "b".to_string()], "", "", "", &[])
         .expect("建 agent");
     faces
         .registry
-        .upsert_agent("乙", &["b".to_string()], "", "", "")
+        .upsert_agent("乙", &["b".to_string()], "", "", "", &[])
         .expect("建 agent");
     let picked: Vec<AgentMeta> = faces
         .registry
@@ -478,6 +478,51 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
         .expect("改配置");
     let (meta, _) = faces.history.open(&sid).expect("读回 meta");
     assert_eq!(meta.agents[0].chara, "会话里临时改的人设");
+}
+
+#[test]
+fn human_inline_temp_agent_carries_its_own_tool_list() {
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    let create = |name: &str, tools: Option<Vec<&str>>| {
+        let mut agent = serde_json::json!({ "name": "甲", "transient": true, "modules": ["a"] });
+        if let Some(tools) = tools {
+            agent["tools"] = serde_json::json!(tools);
+        }
+        faces.commands.execute(CommandCall {
+            id: "session_create".to_string(),
+            args: serde_json::json!({
+                "name": name,
+                "agents": [agent],
+                "sandbox": {"policy": "host"}
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+    };
+    let CommandResult::Done(v) =
+        create("w-inline-tools", Some(vec!["shell", "filetools_read"])).expect("建会话")
+    else {
+        panic!("建会话应同步完成");
+    };
+    let sid = v["sid"].as_str().expect("sid").to_string();
+    let (meta, _) = faces.history.open(&sid).expect("读 meta");
+    assert_eq!(
+        meta.spec.tools,
+        vec!["shell".to_string(), "filetools_read".to_string()],
+        "人类内联临时 agent 用请求里的完整工具清单"
+    );
+    // 没给 tools 也不回落 standard：用户没加就是没有。
+    let CommandResult::Done(v) = create("w-inline-empty", None).expect("建空工具会话") else {
+        panic!("建会话应同步完成");
+    };
+    let sid = v["sid"].as_str().expect("sid").to_string();
+    let (meta, _) = faces.history.open(&sid).expect("读 meta");
+    assert!(
+        meta.spec.tools.is_empty(),
+        "内联临时 agent 不继承标准基座工具"
+    );
+    let err = create("w-inline-bad", Some(vec!["ghost_tool"])).unwrap_err();
+    assert!(err.contains("无此系统工具"), "{err}");
 }
 
 /// 目的：工作区先于会话——动作面先落一个工作区，会话只加入它（名字不再自动开工作区）。

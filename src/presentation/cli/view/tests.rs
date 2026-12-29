@@ -22,8 +22,8 @@ use crate::units::business::llm::api::{ProbeOutcome, ShapeReport};
 use crate::units::business::transcript::api::{ContextUsage, LineView, ToolCallView};
 use crate::units::business::transcript::api::{DecisionAnswer, DecisionEnvelope, DecisionMessage};
 use crate::units::pure::registry_model::api::Agent;
-use crate::units::pure::registry_model::api::AgentView;
 use crate::units::pure::registry_model::api::ModelDraft;
+use crate::units::pure::registry_model::api::{AgentToolView, AgentView};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -314,10 +314,10 @@ impl RegistryOps for BrokenRegistry {
         Err("登记处坏了".into())
     }
     dead! {
-        providers() => Vec<ProviderView>, upsert_provider(&str, &str, &str) => (), remove_provider(&str) => bool,
+        agent_tools() => Vec<AgentToolView>, providers() => Vec<ProviderView>, upsert_provider(&str, &str, &str) => (), remove_provider(&str) => bool,
         models() => Vec<ModelView>, core_model() => Option<String>, upsert_model(ModelDraft) => (),
         remove_model(&str) => bool, set_core_model(&str) => bool, pick_agents(&[String]) => Vec<AgentView>,
-        upsert_agent(&str, &[String], &str, &str, &str) => (), remove_agent(&str) => bool,
+        upsert_agent(&str, &[String], &str, &str, &str, &[String]) => (), remove_agent(&str) => bool,
         set_settings(AppSettings) => (), discover_models(&str) => Vec<String>,
         probe_model_tools(&str) => ProbeOutcome, probe_request_shape(&str) => ShapeReport
     }
@@ -328,6 +328,7 @@ fn agent(modules: &[&str], model: Option<&str>) -> Agent {
         model: model.map(str::to_string),
         note: String::new(),
         chara: String::new(),
+        tools: Vec::new(),
     }
 }
 

@@ -248,10 +248,30 @@ pub(crate) fn agent_upsert_chara(
     note: &str,
     chara: &str,
 ) -> Result<(), String> {
+    agent_upsert_with_tools(core, name, modules, model, note, chara, &[])
+}
+
+/// 目的：登记一个带人设与系统工具清单的 agent（测试装配用）。
+pub(crate) fn agent_upsert_with_tools(
+    core: &mut Core,
+    name: &str,
+    modules: &[&str],
+    model: &str,
+    note: &str,
+    chara: &str,
+    tools: &[&str],
+) -> Result<(), String> {
     let roster = core.modules_handle().roster();
-    let modules: Vec<String> = modules.iter().map(|m| m.to_string()).collect();
-    core.registry_mut()
-        .agent_upsert(name, &modules, model, note, chara, &roster)
+    let allowed = core.commands_handle().agent_tool_ids();
+    let draft = crate::units::pure::registry_model::api::AgentDraft {
+        name: name.to_string(),
+        modules: modules.iter().map(|m| m.to_string()).collect(),
+        model: model.to_string(),
+        note: note.to_string(),
+        chara: chara.to_string(),
+        tools: tools.iter().map(|t| t.to_string()).collect(),
+    };
+    core.registry_mut().agent_upsert(&draft, &allowed, &roster)
 }
 
 pub(crate) fn core_with(modules: Vec<Module>, gateway: ScriptGateway) -> Core {

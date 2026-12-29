@@ -94,11 +94,15 @@ const sandbox = {
         ok: true,
         json: async () => ({
           modules: [{ id: "research", brief: "调研", runtimes: ["python", "ruby"] }],
-          providers: [], rejected: ["broken-mod"], agents: [], history: [],
+          providers: [], rejected: ["broken-mod"], agents: [], agent_tools: [], history: [],
           settings: { streaming: true, show_reasoning: true, llm_timeout_secs: 300, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '' },
+          agent_tools: [
+            { id: 'shell', group: 'shell', brief: '在会话沙箱里执行命令' },
+            { id: 'filetools_read', group: 'filetools', brief: '读取文件' },
+          ],
           agents: [
-            { name: 'standard', note: '标准工作 agent（默认）。', builtin: true },
-            { name: 'proxy', note: '带会话工具的核心代理。', builtin: true },
+            { name: 'standard', note: '标准工作 agent（默认）。', builtin: true, tools: ['shell', 'filetools_read'] },
+            { name: 'proxy', note: '带会话工具的核心代理。', builtin: true, tools: ['shell'] },
           ],
           // 工作区是一等实体：会话在某个工作区里开，工作台（版本化与否）由它定。
           bench_policies: {

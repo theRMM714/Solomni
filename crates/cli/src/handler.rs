@@ -86,7 +86,9 @@ mod tests {
             boundary: crate::commands::Boundary::InProcess,
             confirm: false,
             cli: Vec::new(),
-            tool: false,
+            human: true,
+            agent: false,
+            engine: false,
             visibility: "user".to_string(),
             runtime: crate::Runtime::None,
             schema: crate::schema::ToolSchema {

@@ -92,7 +92,7 @@ fn pick_agents_names_the_unknown_and_lists_the_rest() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .registry
-        .upsert_agent("甲", &["a".to_string()], "", "", "")
+        .upsert_agent("甲", &["a".to_string()], "", "", "", &[])
         .expect("建 agent");
     let picked = faces
         .registry
@@ -235,17 +235,28 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
         .commands
         .execute(CommandCall {
             id: "upsert_agent".to_string(),
-            args: serde_json::json!({ "name": "甲", "modules": ["a"], "chara": "登记处人设" }),
+            args: serde_json::json!({ "name": "甲", "modules": ["a"], "tools": ["shell", "filetools_read"], "chara": "登记处人设" }),
             caller: Caller::User,
             out: Output::Final,
         })
         .expect("登记 agent");
     let agents = faces.registry.agents().expect("读 agent");
-    assert!(agents.iter().any(|a| a.name == "甲"), "{:?}", agents);
+    let saved = agents.iter().find(|a| a.name == "甲").unwrap();
+    assert_eq!(saved.chara, "登记处人设", "动作面把 chara 交给登记处");
     assert_eq!(
-        agents.iter().find(|a| a.name == "甲").unwrap().chara,
-        "登记处人设",
-        "动作面把 chara 交给登记处"
+        saved.tools,
+        vec!["shell".to_string(), "filetools_read".to_string()],
+        "动作面保存用户选定的完整系统工具清单"
+    );
+    let bad = faces.commands.execute(CommandCall {
+        id: "upsert_agent".to_string(),
+        args: serde_json::json!({ "name": "坏工具", "modules": [], "tools": ["ghost_tool"] }),
+        caller: Caller::User,
+        out: Output::Final,
+    });
+    assert!(
+        bad.is_err() && bad.unwrap_err().contains("无此系统工具"),
+        "动作面必须拒绝不在 agent 工具目录里的 id"
     );
 
     // 命令面不再按调用者身份分叉：角色同样经统一分发器执行。

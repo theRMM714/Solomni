@@ -33,7 +33,7 @@ pub enum Runtime {
 }
 
 /// 目的：这条命令的**执行边界**：宿主可信进程内 / 必须经执行面起受围子进程 / 只由宿主 CLI 根前适配。
-/// 约束：与 `executor` 的落点正交；`tool: true` 的命令不许声明 `host_cli`，`fenced_process` 只给执行类工具。
+/// 约束：与 `executor` 的落点正交；`agent: true` 的命令不许声明 `host_cli`，`fenced_process` 必须是 agent 工具。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Boundary {
@@ -91,9 +91,14 @@ pub struct Command {
     /// 目的：完整说明（工具/动作沿用旧 desc；命令缺省用 brief）。
     #[serde(default)]
     pub desc: Option<String>,
-    /// 目的：这条命令是否进入工具总表。
+    /// 目的：人类表面（CLI / Web / 动作分发）能不能调用这条命令。
+    pub human: bool,
+    /// 目的：agent 表面（模型工具面与用户 agent 可选系统工具目录）能不能使用这条命令。
+    pub agent: bool,
+    /// 目的：引擎/策略注入的工具（工作台策略的 `work_*`、压缩回合的 `compact`、节点回报的 `submit_report`）；
+    /// 进入 agent 工具总表与授权面，但不由用户自由组合。
     #[serde(default)]
-    pub tool: bool,
+    pub engine: bool,
     /// 目的：工具是否声明可并发执行。
     #[serde(default)]
     pub parallel: bool,
@@ -201,11 +206,11 @@ impl CommandBook {
         &self.resources
     }
 
-    /// 目的：从同一份命令目录投影工具总表（条目 `tool: true`）。
+    /// 目的：从同一份命令目录投影可执行动作表（人类、agent 与内部协议工具共用参数校验与 schema）。
     pub fn toolbook(&self) -> crate::schema::ToolBook {
         let mut out = crate::schema::ToolBook::new();
         for cmd in &self.commands {
-            if !cmd.tool {
+            if !(cmd.agent || cmd.engine) {
                 continue;
             }
             out.insert(
@@ -218,6 +223,28 @@ impl CommandBook {
             );
         }
         out
+    }
+
+    /// 目的：用户 agent 可自由组合的系统工具（`agent: true`），按声明顺序。
+    /// 约束：工作台策略注入的 `work_*`、引擎注入的协议工具不在这份目录里。
+    pub fn agent_tools(&self) -> Vec<&Command> {
+        self.commands.iter().filter(|cmd| cmd.agent).collect()
+    }
+
+    /// 目的：进入 agent 工具总表的全部命令（`agent || engine`），按声明顺序。
+    pub fn tool_commands(&self) -> Vec<&Command> {
+        self.commands
+            .iter()
+            .filter(|cmd| cmd.agent || cmd.engine)
+            .collect()
+    }
+
+    /// 目的：agent 工具 id 清单（校验用户 agent 的 tools 用）。
+    pub fn agent_tool_ids(&self) -> Vec<String> {
+        self.agent_tools()
+            .into_iter()
+            .map(|c| c.name.clone())
+            .collect()
     }
 
     /// 目的：表自身的矛盾（空 = 一切正常）：装配期自检与覆盖门禁读它。

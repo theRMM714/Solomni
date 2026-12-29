@@ -24,6 +24,9 @@ commands:
       modules:
         type: array
         desc: 模块 id 数组（create）
+      tools:
+        type: array
+        desc: 系统工具 id 数组（create；完整清单，空 = 不开放系统工具）
       model:
         type: string
         desc: 默认模型 id（create）
@@ -35,7 +38,8 @@ commands:
         desc: 人设（create）
     cli:
     - agent
-    tool: false
+    human: true
+    agent: false
     visibility: user
   - name: provider
     group: provider
@@ -67,7 +71,8 @@ commands:
         desc: 密钥（add / key；具名旗 --api_key，省略 = 保留原密钥）
     cli:
     - provider
-    tool: false
+    human: true
+    agent: false
   - name: model
     group: model
     phase: core
@@ -105,7 +110,8 @@ commands:
         desc: 备注（add，可省略；吃光 provider 之后剩下的词）
     cli:
     - model
-    tool: false
+    human: true
+    agent: false
   - name: core
     group: model
     phase: core
@@ -120,7 +126,8 @@ commands:
     cli:
     - model
     - core
-    tool: false
+    human: true
+    agent: false
   - name: catalog_agents
     brief: 读取当前有效的 agent、模块与模型的公开登记信息（只读；agent 含人设 chara）。不返回密钥、真实私有路径或无关内容。
     desc: 读取当前有效的 agent、模块与模型的公开登记信息（只读；agent 含人设 chara）。不返回密钥、真实私有路径或无关内容。
@@ -129,7 +136,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     params:
       scope:
         type: string
@@ -147,7 +155,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       id:
         type: string
@@ -172,7 +181,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       id:
         type: string
@@ -189,7 +199,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       id:
         type: string
@@ -206,7 +217,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       id:
         type: string
@@ -251,7 +263,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       id:
         type: string
@@ -268,7 +281,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       id:
         type: string
@@ -285,7 +299,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       id:
         type: string
@@ -304,7 +319,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       id:
         type: string
@@ -316,14 +332,15 @@ commands:
     - model
     - probe-shape
   - name: upsert_agent
-    brief: 登记（或更新）一个 agent：名字 / 模块 / 默认模型 / 说明 / 人设。名字会成为沙箱目录名（校验更严）。
-    desc: 登记（或更新）一个 agent：名字 / 模块 / 默认模型 / 说明 / 人设。名字会成为沙箱目录名（校验更严）。
+    brief: 登记（或更新）一个 agent：名字 / 模块 / 系统工具 / 默认模型 / 说明 / 人设。名字会成为沙箱目录名（校验更严）。
+    desc: 登记（或更新）一个 agent：名字 / 模块 / 系统工具 / 默认模型 / 说明 / 人设；tools 是完整清单（空 = 不开放系统工具，没有缺省继承），id 必须来自 commands.yaml 里 agent 为 true 的条目。名字会成为沙箱目录名（校验更严）。
     group: agent
     phase: core
     executor: core
     boundary: in_process
     runtime: services
-    tool: false
+    human: true
+    agent: false
     params:
       name:
         type: string
@@ -333,6 +350,9 @@ commands:
       modules:
         type: array
         desc: 该 agent 具备的模块 id 数组（可空）
+      tools:
+        type: array
+        desc: 该 agent 的系统工具完整清单（可空；id 来自 commands.yaml 里 agent 为 true 的条目）
       model:
         type: string
         desc: 默认模型 id；留空 = 核心默认
@@ -352,7 +372,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: false
+    human: true
+    agent: false
     params:
       name:
         type: string
@@ -369,7 +390,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       streaming:
         type: boolean

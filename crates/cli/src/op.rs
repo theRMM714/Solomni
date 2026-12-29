@@ -56,9 +56,12 @@ pub struct Op {
     pub confirm: bool,
     /// 目的：CLI 路径（`solomni` 之后的词）；空 = 不投影到 CLI。
     pub cli: Vec<String>,
-    /// 目的：这条命令是否进入工具总表（工具/动作）。
-    #[allow(dead_code)]
-    pub tool: bool,
+    /// 目的：人类表面（CLI / Web / 动作分发）能不能调用。
+    pub human: bool,
+    /// 目的：agent 表面（模型工具面与用户 agent 可选系统工具目录）能不能使用。
+    pub agent: bool,
+    /// 目的：引擎/策略注入的工具（不进用户可选目录，但进工具总表与授权面）。
+    pub engine: bool,
     /// 目的：可见性：user / internal / local。
     pub visibility: String,
     /// 目的：要不要常驻运行时：`none` 的命令在装配核心后立即分派退出，不占视图盘、不起后台任务与常驻服务。
@@ -96,7 +99,9 @@ impl OpBook {
                 boundary: c.boundary,
                 confirm: c.confirm,
                 cli: c.cli.clone(),
-                tool: c.tool,
+                human: c.human,
+                agent: c.agent,
+                engine: c.engine,
                 visibility: c.visibility.clone(),
                 runtime: c.runtime,
                 schema: ToolSchema {
@@ -170,16 +175,17 @@ impl OpBook {
                     op.id
                 )),
             }
-            // 执行边界与工具面必须自洽：不能把仅宿主 CLI 的命令放进 model 工具面。
-            if op.tool && op.boundary == Boundary::HostCli {
+            // 执行边界与 agent 表面必须自洽：宿主 CLI 根前适配的命令不是模型工具；
+            // 受围进程工具必须在 agent 表面里，不能只留一个人类门面。
+            if (op.agent || op.engine) && op.boundary == Boundary::HostCli {
                 out.push(format!(
-                    "{} 是 host_cli 命令，不能声明 tool: true（它只能经宿主 CLI 根前适配）",
+                    "{} 是 host_cli 命令，不能声明 agent: true 或 engine: true（它只能经宿主 CLI 根前适配）",
                     op.id
                 ));
             }
-            if op.boundary == Boundary::FencedProcess && !op.tool {
+            if op.boundary == Boundary::FencedProcess && !op.agent {
                 out.push(format!(
-                    "{} 声明 fenced_process 但它不在工具面（tool: false）",
+                    "{} 声明 fenced_process 但它不是 agent 工具（agent: false）",
                     op.id
                 ));
             }

@@ -9,7 +9,7 @@ let btn, textInput, field, areaInput, selectInput, syncSelect, emptyHint;
 export function mount(root, deps) {
   ({ doc, state, ui, app } = deps);
   ({ btn, textInput, field, areaInput, selectInput, syncSelect, emptyHint } = ui);
-  Object.assign(root, { moduleById, moduleMatches, moduleChips, openModulePicker, cloneAgent, agentPreview, agentForm, openAgentEditor, openTempAgentSheet, openRegistryAgentPicker, agentCard });
+  Object.assign(root, { moduleById, moduleMatches, moduleChips, openModulePicker, toolById, toolMatches, toolChips, openToolPicker, cloneAgent, agentPreview, agentForm, openAgentEditor, openTempAgentSheet, openRegistryAgentPicker, agentCard });
 }
 function moduleById(id) {
   return state.modules.find((m) => m.id === id);
@@ -153,12 +153,155 @@ function openModulePicker(opts) {
   }, true);
 }
 
+/** 系统工具目录：来自 /api/state 的 agent_tools（由 commands.yaml 的 agent 表面派生）。 */
+function toolById(id) {
+  return (state.agent_tools || []).find((t) => t.id === id);
+}
+
+/** 只匹配工具名字（id）与简介（brief）。 */
+function toolMatches(t, q) {
+  const terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return true;
+  const id = String(t.id || '').toLowerCase();
+  const brief = String(t.brief || '').toLowerCase();
+  return terms.every((x) => id.indexOf(x) >= 0 || brief.indexOf(x) >= 0);
+}
+
+/** 已选系统工具的 chips；返回 { node, render }。disabled = 只读。 */
+function toolChips(opts) {
+  const o = opts || {};
+  const box = doc.createElement('div');
+  box.className = 'mod-chips' + (o.disabled ? ' readonly' : '');
+  function current() { return (o.selected ? o.selected() : []).slice(); }
+  function commit(ids) {
+    if (o.onChange) o.onChange(ids.slice());
+    render();
+  }
+  function render() {
+    box.innerHTML = '';
+    const ids = current();
+    if (!ids.length) {
+      const empty = doc.createElement('span');
+      empty.className = 'mod-chips-empty';
+      empty.textContent = o.emptyText || '（还没有系统工具）';
+      box.appendChild(empty);
+    }
+    for (const id of ids) {
+      const t = toolById(id);
+      const chip = doc.createElement('span');
+      chip.className = 'mod-chip' + (t ? '' : ' is-orphan');
+      const label = doc.createElement('span');
+      label.className = 'mod-chip-label';
+      label.textContent = id + (t ? '' : '（已不在可选用目录）');
+      if (t && t.brief) chip.dataset.tip = t.brief;
+      chip.appendChild(label);
+      if (!o.disabled) {
+        const x = doc.createElement('button');
+        x.type = 'button'; x.className = 'mod-chip-x';
+        x.setAttribute('aria-label', '移除 ' + id);
+        x.dataset.tip = '移除 ' + id;
+        x.appendChild(ui.icon('close'));
+        x.onclick = () => commit(ids.filter((xid) => xid !== id));
+        chip.appendChild(x);
+      }
+      box.appendChild(chip);
+    }
+    if (!o.disabled) {
+      const add = doc.createElement('button');
+      add.type = 'button'; add.className = 'mod-add';
+      add.textContent = '+ 添加系统工具';
+      add.onclick = () => openToolPicker({ selected: ids, title: '添加系统工具', onDone: commit });
+      box.appendChild(add);
+    }
+  }
+  render();
+  return { node: box, render };
+}
+
+/** 系统工具选择弹层：上方「已加入」始终可见且不参与搜索；下方「可选」可搜索；点卡片切换。 */
+function openToolPicker(opts) {
+  const o = opts || {};
+  const catalog = state.agent_tools || [];
+  const picked = new Set(o.selected || []);
+  ui.openModalLayer(o.title || '添加系统工具', (c) => {
+    const search = textInput('关键字（只匹配名字与简介）');
+    const addedTitle = doc.createElement('div'); addedTitle.className = 'mod-pick-title';
+    const availTitle = doc.createElement('div'); availTitle.className = 'mod-pick-title';
+    const addedList = doc.createElement('div'); addedList.className = 'mod-grid';
+    const availList = doc.createElement('div'); availList.className = 'mod-grid';
+    function ordered() {
+      const out = catalog.map((t) => t.id).filter((id) => picked.has(id));
+      for (const id of picked) if (out.indexOf(id) < 0) out.push(id);
+      return out;
+    }
+    function toolOf(id) {
+      return catalog.find((t) => t.id === id) || { id, brief: '（已不在可选用目录）', missing: true };
+    }
+    function tile(t, isAdded) {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'mod-tile' + (isAdded ? ' is-added' : '') + (t.missing ? ' is-orphan' : '');
+      b.setAttribute('aria-pressed', isAdded ? 'true' : 'false');
+      b.dataset.tip = (isAdded ? '点击移除：' : '点击加入：') + t.id + (t.brief ? '——' + t.brief : '');
+      const head = doc.createElement('span'); head.className = 'mod-tile-head';
+      const id = doc.createElement('span'); id.className = 'mod-tile-id'; id.textContent = t.id;
+      const mark = doc.createElement('span'); mark.className = 'mod-tile-mark';
+      mark.appendChild(ui.icon(isAdded ? 'check' : 'plus'));
+      head.appendChild(id); head.appendChild(mark);
+      const brief = doc.createElement('span'); brief.className = 'mod-tile-brief'; brief.textContent = t.brief || '';
+      b.appendChild(head); b.appendChild(brief);
+      b.onclick = () => {
+        if (isAdded) picked.delete(t.id); else picked.add(t.id);
+        render();
+      };
+      return b;
+    }
+    function render() {
+      const chosen = ordered();
+      const chosenSet = new Set(chosen);
+      addedTitle.textContent = '已加入（' + chosen.length + '）';
+      addedList.innerHTML = '';
+      if (!chosen.length) addedList.appendChild(emptyHint('（还没有加入系统工具）'));
+      else for (const id of chosen) addedList.appendChild(tile(toolOf(id), true));
+      const shown = catalog.filter((t) => !chosenSet.has(t.id) && toolMatches(t, search.value));
+      availTitle.textContent = '可选（' + shown.length + '）';
+      availList.innerHTML = '';
+      if (!shown.length) {
+        const q = String(search.value || '').trim();
+        availList.appendChild(emptyHint(!catalog.length
+          ? '（没有可选的系统工具）'
+          : (!q && chosenSet.size >= catalog.length
+            ? '（系统工具都已加入）'
+            : '（没有匹配的可选系统工具）')));
+      } else {
+        for (const t of shown) availList.appendChild(tile(t, false));
+      }
+    }
+    search.addEventListener('input', render);
+    const addedSec = doc.createElement('div'); addedSec.className = 'mod-pick-section';
+    addedSec.appendChild(addedTitle); addedSec.appendChild(addedList);
+    const availSec = doc.createElement('div'); availSec.className = 'mod-pick-section';
+    availSec.appendChild(availTitle); availSec.appendChild(availList);
+    c.body.appendChild(addedSec);
+    c.body.appendChild(field('搜索可选系统工具', search));
+    c.body.appendChild(availSec);
+    const actions = doc.createElement('div'); actions.className = 'wf-inline';
+    const cancel = btn('取消', 'btn'); cancel.onclick = c.close;
+    const ok = btn('确定', 'btn btn-primary');
+    ok.onclick = () => { const ids = ordered(); c.close(); if (o.onDone) o.onDone(ids); };
+    actions.appendChild(cancel); actions.appendChild(ok);
+    c.body.appendChild(actions);
+    render();
+    if (typeof search.focus === 'function') search.focus();
+  }, true);
+}
 /* ---------- agent 编辑：设置页 / 向导临时 agent 共用 ---------- */
 function cloneAgent(a) {
   const x = a || {};
   return {
     name: x.name || '',
     modules: (x.modules || []).slice(),
+    tools: (x.tools || []).slice(),
     model: x.model || '',
     chara: x.chara || '',
     note: x.note || '',
@@ -175,7 +318,7 @@ function agentPreview(a) {
   return '';
 }
 
-/** agent 表单：名字 / 人设 / 模块 chips / 模型 / 说明。锁定项用于“登记处 agent 只改本会话模型”。 */
+/** agent 表单：名字 / 人设 / 模块 chips / 系统工具 chips / 模型 / 说明。锁定项用于只读场景。 */
 function agentForm(opts) {
   const o = opts || {};
   const draft = o.draft;
@@ -200,6 +343,11 @@ function agentForm(opts) {
       }
     },
   });
+  const tools = toolChips({
+    selected: () => draft.tools,
+    disabled: !!o.lockedTools,
+    onChange: (ids) => { draft.tools = ids; },
+  });
   const modelSel = selectInput(app.modelOptions(draft.model || '', true), draft.model || '');
   modelSel.addEventListener('change', () => { draft.model = modelSel.value; });
   const noteIn = textInput('说明（给人看的一句话，可选）');
@@ -209,9 +357,10 @@ function agentForm(opts) {
   box.appendChild(field(o.lockedName ? '名字（只读）' : '名字', nameIn));
   box.appendChild(field('人设 / 身份', charaIn));
   box.appendChild(field('模块（能力）', chips.node));
+  box.appendChild(field('系统工具（agent 可调用的命令）', tools.node));
   box.appendChild(field('默认模型（空 = 核心默认）', modelSel));
   box.appendChild(field('说明', noteIn));
-  return { node: box, draft, syncModels, nameIn, charaIn, chipNode: chips.node };
+  return { node: box, draft, syncModels, nameIn, charaIn, chipNode: chips.node, toolNode: tools.node };
 }
 
 /** 设置页的 agent 新建 / 编辑（写登记处）。 */
@@ -239,6 +388,7 @@ function openAgentEditor(opts) {
         await c.mutate('upsert_agent', {
           name,
           modules: draft.modules.slice(),
+          tools: draft.tools.slice(),
           model: draft.model || undefined,
           note: draft.note.trim(),
           chara: draft.chara.trim(),
@@ -265,6 +415,7 @@ function openTempAgentSheet(opts) {
       draft,
       lockedName: !!o.lockedName,
       lockedModules: !!o.lockedModules,
+      lockedTools: !!o.lockedTools,
       lockedChara: !!o.lockedChara,
     });
     c.body.appendChild(form.node);
@@ -288,6 +439,7 @@ function openTempAgentSheet(opts) {
           await c.mutate('upsert_agent', {
             name,
             modules: draft.modules.slice(),
+            tools: draft.tools.slice(),
             model: draft.model || undefined,
             note: draft.note.trim(),
             chara: draft.chara.trim(),
@@ -344,6 +496,7 @@ function openRegistryAgentPicker(opts) {
           if (o.onPick) o.onPick(cloneAgent({
             name: a.name,
             modules: (a.modules || []).slice(),
+            tools: (a.tools || []).slice(),
             model: a.model || '',
             chara: a.chara || '',
             note: a.note || '',
@@ -384,6 +537,11 @@ function agentCard(a, handlers) {
   const mods = doc.createElement('div'); mods.className = 'agent-mods';
   mods.textContent = (a.modules && a.modules.length ? a.modules.join(' + ') : '（无模块）') + ' · 模型 ' + (a.model || '（核心默认）');
   main.appendChild(mods);
+  if (Array.isArray(a.tools)) {
+    const tline = doc.createElement('div'); tline.className = 'agent-mods';
+    tline.textContent = '系统工具：' + (a.tools.length ? a.tools.join(' + ') : '（无）');
+    main.appendChild(tline);
+  }
   if (a.why) { const why = doc.createElement('div'); why.className = 'wf-why'; why.textContent = a.why; main.appendChild(why); }
   const acts = doc.createElement('div'); acts.className = 'wf-inline';
   if (a.transient && h.onSave) {

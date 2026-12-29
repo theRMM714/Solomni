@@ -57,7 +57,7 @@ data/runtimes/<id>/<version>/
 - 来源：本地目录、本地归档（zip / tar / tar.gz / tgz / tar.zst / tzst / tar.xz / txz）或 https 归档 URL。解包复用 kernel 的解包机制；`--sha256` / `sha256` 只校验来源归档文件，目录来源不能填。解包后的包根可以在压缩包顶层（唯一包装目录），但 `package.yaml` 的 id/version 仍须与目标目录一致。`install.json` 的 `sha256` 是安装内容树（相对路径 + 文件内容，不含 install.json）的自算指纹。
 - 幂等与冲突：同 id+version 且已装内容指纹与来源内容指纹相同 = 成功且不改动（`status: unchanged`）；同 id+version 不同内容 = 拒绝（先卸载再装）；同 id 的其他版本可以并存；没有 `install.json` 的手工投放仍可列、可删（列表标 `manual`）。
 - 占用按能力级保守判定：在世会话（落盘 `run = active`，跨进程也读；正在启动/补编的一并被算入）用到的能力、`Ready` 的常驻服务与已启用的常驻服务用到的能力、以及经 `requires` 的传递闭包。被占用时拒绝卸载并逐一点名（会话「名字」/常驻服务 module/name）；写入侧同 id+version 冲突也点名。停止/归档会话的 `sandbox.pins` 只作 warning，不阻止卸载。
-- 用户入口：CLI `runtime list` / `runtime install <来源> [--sha256 HEX] [--yes]` / `runtime remove <id> <version> [--yes]`（`--yes` 前只给计划预览，退出码 2）；Web 设置中心「运行包」页与 `GET /api/runtimes`、`POST /api/runtimes/install`、`POST /api/runtimes/remove`。这些命令 `tool: false`——不进模型工具表，模型不能装卸。
+- 用户入口：CLI `runtime list` / `runtime install <来源> [--sha256 HEX] [--yes]` / `runtime remove <id> <version> [--yes]`（`--yes` 前只给计划预览，退出码 2）；Web 设置中心「运行包」页与 `GET /api/runtimes`、`POST /api/runtimes/install`、`POST /api/runtimes/remove`。这些命令 `human: true, agent: false`——不进模型工具表，模型不能装卸。
 
 ## 示例
 - `kind: prefix`（缺省）的最小清单：

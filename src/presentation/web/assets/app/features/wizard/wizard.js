@@ -596,6 +596,7 @@ async function openWizard(wsOrDraft) {
         body.agents = [{
           name: nm,
           modules: mods,
+          tools: (picked.tools || []).slice(),
           model: picked.model || undefined,
           chara: (picked.chara || '').trim(),
         }];

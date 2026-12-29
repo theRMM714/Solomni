@@ -2,7 +2,7 @@
  * 结构审查·工具用法事实源：内置工具的调用用法只在各单元 commands.yaml，不在提示词、locale 或工具文档里另抄一份。
  * 判据：① 全部文档 / 提示词 / locale 不出现补丁语法与 solomni filetools 的具体子命令 / 旗语；
  *   ② 提示词只保留通用调用旗标（--help / --schema / --json / --all），不出现 filetools 用法；
- *   ③ 工具/契约文档不出现 commands.yaml 里 tool: true 命令的参数旗标（通用旗标除外）。
+ *   ③ 工具/契约文档不出现 commands.yaml 里 agent: true 命令的参数旗标（通用旗标除外）。
  * 模块工具仍在各自 module.yaml；这里只守内置工具，不把模块声明搬进 commands.yaml。
  */
 "use strict";
@@ -75,7 +75,7 @@ function toolFlags(root) {
     for (const line of fs.readFileSync(path.join(root, f), "utf8").split(/\r?\n/)) {
       const head = line.match(/^  - name: (\S+)/);
       if (head) { finish(); cmd = head[1]; isTool = false; inParams = false; params = []; continue; }
-      if (/^    tool:\s*true\s*$/.test(line)) isTool = true;
+      if (/^    agent:\s*true\s*$/.test(line)) isTool = true;
       if (/^    params:\s*$/.test(line)) { inParams = true; continue; }
       if (inParams && /^    [A-Za-z0-9_-]+:/.test(line)) { inParams = false; }
       if (inParams) {

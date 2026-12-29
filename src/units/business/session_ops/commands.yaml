@@ -5,7 +5,7 @@ commands:
     brief: 建一场工作（选已存 agent 或内联临时 agent，加本次需求与执行环境等人类决定）
     desc: |
       人类经 CLI / Web 建会话：用 agent 选一个内置/已存 agent（standard / proxy 或用户 agent），
-      或用 agents 内联一个标准预设临时 agent（可带模块）；
+      或用 agents 内联一个临时 agent（可带模块与系统工具；tools 是完整清单，空 = 不开放系统工具）；
       执行环境、权限、工作区、工作树与约定文档由这里决定；会话建好后由发送消息推进。
       会话落在父会话 children/ 下、与父共用 work/；创建失败不留半成品。
     group: session
@@ -13,7 +13,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: false
+    human: true
+    agent: false
     params:
       agent:
         type: string
@@ -21,8 +22,8 @@ commands:
       agents:
         type: array
         desc: |
-          内联临时 agent 数组（标准预设 + 模块）：{"name":"新名字","modules":["模块id"],"model":"模型id","chara":"人设"}；
-          modules 可省略或为空：零模块 agent 经 shell / CLI 读写文件；chara 可省略；**model 填模型 id**。
+          内联临时 agent 数组：{"name":"新名字","modules":["模块id"],"tools":["系统工具id"],"model":"模型id","chara":"人设"}；
+          modules / tools 可省略或为空（空 = 不开放对应能力）；chara 可省略；**model 填模型 id**。
           与 agent 二选一。
       task:
         type: string
@@ -71,7 +72,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     params:
       agents:
         type: array
@@ -111,7 +113,8 @@ commands:
     cli:
     - session
     - diagnose
-    tool: false
+    human: true
+    agent: false
   - name: explain
     group: session
     phase: core
@@ -138,7 +141,8 @@ commands:
     cli:
     - session
     - explain
-    tool: false
+    human: true
+    agent: false
   - name: compact
     brief: 压缩上下文：把较早的内容写成一份 summary（此后不再发给模型，但用户仍可查看；保留段与之后的新内容不参与）。仅用于系统发起的压缩回合。
     desc: 压缩上下文：把较早的内容写成一份 summary（此后不再发给模型，但用户仍可查看；保留段与之后的新内容不参与）。仅用于系统发起的压缩回合。
@@ -147,7 +151,9 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
+    engine: true
     params:
       summary:
         type: string
@@ -169,7 +175,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -199,7 +206,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     params:
       targets:
         type: array
@@ -237,7 +245,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     params:
       session_id:
         type: string
@@ -264,7 +273,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     params:
       session_id:
         type: string
@@ -293,7 +303,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: false
+    agent: true
     params:
       session_id:
         type: string
@@ -323,7 +334,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -345,7 +357,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -366,7 +379,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -388,7 +402,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -411,7 +426,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -437,7 +453,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -469,7 +486,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -493,7 +511,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -517,7 +536,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -541,7 +561,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -574,7 +595,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -604,7 +626,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       upload_id:
         type: string
@@ -630,7 +653,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       upload_id:
         type: string
@@ -647,7 +671,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       upload_id:
         type: string
@@ -671,7 +696,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       upload_id:
         type: string
@@ -688,7 +714,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string
@@ -710,7 +737,8 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    human: true
+    agent: false
     params:
       session_id:
         type: string

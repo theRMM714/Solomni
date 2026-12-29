@@ -408,7 +408,7 @@ fn run_system(
 }
 
 /// 目的：转录相命令的业务分派：参数已经按声明校验过，这里只把上下文交给固定 handler 注册表。
-/// 约束：专门 handler 优先；其余 `tool: true` 命令走通用 runtime 动作分发。查不到就是装配漏了。
+/// 约束：专门 handler 优先；其余人类/agent 表面命令走通用 runtime 动作分发。查不到就是装配漏了。
 fn dispatch(
     faces: &Faces,
     system: &(dyn System + 'static),
@@ -849,7 +849,9 @@ pub(crate) fn tool_op(module: &Module, name: &str, decl: &ToolDecl) -> Op {
         boundary: solomni_cli::Boundary::FencedProcess,
         confirm: false,
         cli: Vec::new(),
-        tool: false,
+        human: true,
+        agent: true,
+        engine: false,
         visibility: "user".to_string(),
         // 模块工具真要起被围栏的进程：一律按需要常驻运行时处理。
         runtime: Runtime::Services,

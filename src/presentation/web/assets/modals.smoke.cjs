@@ -94,6 +94,7 @@ const sandbox = {
           providers: [{ id: "p1", base_url: "http://x" }],
           models: [{ id: "m1", name: "M", api_model: "m", provider: "p1", note: "", tools: "standard", context: 32000, is_core: true }],
           agents: [],
+          agent_tools: [{ id: 'shell', group: 'shell', brief: '执行命令' }],
           settings: { streaming: true, show_reasoning: true, llm_timeout_secs: 300, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '', max_guests: 2, sandbox: { machine: { windows: { write_acl: false } } } },
           history: [],
         }),

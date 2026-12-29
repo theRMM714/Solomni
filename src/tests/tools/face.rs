@@ -1076,7 +1076,7 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
         "work_*".to_string(),
         "ghost_tool".to_string(),
     ];
-    let injected = ["set_settings".to_string(), "ghost_injected".to_string()];
+    let injected = ["submit_report".to_string(), "ghost_injected".to_string()];
     let face = assemble(FaceInput {
         workspace_name: None,
         mode_tools: &mode,
@@ -1089,7 +1089,7 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
         policy: None,
         workspace_params: &params,
     });
-    for id in ["shell", "set_settings"] {
+    for id in ["shell", "submit_report"] {
         assert!(face.allowed.iter().any(|x| x == id), "应在面里：{}", id);
     }
     for id in ["work_commit", "ghost_tool", "ghost_injected"] {

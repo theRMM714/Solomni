@@ -13,7 +13,7 @@ fn cli_session_creation_goes_through_the_action_table() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .registry
-        .upsert_agent("甲", &["a".to_string()], "", "", "")
+        .upsert_agent("甲", &["a".to_string()], "", "", "", &[])
         .expect("建 agent");
     let picked = cli::pick_agents(&faces, &["甲".to_string()]).expect("点名");
     let sid = cli::create_session_action(
@@ -56,7 +56,7 @@ fn cli_can_create_a_session_without_a_worktree() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .registry
-        .upsert_agent("甲", &["a".to_string()], "", "", "")
+        .upsert_agent("甲", &["a".to_string()], "", "", "", &[])
         .expect("建 agent");
     let picked = cli::pick_agents(&faces, &["甲".to_string()]).expect("点名");
     let sid = cli::create_session_action(
@@ -99,7 +99,7 @@ fn cli_session_creation_carries_the_external_root_through_the_action_table() {
     let faces = crate::presentation::faces::Faces::from_handle(&handle);
     faces
         .registry
-        .upsert_agent("甲", &["a".to_string()], "", "", "")
+        .upsert_agent("甲", &["a".to_string()], "", "", "", &[])
         .expect("建 agent");
     let picked = cli::pick_agents(&faces, &["甲".to_string()]).expect("点名");
     let sid = cli::create_session_action(
@@ -137,7 +137,7 @@ fn cli_takes_the_backend_derived_session_name() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .registry
-        .upsert_agent("甲", &["a".to_string()], "", "", "")
+        .upsert_agent("甲", &["a".to_string()], "", "", "", &[])
         .expect("建 agent");
     let picked = cli::pick_agents(&faces, &["甲".to_string()]).expect("点名");
     let sid = cli::create_session_action(
@@ -188,7 +188,7 @@ fn pick_agents_names_the_unknown_with_builtin_options() {
 
     faces
         .registry
-        .upsert_agent("甲", &["a".to_string()], "", "", "")
+        .upsert_agent("甲", &["a".to_string()], "", "", "", &[])
         .expect("建 agent");
     let picked = cli::pick_agents(&faces, &["甲".to_string()]).expect("点名成功");
     assert_eq!(picked.len(), 1);

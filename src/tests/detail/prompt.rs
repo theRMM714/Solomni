@@ -265,13 +265,13 @@ fn shared_segments_never_name_a_tool() {
 
 /// 目的：**工具描述只描述自身**——不点名其它命令/工具 id，不承载编排步骤。
 /// 编排提示（先后顺序、冲突处置、工具选择）写在身份说明与任务提示词里。
-/// 判据：`tool: true` 条目的 brief 与有效 desc 按词边界扫全部命令 id；除自身外零命中。
+/// 判据：agent 工具目录条目的 brief 与有效 desc 按词边界扫全部命令 id；除自身外零命中。
 #[test]
 fn tool_descriptions_only_name_themselves() {
     let book = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
     let ids: Vec<&str> = book.commands().iter().map(|c| c.name.as_str()).collect();
     let mut leaks: Vec<String> = Vec::new();
-    for cmd in book.commands().iter().filter(|c| c.tool) {
+    for cmd in book.tool_commands() {
         let desc = cmd.desc.as_deref().unwrap_or(cmd.brief.as_str());
         for (field, text) in [("brief", cmd.brief.as_str()), ("desc", desc)] {
             for other in &ids {
