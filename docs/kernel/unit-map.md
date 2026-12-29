@@ -73,10 +73,10 @@
 | `crates/kernel/src/kernel/detail/unpack.rs` | 归档解包机制（门面）：tar / tar.gz / tar.zst / tar.xz / zip 解到目录，支持 strip 与宽容链接；权限位与软链在 `crates/kernel/src/kernel/detail/unpack/{windows,unix}.rs` |
 | `crates/kernel/src/kernel/detail/unpack/windows.rs` | `unpack` 的 Windows 后端：不设 Unix 权限位；软链按目录 / 文件分开建 |
 | `crates/kernel/src/kernel/detail/unpack/unix.rs` | `unpack` 的非 Windows 后端：还原归档权限位与 Unix 软链 |
-| `crates/kernel/src/kernel/detail/process.rs` | 外部进程执行机制（门面）：守门进程、stdin 送参、隐秘字段 env 注入、超时/取消杀树与一次性 shell，把守门回报翻成回执说明；另含宿主程序跑到底的 `run_to_end`，单元里跑外部程序只经它；平台实现在 `crates/kernel/src/kernel/detail/process/{windows,unix}.rs` |
-| `crates/kernel/src/kernel/detail/process/windows.rs` | `process` 的 Windows 后端：容器围栏准备、Job Object 收树与 PowerShell shell |
+| `crates/kernel/src/kernel/detail/process.rs` | 外部进程执行机制（门面）：守门进程、stdin 送参、隐秘字段 env 注入、超时/取消杀树与一次性 shell，把守门回报翻成回执说明；平台 shell 规则由 `solomni-shell` 提供；另含宿主程序跑到底的 `run_to_end`，单元里跑外部程序只经它；平台实现在 `crates/kernel/src/kernel/detail/process/{windows,unix}.rs` |
+| `crates/kernel/src/kernel/detail/process/windows.rs` | `process` 的 Windows 后端：容器围栏准备、Job Object 收树；PowerShell 程序选择与临时脚本由 `solomni-shell` 提供，本文件只做执行与错误回执映射 |
 | `crates/kernel/src/kernel/detail/process/windows/tests.rs` | Windows 解释器解析的纯用例：真 pwsh / 应用执行别名 / 缺失三态，以及显式覆盖优先（`#[cfg(test)] mod tests;` 指向） |
-| `crates/kernel/src/kernel/detail/process/unix.rs` | `process` 的非 Windows 后端：进程组收树与 `sh -c` shell |
+| `crates/kernel/src/kernel/detail/process/unix.rs` | `process` 的非 Windows 后端：进程组收树与 `sh -c` 外层；解释器选择文案在 `solomni-shell` |
 | `crates/kernel/src/kernel/detail/process/tests.rs` | 进程适配器的真实契约用例：真起进程、真收输出、真判退出码与平台分支（`#[cfg(test)] mod tests;` 指向） |
 | `crates/kernel/src/kernel/detail/reveal.rs` | 拉起宿主文件管理器定位到目录（fire-and-forget）：前置判存在且是目录、命令参数拼装（程序名取平台事实 `FOLDER_OPENER`）、拉起不看退出码；收尸语义取 `CHILD_REAP_NEEDED`（Unix 线程收尸）；对外经 `api::reveal` |
 | `crates/kernel/src/kernel/detail/procs/tests.rs` | 进程账与回收的契约用例：登记/注销、存活探测、父死子亡的分平台接线（`#[cfg(test)] mod tests;` 指向） |
