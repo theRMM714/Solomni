@@ -435,9 +435,9 @@ pub(crate) fn module_tools_are_concurrent_only_when_declared() {
         // 手工补一件模块工具要同时进两面（声明面判在场、放行面判放行）。
         t.face.allowed.push("m0.scan".to_string());
         t.face.declared.push("m0.scan".to_string());
-        let svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+        let svc: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
             test_tools_svc_with(runner, Arc::new(NoFenceHost));
-        t.exec = crate::units::business::tools::api::host_sandbox(svc);
+        t.exec = crate::units::business::sandbox::api::host_sandbox(svc);
         m
     }
     let prompts = test_prompts();

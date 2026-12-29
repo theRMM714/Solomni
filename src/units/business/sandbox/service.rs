@@ -1,7 +1,10 @@
-//! 目的：沙箱注册表——按策略 id 找实现，并把声明翻成事实。
-//! 管：`SandboxPolicies`（登记、查找、事实、就绪与自带能力、开执行句柄）。
+//! 目的：沙箱注册表与执行服务——按策略 id 找实现、把声明翻成事实，并持有宿主执行端口。
+//! 管：`SandboxPolicies`（登记、查找、事实、就绪与自带能力、开执行句柄）、`exec`（执行服务）与 `fence`（围栏裁决）。
 //! 不管：策略内部怎么算（实现方）；会话怎么建（`work`）。
 //! 联动：组合根在装配期登记；消费方只经本单元的 `api` 取。
+
+pub mod exec;
+pub mod fence;
 
 use crate::units::business::sandbox::domain::decl::SandboxDecl;
 use crate::units::business::sandbox::domain::exec::Sandbox;

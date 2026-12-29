@@ -30,7 +30,7 @@
 | `src/mini/filetools.rs` | solomni-mini 复用产品 filetools 单元原 api / service 的模块包装（同一份实现，不复制命令或文案） |
 | `src/main.rs` | 组合根：启动形态、产品根规范化、基础工具链 → 启动相命令（有 `flags.command` 就地执行后退出）→ 启动对账与围栏能力报告 → Windows 首次授权 → 经 `entry::assembly` 装配各单元 → 交给 CLI 或 Web；执行环境在创建会话时选，本层不设全局要求 |
 | `src/entry/probes.rs` | 内部协议探针的入口：导出围栏环境与验证、出站 HTTPS、解归档、guest 虚拟根构建、路由目录、本机能力清单 |
-| `src/entry/probes/capabilities.rs` | 探针：`--print-host-capabilities`（「本机围栏」策略此刻声明的能力，一行一个稳定 id；判据在 `tools::api::host_capabilities`，界面读同一份） |
+| `src/entry/probes/capabilities.rs` | 探针：`--print-host-capabilities`（「本机围栏」策略此刻声明的能力，一行一个稳定 id；判据在 `sandbox::api::host_capabilities`，界面读同一份） |
 | `src/entry/probes/fence.rs` | 探针：`--print-fence-env` / `--fence-verify`（围栏环境与机制验证） |
 | `src/entry/probes/https.rs` | 探针：`--https-check`（出站 HTTPS） |
 | `src/entry/probes/routes.rs` | 探针：`--print-routes`（HTTP 路由目录） |

@@ -58,7 +58,7 @@ fn fence_reach_for_external_harness() {
         root.join("state"),
         AclStep::NotApplicable,
     );
-    let fence = crate::units::business::tools::api::plan_standalone(&module, None, None);
+    let fence = crate::units::business::sandbox::api::plan_standalone(&module, None, None);
     let policy = FenceRunPolicy {
         require_fs: true,
         allow_degraded: false,

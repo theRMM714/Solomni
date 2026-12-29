@@ -17,8 +17,8 @@
 ## 入站契约与状态归属
 
 - 入站面：`api`——`Area` / `Bench` / `ModuleAccess` / `Benches` / `WorkRoots` / `WorkFiles` / `AreaUsage` / `WorkUsage` / `safe_file_name` / `WORKIGNORE` / `Rules` / `BenchPolicy` / `FenceRequirement` / `SharedAccess` / `BenchPolicies` / `Policies` / `BenchPlan` / `BenchDriver` / `PlanRequest` / `BatchDone` / `SHARED_TOOLS` / `VERSION_READ_TOOLS` / `VERSIONS_CAP` / `VERSIONED_POLICY` / `PLAIN_POLICY` / `policy_for_worktree` / `supports_versions`。
-- 本单元**无状态、无 IO**：只有形状与 trait；策略与实现都在别的单元（`src/units/business/versions/service/policies.rs`、`workspace`、`src/units/business/tools/domain/fence.rs`）。
-- **寻址判定仍在，文件工具不再经它**：`Bench::resolve` / `can_read` / `can_write` 仍是工作台契约与测试对象；模型侧的文件读写改由 shell 里的 `solomni filetools` 完成，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担（`src/units/business/tools/domain/fence.rs`）。
+- 本单元**无状态、无 IO**：只有形状与 trait；策略与实现都在别的单元（`src/units/business/versions/service/policies.rs`、`workspace`、`src/units/business/sandbox/domain/fence.rs`）。
+- **寻址判定仍在，文件工具不再经它**：`Bench::resolve` / `can_read` / `can_write` 仍是工作台契约与测试对象；模型侧的文件读写改由 shell 里的 `solomni filetools` 完成，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担（`src/units/business/sandbox/domain/fence.rs`）。
 - 为什么单独成一个单元：`tools` 派生围栏与环境要认工作面，`agentloop` 要持 `Bench` 与策略，`versions` 与 `workspace` 要实现策略与布局；放在 `mechanism` 的独立契约单元后，各方都只指向它。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）

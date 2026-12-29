@@ -1,7 +1,7 @@
 //! 目的：成员回合里的工具循环——声明面 → 放行判定 → 并发调度 → 执行（回报 / shell / 模块外部 / 核心自有）→ 回填。
 //! 管：只认 MemberTools（这一回合的工具面）；策略（放行表、并发调度）在这里。
 //! 不管：模型调用（在 llm / session 端口后）；工具机制本身（在 tools 的端口后面）。
-//! 联动：执行经 tools 的 ToolExec 端口；回填顺序与转录行形状见 docs/session/session-model.md。
+//! 联动：执行经 tools 的 Executor 端口；回填顺序与转录行形状见 docs/session/session-model.md。
 
 use super::feedback::{deny, refuse};
 use crate::kernel::api::types::ToolOutcome;
@@ -571,7 +571,7 @@ pub(crate) fn run_shell(
         );
     }
     let mut fence =
-        crate::units::business::tools::api::plan_for_call(&ctx.face.bench, None, &ctx.face.fence)
+        crate::units::business::sandbox::api::plan_for_call(&ctx.face.bench, None, &ctx.face.fence)
             .at(&ctx.face.bench.private);
     fence.extend_read_tree(ctx.face.runtime_roots.iter().cloned());
     // 要连宿主回环时才换网络档：容器侧起中继、按端口放行（宿主侧还会拒产品自己的端口）。
@@ -660,7 +660,7 @@ pub(crate) fn run_shell(
     (outcome, Some(facts))
 }
 
-/// 目的：执行一条 filetools 工具：参数按同一份 schema 校验后交 ToolExec 的受围子进程，不在核心线程碰文件。
+/// 目的：执行一条 filetools 工具：参数按同一份 schema 校验后交 Executor 的受围子进程，不在核心线程碰文件。
 /// 约束：围栏与 shell 同一个 plan_for_call；helper 的 JSON 参数只走 stdin，不拼进命令字符串。
 fn run_filetools(
     ctx: &MemberTools,
@@ -691,7 +691,8 @@ fn run_filetools(
         return (refuse(api::arg_fault_text(name, schema, &fault)), None);
     }
     let mut fence =
-        api::plan_for_call(&ctx.face.bench, None, &ctx.face.fence).at(&ctx.face.bench.private);
+        crate::units::business::sandbox::api::plan_for_call(&ctx.face.bench, None, &ctx.face.fence)
+            .at(&ctx.face.bench.private);
     fence.extend_read_tree(ctx.face.runtime_roots.iter().cloned());
     let started = std::time::Instant::now();
     let exec = crate::units::business::sandbox::api::ExecRequest {
@@ -835,7 +836,7 @@ pub(crate) fn dispatch_external(
                 .unwrap_or(&[]);
             // 每次调用按固定授予派生围栏：sh 与模块工具同一把尺子（模块目录恒只读，该模块 userdata 可写）。
             // 容器身份 = 租约 + agent（见 container_name）：换模块/换 cwd 不换身份，可达范围由按次 ACE 与模块数据能力表达。
-            let fence = crate::units::business::tools::api::plan_for_call(
+            let fence = crate::units::business::sandbox::api::plan_for_call(
                 &ctx.face.bench,
                 Some(&module),
                 &ctx.face.fence,

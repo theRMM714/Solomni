@@ -15,11 +15,11 @@ use crate::units::business::sandbox::api::{
     AccessPlan, ExecKind, ExecOutcome, ExecRequest, HOST_POLICY, NONE_POLICY, OpenRequest,
     PolicyCapability, PolicyDecl, Sandbox, SandboxDecl, SandboxFacts, SandboxPolicy,
 };
-use crate::units::business::tools::api::ToolExec;
+use crate::units::business::sandbox::domain::exec::Executor;
 
 /// 目的：直接造一个本机执行面（不经策略表）：给只建工具面、不建会话的装配与测试用。
 #[cfg(test)]
-pub fn host_sandbox(tools: Arc<dyn ToolExec + Send + Sync>) -> Arc<dyn Sandbox> {
+pub fn host_sandbox(tools: Arc<dyn Executor + Send + Sync>) -> Arc<dyn Sandbox> {
     Arc::new(HostSandbox {
         tools,
         runtime_path: None,
@@ -29,7 +29,7 @@ pub fn host_sandbox(tools: Arc<dyn ToolExec + Send + Sync>) -> Arc<dyn Sandbox> 
 /// 目的：本机围栏策略的实例（注册表里的一项，不是缺省项）。
 /// 参数：`mode` = 本机四种围栏机制的能力事实，决定这一项可不可选（不可用时界面禁选并说明）。
 pub fn host_policy(
-    tools: Arc<dyn ToolExec + Send + Sync>,
+    tools: Arc<dyn Executor + Send + Sync>,
     mode: Arc<FenceMode>,
 ) -> Arc<dyn SandboxPolicy> {
     Arc::new(HostPolicy {
@@ -40,7 +40,7 @@ pub fn host_policy(
 }
 
 /// 目的：无沙箱策略——同一侧直接跑，但不装任何 OS 围栏；它是显式选择，不是降级。
-pub fn none_policy(tools: Arc<dyn ToolExec + Send + Sync>) -> Arc<dyn SandboxPolicy> {
+pub fn none_policy(tools: Arc<dyn Executor + Send + Sync>) -> Arc<dyn SandboxPolicy> {
     Arc::new(HostPolicy {
         tools,
         unfenced: true,
@@ -73,7 +73,7 @@ pub fn host_capabilities() -> Vec<PolicyCapability> {
 
 /// 目的：本机执行环境策略（没有客机，也没有参数）；`unfenced` 区分「本机围栏」与「无沙箱」。
 pub struct HostPolicy {
-    tools: Arc<dyn ToolExec + Send + Sync>,
+    tools: Arc<dyn Executor + Send + Sync>,
     unfenced: bool,
     /// 目的：本机围栏机制的能力事实（无沙箱档不用）。
     mode: Arc<FenceMode>,
@@ -252,7 +252,7 @@ fn fence_policy(access: &AccessPlan) -> crate::kernel::api::fence::FenceRunPolic
 
 /// 目的：本机侧的执行句柄——shell 走内核的进程端口，模块工具走工具单元的执行面。
 pub struct HostSandbox {
-    tools: Arc<dyn ToolExec + Send + Sync>,
+    tools: Arc<dyn Executor + Send + Sync>,
     runtime_path: Option<PathBuf>,
 }
 
@@ -375,7 +375,7 @@ mod tests {
         seen: Arc<std::sync::Mutex<Option<Seen>>>,
     }
 
-    impl ToolExec for Recorder {
+    impl Executor for Recorder {
         fn run_module(
             &self,
             module: &str,

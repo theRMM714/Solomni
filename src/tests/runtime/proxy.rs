@@ -739,7 +739,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
 pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     use crate::units::business::runtime::api::Handle;
     use crate::units::business::sandbox::api::SandboxPolicies;
-    use crate::units::business::tools::api::{host_policy, none_policy};
+    use crate::units::business::sandbox::api::{host_policy, none_policy};
     use crate::units::business::turn::turn::api::Output;
     use crate::units::business::vm::api::{VmTools, vm_policy};
     let shell = r#"{"type":"tool","name":"shell","args":{"command":"echo hi"}}"#;

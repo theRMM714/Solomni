@@ -204,16 +204,8 @@ pub(crate) fn test_history_of(
     Arc::new(crate::units::business::conversation::session::service::SessionService::new(store))
 }
 
-/// 目的：测试用的 **tools 单元**：工具总表 + 两个替身端口（与生产同一条路，R12）。两个面都从这里出：`Arc<dyn Tools>`（表）与 `Arc<dyn ToolExec>`（执行）。
+/// 目的：测试用的工具声明表（与生产同一条路，R12）。
 pub(crate) fn test_tools_svc() -> Arc<crate::units::business::tools::service::ToolsService> {
-    test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost))
-}
-
-/// 目的：同上，但指定 runner 与围栏端口（断言并发/撤权的那几条用例用）。
-pub(crate) fn test_tools_svc_with(
-    runner: Arc<dyn crate::kernel::ports::ProcessRunner>,
-    fence: Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
-) -> Arc<crate::units::business::tools::service::ToolsService> {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let source = crate::units::business::tools::detail::yaml_systools::YamlSystools::new(
         crate::tests::doubles::assets_at(&root),
@@ -221,8 +213,6 @@ pub(crate) fn test_tools_svc_with(
     Arc::new(
         crate::units::business::tools::service::ToolsService::new(
             &source,
-            runner,
-            fence,
             Arc::new(
                 crate::presentation::cli::catalog::command_book()
                     .expect("命令簿可构建")
@@ -231,6 +221,20 @@ pub(crate) fn test_tools_svc_with(
         )
         .expect("内置工具总表必须合法"),
     )
+}
+
+/// 目的：测试用的宿主执行服务（指定 runner 与围栏端口；断言并发/撤权的那几条用例用）。
+pub(crate) fn test_tools_svc_with(
+    runner: Arc<dyn crate::kernel::ports::ProcessRunner>,
+    fence: Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
+) -> Arc<crate::units::business::sandbox::service::exec::ExecutorService> {
+    Arc::new(crate::units::business::sandbox::service::exec::ExecutorService::new(runner, fence))
+}
+
+/// 目的：测试用的默认宿主执行服务（静默 runner + 空围栏端口）。
+pub(crate) fn test_executor()
+-> Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> {
+    test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost))
 }
 
 pub(crate) fn test_systools() -> crate::units::business::tools::api::SystemTools {

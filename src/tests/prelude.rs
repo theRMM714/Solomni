@@ -31,7 +31,7 @@ pub(crate) use crate::units::business::agentloop::domain::member_tools::MemberTo
 pub use crate::units::business::conversation::session::ports::HistoryStore;
 
 pub use crate::kernel::ports::ProcessRunner;
-pub use crate::units::business::tools::api::ToolExec;
+pub use crate::units::business::sandbox::api::Executor;
 
 pub use crate::units::business::catalog::modules::api::Module;
 

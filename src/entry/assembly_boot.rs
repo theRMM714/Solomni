@@ -225,8 +225,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     };
     let tools_svc = match crate::units::business::tools::service::ToolsService::new(
         &systools_source,
-        Arc::new(tools),
-        Arc::clone(&fence_host),
         Arc::clone(&command_book),
     ) {
         Ok(svc) if crate::units::business::tools::api::Tools::problems(&svc).is_empty() => {
@@ -244,8 +242,14 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             std::process::exit(1);
         }
     };
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        tools_svc.clone();
+    let executor_svc = Arc::new(
+        crate::units::business::sandbox::service::exec::ExecutorService::new(
+            Arc::new(tools),
+            Arc::clone(&fence_host),
+        ),
+    );
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
+        executor_svc;
     let systools: Arc<dyn crate::units::business::tools::api::Tools + Send + Sync> = tools_svc;
 
     // 保留名表（内置工具名）由**组合根**问一次工具单元后交进去：清单校验归 modules，名字空间归 tools，
@@ -436,7 +440,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
                     ),
                 ),
                 Arc::new(build_runner),
-                Arc::new(crate::units::business::tools::service::fence::ToolFenceGate),
+                Arc::new(crate::units::business::sandbox::service::fence::ToolFenceGate),
                 Arc::clone(&fence_host),
                 Arc::new(crate::kernel::detail::HostProbeAdapter),
                 std::sync::Arc::clone(&log),
@@ -472,11 +476,11 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     // 顺序即呈现序；创建时必须显式选一个（没有默认项）；客机策略的就绪判定按机器与虚拟根现算。
     let vm_tools = crate::entry::assembly::vm_tools_reader(&root, Arc::clone(&provision));
     let policies = crate::units::business::sandbox::api::SandboxPolicies::new(vec![
-        crate::units::business::tools::api::host_policy(
+        crate::units::business::sandbox::api::host_policy(
             toolexec.clone(),
             Arc::clone(&sandbox_mode),
         ),
-        crate::units::business::tools::api::none_policy(toolexec.clone()),
+        crate::units::business::sandbox::api::none_policy(toolexec.clone()),
         crate::units::business::vm::api::vm_policy(
             root.clone(),
             Arc::new(crate::kernel::detail::HostProbeAdapter),

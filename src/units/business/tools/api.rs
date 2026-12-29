@@ -1,19 +1,10 @@
 //! 目的：工具单元的入站面——其它单元与呈现层只准用这里（不许碰 `domain` / `ports`）。
-//! 管：`Tools`（拿总表与保留名）与 `ToolExec`（执行外部工具 / shell、释放围栏授权）两个 trait，并重导出领域共享类型；席的面由会话单元按总表合成。
+//! 管：`Tools`（拿总表与保留名）与其余声明/纯规则的公开面；席的面由会话单元按总表合成。
 //! 不管：实现与机制（在 `service/` / `detail/`）；端口定义（在 `ports.rs`）；系统工具保留名词汇（在 `pure::tool_names`，消费方直接向下取）。
-//! 联动：实现见 `service.rs`；`runtime` 等消费方只持 `Arc<dyn Tools>` / `Arc<dyn ToolExec>`。
+//! 联动：实现见 `service.rs`；`runtime` 等消费方只持 `Arc<dyn Tools>` / `Arc<dyn Executor>`。
 
 pub use crate::units::business::tools::domain::budget::{
     ResultBudget, cap_result_with, continuation_for,
-};
-pub use crate::units::business::tools::domain::env::{MemberEnvFacts, member_env};
-pub use crate::units::business::tools::domain::fence::{
-    plan_for_call, plan_for_session, plan_standalone,
-};
-#[cfg(test)]
-pub use crate::units::business::tools::domain::host_exec::host_sandbox;
-pub use crate::units::business::tools::domain::host_exec::{
-    host_capabilities, host_policy, none_policy,
 };
 pub use crate::units::business::tools::domain::shell::{
     ShellFacts, did_run, facts as shell_facts, parse as parse_shell, place_notes, shared_exec_note,
@@ -62,46 +53,6 @@ pub trait Tools: Send + Sync {
 
     /// 总表自身的自洽断言（空 = 一切正常）：装配期自检与测试门禁读它。
     fn problems(&self) -> Vec<String>;
-}
-
-/// 目的：工具单元的**执行面**（`service.rs` 实现）：别的单元要执行工具、要释放围栏授权，走这里。
-/// 约束：`ProcessRunner` / `FenceHost` 是 kernel 共享的机制端口（R12）。
-pub trait ToolExec: Send + Sync {
-    /// 执行一次**外部工具**（模块声明的那种）：围栏安装、守门进程、超时杀树、截断都在端口后面。
-    /// 参数：`module` = 所属模块 id（按它取进程租约）；`env` = 该模块隐私字段的注入项（只经环境变量进进程，不进命令行）；
-    ///   `path` = 本机档运行包的生效 PATH（`None` = 用围栏白名单里的 PATH）；
-    ///   `parallel` = 该工具是否声明只读可并发（true 取共享租约，false 取独占租约）；
-    ///   `ask` = 这一趟的**提问端口**（围栏的必要落点授不上时经它问用户）；`None` = 没有可回答的前端。
-    /// 约束：同一模块的独占调用跨 agent 串行；不同模块不受影响。
-    #[allow(clippy::too_many_arguments)]
-    fn run_module(
-        &self,
-        module: &str,
-        fence: &crate::kernel::api::fence::FencePlan,
-        policy: &crate::kernel::api::fence::FenceRunPolicy,
-        command: &str,
-        args_json: &str,
-        env: &[(String, String)],
-        path: Option<&std::ffi::OsStr>,
-        parallel: bool,
-        ask: Option<&dyn crate::kernel::ports::AskUser>,
-        budget: ResultBudget,
-    ) -> ToolOutcome;
-
-    /// 执行一次**一次性 shell**：平台 shell、按次超时、取消与 head+tail 截断都在 kernel 的 `ProcessRunner` 后面；
-    /// 跑完（若这次用的是按次临时 profile）由本单元释放围栏授权。
-    fn run_shell(
-        &self,
-        run: &crate::kernel::ports::ShellRun<'_>,
-        policy: &crate::kernel::api::fence::FenceRunPolicy,
-        budget: ResultBudget,
-    ) -> ToolOutcome;
-
-    /// 一次调用的收尾：撤它自己的 ACE、删按次容器 profile 与临时目录（调用方只提出请求，不碰任何 ACL）。
-    fn release_call(&self, spec: &crate::kernel::api::fence::FencePlan) -> Result<(), String>;
-
-    /// 按会话租约撤销：该会话的授权与 profile 由核心在改配 / 删除时统一回收。
-    fn release_by_lease(&self, lease: &str) -> Result<(), String>;
 }
 
 /// 目的：本单元拥有的 命令声明（`commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。

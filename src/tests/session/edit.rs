@@ -359,7 +359,7 @@ pub(crate) fn switching_the_network_profile_keeps_the_fence_lease() {
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
             Arc::clone(&fence) as Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
@@ -418,7 +418,7 @@ pub(crate) fn toggling_machine_authorization_takes_effect_without_restart() {
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
             Arc::clone(&fence) as Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,

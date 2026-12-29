@@ -1,6 +1,6 @@
 //! 目的：执行端口——一席的执行环境只回答「把这条命令跑掉，回执拿回来」，本机与客机的差别全在实现里。
-//! 管：`ExecKind`（shell / 模块工具）、`ExecRequest`（cwd、围栏、超时、预算、取消与提问口）、`ExecOutcome`、`Sandbox` trait。
-//! 不管：围栏怎么派生、命令怎么拼（调用方）；具体怎么跑（本机在 `tools`，客机在 `vm`）。
+//! 管：`ExecKind`（shell / 模块工具）、`ExecRequest`（cwd、围栏、超时、预算、取消与提问口）、`ExecOutcome`、`Sandbox` 与 `Executor` trait。
+//! 不管：围栏怎么派生、命令怎么拼（调用方）；具体怎么跑（本机在 `sandbox` 的执行服务，客机在 `vm`）。
 //! 联动：`agentloop` 的引擎按它跑 shell 与模块工具，因此不认识 vm、也不认识进程执行面。
 
 use std::path::Path;
@@ -12,6 +12,41 @@ use crate::kernel::api::fence::FencePlan;
 use crate::kernel::api::types::ToolOutcome;
 use crate::kernel::ports::AskUser;
 use crate::units::pure::exec_model::api::ResultBudget;
+
+/// 目的：宿主执行端口——模块工具与一次性 shell 的围栏执行与授权释放。
+/// 约束：`ProcessRunner` / `FenceHost` 由本 trait 的实现持有；调用方只提出执行请求。
+pub trait Executor: Send + Sync {
+    /// 目的：执行一次模块声明的外部工具；`parallel` 决定同模块租约读写。
+    /// 参数：`module` = 所属模块 id；`env` = 该模块隐私注入项；`path` = 生效 PATH；`ask` = 围栏裁决提问口。
+    #[allow(clippy::too_many_arguments)]
+    fn run_module(
+        &self,
+        module: &str,
+        fence: &FencePlan,
+        policy: &crate::kernel::api::fence::FenceRunPolicy,
+        command: &str,
+        args_json: &str,
+        env: &[(String, String)],
+        path: Option<&std::ffi::OsStr>,
+        parallel: bool,
+        ask: Option<&dyn AskUser>,
+        budget: ResultBudget,
+    ) -> ToolOutcome;
+
+    /// 目的：执行一次一次性 shell；平台解释器、超时、取消与输出截断在 kernel 的 `ProcessRunner` 后面。
+    fn run_shell(
+        &self,
+        run: &crate::kernel::ports::ShellRun<'_>,
+        policy: &crate::kernel::api::fence::FenceRunPolicy,
+        budget: ResultBudget,
+    ) -> ToolOutcome;
+
+    /// 目的：一次调用的收尾：撤它自己的 ACE、删按次容器 profile 与临时目录。
+    fn release_call(&self, spec: &FencePlan) -> Result<(), String>;
+
+    /// 目的：按会话租约撤销围栏授权与 profile。
+    fn release_by_lease(&self, lease: &str) -> Result<(), String>;
+}
 
 /// 目的：这次要跑的是什么——一条 shell，或一个模块工具（模块自己声明的那条命令）。
 /// 约束：不认识的种类加变体即可，引擎只按端口调用、不按种类分支。

@@ -370,9 +370,9 @@ pub(crate) fn test_policies() -> crate::units::business::sandbox::api::SandboxPo
     test_policies_at(crate::tests::root_dir())
 }
 
-/// 目的：同上，但本机执行面用调用方给的 `ToolExec`（要观察 shell 实际跑什么时用这一条）。
+/// 目的：同上，但本机执行面用调用方给的 `Executor`（要观察 shell 实际跑什么时用这一条）。
 pub(crate) fn test_policies_with(
-    toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync>,
+    toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync>,
 ) -> crate::units::business::sandbox::api::SandboxPolicies {
     test_policies_at_with(crate::tests::root_dir(), toolexec)
 }
@@ -381,14 +381,14 @@ pub(crate) fn test_policies_with(
 pub(crate) fn test_policies_at(
     root: std::path::PathBuf,
 ) -> crate::units::business::sandbox::api::SandboxPolicies {
-    test_policies_at_with(root, crate::tests::doubles::chat::test_tools_svc())
+    test_policies_at_with(root, crate::tests::doubles::chat::test_executor())
 }
 
 /// 目的：同上，但本机执行面与客机执行面都用调用方给的实例。
 /// 约束：客机策略的探测用「本机能起虚拟机 + 共享工具在场」的替身，测试不该因开发机没装 qemu 少验一条路径。
 pub(crate) fn test_policies_at_with(
     root: std::path::PathBuf,
-    toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync>,
+    toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync>,
 ) -> crate::units::business::sandbox::api::SandboxPolicies {
     test_policies_at_with_tools(
         root,
@@ -400,15 +400,15 @@ pub(crate) fn test_policies_at_with(
 /// 目的：同上，但客机策略每次判据取用的外部工具位置由调用方给（验"设置登记 / 项目内补齐"两种取法时用）。
 pub(crate) fn test_policies_at_with_tools(
     root: std::path::PathBuf,
-    toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync>,
+    toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync>,
     tools: Arc<dyn Fn() -> crate::units::business::vm::api::VmTools + Send + Sync>,
 ) -> crate::units::business::sandbox::api::SandboxPolicies {
     crate::units::business::sandbox::api::SandboxPolicies::new(vec![
-        crate::units::business::tools::api::host_policy(
+        crate::units::business::sandbox::api::host_policy(
             toolexec.clone(),
             std::sync::Arc::new(crate::kernel::api::fence::FenceMode::permissive()),
         ),
-        crate::units::business::tools::api::none_policy(toolexec),
+        crate::units::business::sandbox::api::none_policy(toolexec),
         crate::units::business::vm::api::vm_policy(
             root,
             crate::tests::doubles::vm_capable_host_probe(),

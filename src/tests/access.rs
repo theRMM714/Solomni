@@ -6,8 +6,8 @@
 
 use crate::tests::builders::versioned_workspace;
 use crate::tests::doubles::module_of;
+use crate::units::business::sandbox::api::{MemberEnvFacts, member_env};
 use crate::units::business::session_model::api::{RunState, SINGLE, SessionMeta, WorkspaceDecl};
-use crate::units::business::tools::api::{MemberEnvFacts, member_env};
 use crate::units::business::workbench::api::{Area, Bench, VERSIONED_POLICY, WorkRoots};
 use crate::units::business::workspace::api::{
     ModuleDir, SeatFacts, SeatPlan, edit_of, edit_params, scope_from, seat_benches,

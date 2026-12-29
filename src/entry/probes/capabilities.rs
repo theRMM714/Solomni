@@ -6,7 +6,7 @@
 /// 目的：逐行打印本机围栏策略声明的能力 id。
 /// 约束：不在这里补任何判据——策略声明什么就打什么，否则机器可读入口会与界面各说一套。
 pub fn print_host_capabilities() {
-    for capability in crate::units::business::tools::api::host_capabilities() {
+    for capability in crate::units::business::sandbox::api::host_capabilities() {
         println!("{}", capability.id());
     }
 }

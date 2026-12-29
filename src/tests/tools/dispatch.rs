@@ -552,9 +552,9 @@ pub(crate) fn host_policy_machine_tracks_the_live_machine_authority() {
     let authority = Arc::new(FenceAuthority::new(false, false));
     let mode =
         Arc::new(FenceMode::new(true, true, true, true).with_authority(Arc::clone(&authority)));
-    let tools: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc();
-    let policy = crate::units::business::tools::api::host_policy(tools, mode);
+    let tools: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
+        crate::tests::doubles::test_executor();
+    let policy = crate::units::business::sandbox::api::host_policy(tools, mode);
 
     let requirement = |id: &str| {
         policy
@@ -578,7 +578,7 @@ pub(crate) fn host_policy_machine_tracks_the_live_machine_authority() {
 pub(crate) fn host_capabilities_track_the_live_relay_answer() {
     use crate::kernel::api::fence::local_relay_available;
     use crate::units::business::sandbox::api::{PolicyCapability, has};
-    let capabilities = crate::units::business::tools::api::host_capabilities();
+    let capabilities = crate::units::business::sandbox::api::host_capabilities();
     for must in [
         PolicyCapability::Fenced,
         PolicyCapability::FsScope,

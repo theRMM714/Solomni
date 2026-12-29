@@ -10,7 +10,7 @@
 > 它是**回合驱动的唯一实现**：会话准入与派发闸、按需重建、一席事实的取用、回合推进、生成线程与 multi_node 编排、
 > 事件台与逐轮落盘手柄。会话在世表与运行态、创建占位、裁决队与 multi_node 运行记录都在
 > `turn_state`；会话本体 `AgentSession` 与一个身份装配在 `agentloop`；转录落盘归 `conversation::session`；
-> 命令队列、动作分发与线程池归宿主 `runtime`。一席的运行环境规则在 `tools`（`src/units/business/tools/domain/env.rs`），工作台声明与沙箱清单在 `workspace`；本单元只取事实后转调。
+> 命令队列、动作分发与线程池归宿主 `runtime`。一席的运行环境规则在 `tools`（`src/units/business/sandbox/domain/env.rs`），工作台声明与沙箱清单在 `workspace`；本单元只取事实后转调。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -20,7 +20,7 @@
 | `src/units/business/turn/turn/service.rs` | 推进与生成驱动的分区声明（十个模块，含 `multi` 与 `store`） |
 | `src/units/business/turn/turn/service/bus.rs` | 事件发布台本体：入箱与裁剪（上限一万条、保留五千条）、重置快照水印、按序号取批与历史合流的实时尾巴；结构不出单元，只经 `EventFeed`（读）与 `Events`（写）两端 |
 | `src/units/business/turn/turn/service/admit.rs` | 会话准入：`admit`（落盘 + 进在世表）、`ensure_session`（不在世就重建再放入）、`dispatch_gate`（终态会话拒绝派发）、`resume_subtree`（把停掉的子树拉回运行态） |
-| `src/units/business/turn/turn/service/facts.rs` | 一席事实的取用：`sandboxes`（把每席计划交 `workspace::api::seat_benches`）/ `permissions_for`（`session_model::api::permissions`）/ `shared_scope_for`（`workspace::api::scope_from`）/ `workspace_decl_chain` / `access_for_agent` / `member_env`（`tools::api::member_env`）/ `member_face` 的取数与转调、`context_budget` 的窗口与阈值，以及 `build_single` 取完事实后交 `agentloop` 装配；只经各单元 `api` 取，不持端口 |
+| `src/units/business/turn/turn/service/facts.rs` | 一席事实的取用：`sandboxes`（把每席计划交 `workspace::api::seat_benches`）/ `permissions_for`（`session_model::api::permissions`）/ `shared_scope_for`（`workspace::api::scope_from`）/ `workspace_decl_chain` / `access_for_agent` / `member_env`（`sandbox::api::member_env`）/ `member_face` 的取数与转调、`context_budget` 的窗口与阈值，以及 `build_single` 取完事实后交 `agentloop` 装配；只经各单元 `api` 取，不持端口 |
 | `src/units/business/turn/turn/service/rebuild.rs` | 从落盘重建会话：`workspace_binding_of`（外部根复检）、`rebuild_session`（single / proxy 两种会话）、`replay_dialogue`（转录还原与压缩边界）、`build_proxy`（代理会话装配）与 `PROXY_PRIVATE_DIR` / `SPEAKER` |
 | `src/units/business/turn/turn/service/turn.rs` | 单 agent 回合的收发：`refresh_tool_mode`（形态变了先提示）、`prepare_single` / `prepare_node`（生成前准备与节点派发准备）、`single_say` / `continue_flow`、放取会话（`take_single`）、交回时按落盘运行态作废裁决队（`void_gates_of` / `void_gates_in_subtree`）、`compact_plan` 与 `note_system` |
 | `src/units/business/turn/turn/service/history.rs` | 事件收编与逐轮落盘手柄：`record_events`（收编 + 定稿事件落盘）、`persister`（取增量落盘手柄）、`set_subtree_run`（停止 / 继续时整棵子树的运行态）、`dispatch_target` 与 `notice_row`；落盘实现在 `conversation::session` |

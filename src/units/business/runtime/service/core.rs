@@ -24,7 +24,7 @@ pub struct Core {
     /// 目的：压缩通道工厂——全局设置只在这里对账，会话在压缩触发时现取（不刷新会话）。
     pub(super) compact: Arc<CompactRuntime>,
     /// 目的：工具执行面（**不持它的端口**，R12）——跑外部/内置工具、释放围栏授权都走它。
-    pub(super) tools: Arc<dyn ToolExec + Send + Sync>,
+    pub(super) tools: Arc<dyn Executor + Send + Sync>,
     pub(super) log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
     /// 目的：宿主能力探测——读环境、查路径存在性都在它后面，runtime 因此不碰 std::env 与文件系统。
     pub(crate) probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
@@ -87,7 +87,7 @@ impl Core {
         modules: Arc<dyn Modules + Send + Sync>,
         builds: Arc<dyn Builds + Send + Sync>,
         llm: Arc<dyn Llm + Send + Sync>,
-        tools: Arc<dyn ToolExec + Send + Sync>,
+        tools: Arc<dyn Executor + Send + Sync>,
         prompt: Arc<dyn Prompt>,
         systools: Arc<dyn Tools>,
         log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
@@ -331,7 +331,7 @@ impl Core {
     }
 
     /// 目的：工具执行面句柄——入站手柄跑"人直接用的模块工具"要用同一份执行面（不重装）。
-    pub fn tools_handle(&self) -> Arc<dyn ToolExec + Send + Sync> {
+    pub fn tools_handle(&self) -> Arc<dyn Executor + Send + Sync> {
         Arc::clone(&self.tools)
     }
 

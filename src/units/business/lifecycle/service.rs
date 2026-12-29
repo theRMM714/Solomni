@@ -13,8 +13,8 @@ use crate::kernel::ports::Log;
 
 use crate::units::business::conversation::session::api::{guest_scope, subtree_of, tree_order};
 use crate::units::business::residents::api::ResidentOps;
+use crate::units::business::sandbox::api::Executor;
 use crate::units::business::session_model::api::{HistoryView, SessionMeta};
-use crate::units::business::tools::api::ToolExec;
 use crate::units::business::turn_state::api::History;
 use crate::units::business::turn_state::api::Turn;
 use crate::units::business::vm::api::Vm;
@@ -28,7 +28,7 @@ pub struct Lifecycle {
     /// 会话历史直连面（**不持它的端口**，R12）：读 / 写 / 删会话都走它。
     history: Arc<dyn History + Send + Sync>,
     /// 工具执行面（**不持它的端口**，R12）：删除后按会话释放围栏授权走它。
-    tools: Arc<dyn ToolExec + Send + Sync>,
+    tools: Arc<dyn Executor + Send + Sync>,
     /// 虚拟机档用例面（**不持它的端口**，R12）：删除前停 guest 走它。
     vm: Arc<dyn Vm + Send + Sync>,
     /// 常驻服务的统一管理面（**不持它的端口**）：删除前回收常驻服务租约经它。
@@ -42,7 +42,7 @@ pub struct Lifecycle {
 /// 约束：只由 `Core` 构造；本单元不新建任何实现，全部 Arc 克隆自 runtime 的同一批入站面。
 pub struct LifecycleDeps {
     pub history: Arc<dyn History + Send + Sync>,
-    pub tools: Arc<dyn ToolExec + Send + Sync>,
+    pub tools: Arc<dyn Executor + Send + Sync>,
     pub vm: Arc<dyn Vm + Send + Sync>,
     pub residents: Arc<dyn ResidentOps + Send + Sync>,
     pub workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,

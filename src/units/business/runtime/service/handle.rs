@@ -23,7 +23,7 @@ pub struct Handle {
     /// 目的：组合根命令簿的只读句柄（`CommandOps::list` 与代理命令处理器从这里读声明）。
     pub(super) commands: Arc<solomni_cli::CommandBook>,
     /// 目的：工具执行面："人直接跑一个模块工具"（无会话）也走它，不另起一套执行机制。
-    pub(super) tools: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync>,
+    pub(super) tools: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync>,
     /// 目的：常驻服务面（与核心共享同一份）：ResidentOps 由它转发。
     pub(crate) residents:
         Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync>,

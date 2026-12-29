@@ -20,7 +20,7 @@ fn launch() -> LaunchSpec {
         options: Default::default(),
         env: vec![("TOKEN".to_string(), "s3cr3t".to_string())],
         path: None,
-        fence: crate::units::business::tools::api::plan_standalone(
+        fence: crate::units::business::sandbox::api::plan_standalone(
             std::path::Path::new("."),
             None,
             None,
@@ -119,7 +119,7 @@ fn mcp_adapter_talks_to_a_real_stdio_server() {
     );
     let mut spec = launch();
     spec.command = format!("{} tests/fixtures/mcp_echo.py", py);
-    spec.fence = crate::units::business::tools::api::plan_standalone(&root, None, None);
+    spec.fence = crate::units::business::sandbox::api::plan_standalone(&root, None, None);
 
     let (mut instance, faces) = adapter.start(&spec).expect("真实服务要握手成功");
     assert!(
