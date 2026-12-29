@@ -9,7 +9,7 @@
 
 ## 一、两层文档
 
-- **根门户**（`README.md`、`ARCHITECTURE.md` 等）只写「这份文档管什么、要做事时读哪一份」，不复述细则正文；例外是 `AGENTS.md`，它承载始终生效的约束与任务受理流程，本身即权威。
+- **根门户**（`README.md`、`docs/architecture.md` 等）只写「这份文档管什么、要做事时读哪一份」，不复述细则正文；例外是 `AGENTS.md`，它承载始终生效的约束与任务受理流程，本身即权威。
 - **细则**在 `docs/<子业务>/`：每个业务子业务与机制单元各一个目录（业务单元本身不另建目录，由 `docs/architecture/direction.md` 的单元表与 `docs/README.md` 索引归纳），目录里的 `README.md` 是唯一入口，`unit-map.md` 是逐文件职责（T0 机器比对）。
 - 不属任何单元的横向内容按事项分：测试与质量在 `docs/testing/`，任务受理与开工在 [../rules/change.md](../rules/change.md)，单 / 多 agent 与文档审计细则在 `workflow/` 目录，文档约定与术语在本文，Rust 源码规范在 [architecture/rust-dev.md](architecture/rust-dev.md)。
 - 只有任务引入新的长期领域且现有文档无法承载时，才建新专项文档；不为单次任务创建无长期价值的文档。
@@ -25,7 +25,7 @@
 | 门户的节标题或结构 | 该领域细则里的回引、[`AGENTS.md`](../AGENTS.md) 文档路由表、[`README.md`](../README.md) 文档表 |
 | 新增 / 删除 / 改名文档 | [`AGENTS.md`](../AGENTS.md) 文档路由表、[`README.md`](../README.md) 文档表、所有引用它的文档与代码注释 |
 | 代码里被文档机器比对的段落 | 该文档与比对它的测试（路由表 ↔ `src/tests/routes.rs`、提示词键表 ↔ `prompts/**`、`unit-map.md` ↔ 磁盘、根 `*.md` ↔ 文档路由表的表行、`docs/*/README.md` ↔ `docs/README.md` 索引表） |
-| `tests/gaps.yaml` 的条目 | [`TESTING.md`](../TESTING.md) 门户与 [`gaps-acceptance.md`](testing/gaps-acceptance.md) 的现状描述 |
+| `tests/gaps.yaml` 的条目 | [`rules/testing.md`](../rules/testing.md) 门户与 [`gaps-acceptance.md`](testing/gaps-acceptance.md) 的现状描述 |
 
 - 引用一律用**相对仓库根的路径**（`docs/testing/levels.md`），不写机器路径、不写绝对路径。
 - 文档里的当前状态必须与代码一致；未实现的内容写进缺口账，不写成当前能力（`tests/gaps.yaml`）。

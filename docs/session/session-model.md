@@ -222,7 +222,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 ## 十一、联动
 
 - 系统工具、会话类型与工具面、节点子会话：见 [tools-and-roles.md](../tools/tools-and-roles.md)
-- 产品视角：见 [PRODUCT.md](../../PRODUCT.md)
+- 产品视角：见 [PRODUCT.md](../product.md)
 - 持久化、工作区与版本：[workspace/README.md](../workspace/README.md)
 
 ## 检查
@@ -236,4 +236,4 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 呈现层契约：[../presentation/contracts.md](../presentation/contracts.md)
 - 权限语义：[../permission/README.md](../permission/README.md)
 - 架构约束：[../architecture/README.md](../architecture/README.md)
-- 产品行为：[../../PRODUCT.md](../../PRODUCT.md)
+- 产品行为：[../../PRODUCT.md](../product.md)

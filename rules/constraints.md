@@ -17,7 +17,7 @@
 
 ## 二、代码与文档约束
 - 遵守 DIP，高内聚低耦合，按业务功能垂直切分；业务之间通过 API 契约协作，不依赖其它业务内部实现（`docs/architecture/boundaries.md`）。
-- 任意行为与实现必须通过 `TESTING.md` 规定的适用测试；不可测试的行为记为设计或测试缺口（`TESTING.md`）。
+- 任意行为与实现必须通过 `rules/testing.md` 规定的适用测试；不可测试的行为记为设计或测试缺口（`rules/testing.md`）。
 - 注释只描述当前功能、约束和联动模块；文件头与行内注释按 `docs/architecture/comments.md` 的注释契约写（格式由 T0 判，内容卫生另报）（`docs/architecture/comments.md`）。
 - 长期文档只写当前状态，不写过程、旧实现复盘或变更历史；历史归 Git、PR、issue、CI（`AGENTS.md`）。<!-- hygiene-ignore -->
 - 根门户只做路由，细则在 `docs/`；一个事实只有一处权威；改文档必须同次同步相关门户、引用与机器比对段（`docs/conventions.md`）。

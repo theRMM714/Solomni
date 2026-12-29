@@ -4,7 +4,7 @@
 
 ## 管什么 / 不管什么
 - 管：一次"确保产物可用"的用例（入口在场即跳过、缺失才编、编完复验）、构建期能力选包、源指纹缓存与 `data/.vm/build-state/` 落点、构建缓存卷与目标环境。
-- 不管：`module.yaml` 的 `build:` 字段契约（`MODULE_SPEC.md`）、运行包契约与选包（`packages`）、guest 与盘怎么起（`vm`）、会话生命周期（`session`）。
+- 不管：`module.yaml` 的 `build:` 字段契约（`rules/specs/module.md`）、运行包契约与选包（`packages`）、guest 与盘怎么起（`vm`）、会话生命周期（`session`）。
 
 ## 入站契约与状态归属
 - 入站面：`api::Builds`（`ensure_many` 一批模块、`build` 单个模块）+ `api::Target`（`Host` / `Guest(虚拟根名)`）+ `api::Built`（模块 / 目标 / 是否跳过 / 输出）。
@@ -49,7 +49,7 @@
 - `build.needs` 里的名字是目标环境 PATH 上的可执行名（如 `gcc`）。
 - 本机档：项目内基础工具链（Python / Node / C-C++）优先，其次宿主 PATH 回退，再其次是 `data/runtimes/` 里的包；缺了如实拒绝——「声明不构成保证」。
 - 虚拟机档：guest 自带的运行能力优先，其次包库（prefix 的 `bin` 进 PATH、system 的载荷叠写进系统路径）。
-- 选包规则与运行能力同一套，见 `RUNTIME_SPEC.md` 与 `docs/vm/README.md`。
+- 选包规则与运行能力同一套，见 `rules/specs/runtime.md` 与 `docs/vm/README.md`。
 - 项目内基础工具链有两条补齐入口，共用同一份清单（`dependencies.yaml`）与登记（`.tools/toolchains/active.json`）：开发环境由 `env.js` 统一引导（`node env.js setup --yes`，Python / Node 与 Rust 同等待遇，装完写产品台账身份并合并登记）；运行期用户由产品 provision 补齐（`node start.js --provision --ensure=toolchain --yes`，kind 组别名只补缺项，按探针 + 台账身份判已装，装完由 Rust 侧按清单重写 active.json）；`start.js` 只指路（见 `README.md` 的「安装与运行」）。
 
 ## 五、缓存与回收
@@ -69,7 +69,7 @@
 - 会话里要执行的相对入口（`tools.*.command` 的首 token）复制到 `/usr/local/lib/solomni/modules/<模块>/<入口>` 并给执行位，cwd 仍是共享的模块根（数据与 userdata 不动）——共享盘是合成权限位（Windows 的 cifs 用 `file_mode=0755` 全体可执行），不保证逐文件 `chmod`，脚本仍按解释器跑（`bash x.sh`）。
 
 ## 改动本单元时必须同步
-- `MODULE_SPEC.md` → `build:` 字段契约；`RUNTIME_SPEC.md` → 运行包契约与 `kind` 装配。
+- `rules/specs/module.md` → `build:` 字段契约；`rules/specs/runtime.md` → 运行包契约与 `kind` 装配。
 - `src/tests/diagnostics.rs` → `--build` 与体检；构建行为本身由 e2e 旅程与本机构建验证覆盖，具体实现的用例已移除（缺口 `test.capability-coverage-after-impl-test-removal`）。
 - `docs/vm/README.md` → guest 起停、缓存卷挂载与共享档；`docs/storage/README.md` → 缓存回收与预算。
 - `docs/kernel/README.md` → 容器临时区与长驻子进程的账。

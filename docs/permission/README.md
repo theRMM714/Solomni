@@ -2,12 +2,12 @@
 
 > 定位：独立于会话的一类纯领域规则——只回答「这个会话能不能出站」。
 > 效力：规范｜核对：2026-12-10｜依据：`src/units/pure/permission/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
 - 管：网络档位（`offline` / `online`）的解析、根 ceiling 与子会话 narrowing 的合并；生效态 `PermissionSet` 只承载这一个开关。
-- 不管：文件可达范围。沙箱、模块目录、工具链都是**固定授予**，不参与判定（见「二、固定授予」）；模块清单里的 `permissions`（`MODULE_SPEC.md`「五、权限」）也由工作台的围栏派生与执行档消费，不经过这里的档位判定。
+- 不管：文件可达范围。沙箱、模块目录、工具链都是**固定授予**，不参与判定（见「二、固定授予」）；模块清单里的 `permissions`（`rules/specs/module.md`「五、权限」）也由工作台的围栏派生与执行档消费，不经过这里的档位判定。
 - 管：共享区路径归属的规则与值类型——`ScopeMode` / `SharedScope` / `SharedEdit` 与命中、收窄（`src/units/pure/permission/domain/shared_scope.rs`）。
 - 不管：共享区怎么落盘与寻址（在 `workspace` 的策略）；策略参数里那份不透明字段怎么解释在 `src/units/business/workspace/domain/scope.rs`（见「三、共享区归属」）。
 - 不管：不认会话、不碰文件系统、不持端口、不持有状态。落盘的声明只在会话 `meta.yaml`（`permission.ceiling` / `permission.narrowing`），生效态每次现算；全局没有权限默认值。
@@ -56,7 +56,7 @@
 ## 二、固定授予（不经权限判定）
 
 - **私有沙箱恒可读写**：这是 agent 的工作副本，写它不需要任何档位。
-- **模块目录恒只读**；模块自己的私有区（`data/modules/<id>/userdata`）只给模块工具进程写；模块工具写**调用方 agent 的沙箱**（契约见 [MODULE_SPEC.md](../../MODULE_SPEC.md)）。
+- **模块目录恒只读**；模块自己的私有区（`data/modules/<id>/userdata`）只给模块工具进程写；模块工具写**调用方 agent 的沙箱**（契约见 [MODULE_SPEC.md](../../rules/specs/module.md)）。
 - **共享区只读**（版本化工作区）只在那一个模块声明了 `fs.read: workspace` 时、只对它的调用授一次；写共享主副本谁都做不到，改动走 `work_commit` / `work_push`（或一次合成发布的 `work_push_squash`）。plain 工作区共享区就是可写工作树（见「三」），带围栏时整棵进可写面。
 - 会话的只读面只有自己的沙箱、模块目录与工具链；要读外部目录先把它纳入当前工作树工作副本，或绑成工作区的外部根（工作区是一等实体，见 [workspace/README.md](../workspace/README.md)）。
 - **项目工具链与运行包**恒只读（可信执行基座，机器级一次性预授，与档位无关，见 [kernel/README.md](../kernel/README.md) 的「授权主体分两个」）。

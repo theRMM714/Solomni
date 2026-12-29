@@ -4,8 +4,8 @@
     "portal": {
       "file": "portal.md",
       "globs": [
-        "ARCHITECTURE.md",
-        "SYSTOOL.md",
+        "docs/architecture.md",
+        "docs/systool.md",
         "docs/README.md",
         "docs/testing/README.md",
         "docs/architecture/README.md"
@@ -14,9 +14,9 @@
     "spec": {
       "file": "spec.md",
       "globs": [
-        "PRODUCT.md",
-        "PHILOSOPHY.md",
-        "TESTING.md",
+        "docs/product.md",
+        "docs/philosophy.md",
+        "rules/testing.md",
         "docs/conventions.md",
         "rules/*.md",
         "docs/workflow/single-agent.md",
@@ -43,9 +43,7 @@
     "reference": {
       "file": "reference.md",
       "globs": [
-        "MODULE_SPEC.md",
-        "RUNTIME_SPEC.md",
-        "REGISTRY_SPEC.md"
+        "rules/specs/*.md"
       ]
     },
     "unit": {

@@ -2,7 +2,7 @@
 
 > 定位：`data/modules`（模块私有区）与 `data/runtimes`（运行包）这块盘的唯一主人——落点怎么算、私有区谁来建、运行包的安装/卸载与落盘。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/resource/content/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -52,7 +52,7 @@
 
 ## 三、待办（本阶段没做，别当成已完成）
 
-- **安装 / 卸载已实现**：`ContentInstall`（`slots` / `lock_install` / `stage` / `discard_stage` / `commit_stage` / `remove_slot`）是 `content` 的磁盘文件面；包语义、占用判定与 `runtime` 用户入口分别在 `catalog::packages` 与 `runtime`。落盘为 `data/runtimes/<id>/<version>/package.yaml` + `install.json`（来源、内容树 sha256、来源归档 sha256、安装时间；手工投放可以没有），契约见 `RUNTIME_SPEC.md`。
+- **安装 / 卸载已实现**：`ContentInstall`（`slots` / `lock_install` / `stage` / `discard_stage` / `commit_stage` / `remove_slot`）是 `content` 的磁盘文件面；包语义、占用判定与 `runtime` 用户入口分别在 `catalog::packages` 与 `runtime`。落盘为 `data/runtimes/<id>/<version>/package.yaml` + `install.json`（来源、内容树 sha256、来源归档 sha256、安装时间；手工投放可以没有），契约见 `rules/specs/runtime.md`。
 - **`build/` 不进数据根**（已定）：构建的 cwd 就在模块目录，产物回写在 `modules/<id>/build`，由 `.gitignore` 固定忽略（见 §一 末条）。数据根只放 `userdata/`；`storage` 的模块产物盘点从 `catalog::modules::api::source_dir` 读源码树，不读数据根。
 - **模块私有区的配额 / 回收**：`storage` 现在只展示模块目录里 `build/` 的占用（`CAT_OUTPUTS`，不自动回收）；`userdata/` 永不自动回收。
 
@@ -60,7 +60,7 @@
 
 - 新增 / 改动落点 → 本页 §一 的表格与 [state.md](../architecture/state.md) 的盘面契约。
 - 改动端口形状（`ContentFs`）→ [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵；URL 下载契约在 [download](../download/README.md)。
-- 改动私有区契约 → [MODULE_SPEC.md](../../MODULE_SPEC.md) 的模块目录说明与 [docs/modules/README.md](../modules/README.md)。
+- 改动私有区契约 → [MODULE_SPEC.md](../../rules/specs/module.md) 的模块目录说明与 [docs/modules/README.md](../modules/README.md)。
 - 盘面布局常量只认 `src/units/pure/layout/domain.rs`；本页不复述。
 
 ## 本目录

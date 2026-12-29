@@ -4,7 +4,7 @@
 > 效力：规范｜核对：2026-12-28｜依据：`src/presentation/web/routes.rs`
 
 ## 适用与判据
-- 描述产品行为、运行流程与用户旅程时以本文为准（`PRODUCT.md`）。
+- 描述产品行为、运行流程与用户旅程时以本文为准（`docs/product.md`）。
 - 实现与开发规则不在本文；未完成项与验收只记缺口账（全局 `tests/gaps.yaml`、平台 `tests/<平台>/gaps.yaml`）。
 
 ## 一、产品是什么
@@ -18,13 +18,13 @@
 ## 二、模块由什么构成
 
 - 模块 = 一份能力摘要（`brief`）+ 工具用法（`system`）+ 可选的模块工具 + 可选的常驻服务与隐秘字段 + 一块跨任务私有区（`userdata/`）。
-- 字段、打包格式与机械约定见 [MODULE_SPEC.md](MODULE_SPEC.md)。
+- 字段、打包格式与机械约定见 [MODULE_SPEC.md](../rules/specs/module.md)。
 
 - 铁则：**brief 不承诺细节，system 不越界，模块数据不出自己的私有区**。
 
 ## 三、供应商、模型与密钥
 
-- 供应商与模型是**产品级资源**，分开保存、由用户经界面管理（`data/.home/`，git 忽略）。字段与设置项全表见 [REGISTRY_SPEC.md](REGISTRY_SPEC.md)。
+- 供应商与模型是**产品级资源**，分开保存、由用户经界面管理（`data/.home/`，git 忽略）。字段与设置项全表见 [REGISTRY_SPEC.md](../rules/specs/registry.md)。
 
 - **密钥只在两处存在**：`providers.yaml` 与核心发起的出站调用；永不进入提示词、转录、日志、模块工作区，也不回显给界面。
 - **模型选择发生在建工作之前**：逐个 agent 指定，或让核心按模块简述与需求**推荐**（附理由，用户可改）；选择随会话落盘，只记模型 id。
@@ -34,7 +34,7 @@
 
 ## 四、分层与决定权
 
-- **核心不替用户选人、不替用户选形态、不替模块干活、不替验收放水**；分层与依赖方向见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+- **核心不替用户选人、不替用户选形态、不替模块干活、不替验收放水**；分层与依赖方向见 [ARCHITECTURE.md](architecture.md)。
 
 ## 五、会话类型
 
@@ -61,11 +61,11 @@
 
 ## 六、工作的落盘与沙箱
 
-- **工作区是会话的父实体**：共享区 `work/`（用户投喂与成品；工作区可绑产品目录之外的外部根）、主 work `.work/`（工作区恒有）、各会话树各 agent 的会话 work `.works/<树>/<agent>/.work`、锚点索引 `.anchors/` 与各 agent 的私有沙箱（工作副本，`trees/<树>/<agent>/`）都在工作区盘 `data/workspaces/<工作区>/` 下，一个工作区可挂多棵会话树；会话盘 `data/session/<会话>/` 只放 `meta.yaml` / `transcript.jsonl` / `children/`（子会话落主会话目录内部，可再嵌套）——完整布局与命名规则见 [docs/session/session-model.md](docs/session/session-model.md) 与 [docs/workspace/README.md](docs/workspace/README.md)。
+- **工作区是会话的父实体**：共享区 `work/`（用户投喂与成品；工作区可绑产品目录之外的外部根）、主 work `.work/`（工作区恒有）、各会话树各 agent 的会话 work `.works/<树>/<agent>/.work`、锚点索引 `.anchors/` 与各 agent 的私有沙箱（工作副本，`trees/<树>/<agent>/`）都在工作区盘 `data/workspaces/<工作区>/` 下，一个工作区可挂多棵会话树；会话盘 `data/session/<会话>/` 只放 `meta.yaml` / `transcript.jsonl` / `children/`（子会话落主会话目录内部，可再嵌套）——完整布局与命名规则见 [docs/session/session-model.md](session/session-model.md) 与 [docs/workspace/README.md](workspace/README.md)。
 - agent 实例名不得占用布局保留名（名单在 `systools/names.yaml`）。
 
 - **构建 / 测试 / 跑脚本用 shell**（执行类系统工具）：cwd 固定私有沙箱，授予也是固定的——私有沙箱读写、模块目录与基础 / 项目工具链只读，网络按会话档位（离线不放行）；调用参数里没有范围旋钮。独立工作树会话的主副本不进容器（改动经工作台版本工具发布）；共享工作树会话的共享树就是可写工作树。模块 userdata 不可写，不注入模块 secrets。
-- **文件读写用文件工具**：内置文件工具提供读写、搜索、差异比较、删除与移动，可经 shell / 命令行调用；不设允许根表，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担。覆盖 / 编辑 / 删除 / 移动已有文件有严格版本前置条件，多文件 `patch` 全有或全无。命令与用法以 `src/units/business/filetools/commands.yaml` 为准（帮助由统一命令目录派生），能力与边界见 [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「文件工具」。
+- **文件读写用文件工具**：内置文件工具提供读写、搜索、差异比较、删除与移动，可经 shell / 命令行调用；不设允许根表，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担。覆盖 / 编辑 / 删除 / 移动已有文件有严格版本前置条件，多文件 `patch` 全有或全无。命令与用法以 `src/units/business/filetools/commands.yaml` 为准（帮助由统一命令目录派生），能力与边界见 [docs/tools/tools-and-roles.md](tools/tools-and-roles.md) 的「文件工具」。
 - **一 agent 一格目录**：读不到别人的私有区、也写不进去；产物有归属，返工找得到人。模块目录不被任何 agent 拥有：agent 只有使用权，agent 的 shell / 文件命令对模块目录（含 `userdata/`）只读（围栏只给只读），模块数据由模块自己的工具 / 服务进程维护。
 - 跨 agent 流动只有 `work/`、共用模块的调用与进入上下文的转录这些明路。
 - **版本控制由 `solomni-work` 承担**：工作区的主 work（`.work/`，本分支根目录=共享区）是主线；每棵树每个 agent 的会话 work（`.works/<树>/<agent>/.work`，本分支根目录=私沙）以上游指向主 work。独立工作树会话的沙箱是它的工作副本，共享工作树会话直接写共享树。
@@ -75,29 +75,29 @@
 - **冲突期间**禁止 `work_commit` / `work_sync` / `work_restore`；解决期间上游头发生变化会拒绝继续，需先同步上游再发起（锚：`crates/work/src/local.rs`）。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与媒体类型，文本预览最多 16 KiB，二进制只给元数据；内容按块流式读写、不整份进上下文。超过 64 MiB 的文件按分块清单（块 8 MiB）存入内容寻址对象库，单文件进入共享区的上限是 16 GiB，超限提交 / 上传整次拒绝；上传（Web）按分片可续传，不把整份文件读进内存；既有超限文件仍可看元数据。
 - 文件工具的文本命令按严格 UTF-8 处理（不是二进制通道）；图片 / 视频 / 其它二进制由模块工具或用户投喂产出，再经工作台工具提交到共享区。
-- 用户投喂走同一条提交路径（作者 = user）。消息锚点用 `snapshot` 把本轮可见工作副本拍成不可变提交并写入工作区锚点索引；fork 从锚点派生新树的 work 并检出、复制转录前缀，原会话与主 work 不动（见 [docs/session/session-model.md](docs/session/session-model.md)）。
+- 用户投喂走同一条提交路径（作者 = user）。消息锚点用 `snapshot` 把本轮可见工作副本拍成不可变提交并写入工作区锚点索引；fork 从锚点派生新树的 work 并检出、复制转录前缀，原会话与主 work 不动（见 [docs/session/session-model.md](session/session-model.md)）。
 - **执行档位**（`exec` 段）：本机档（默认）= 脚本直接在宿主上跑；虚拟机档 = 一整套 guest。
 - 虚拟机档的选型、诊断、装配计划、逐项前置检测、guest 端口、QEMU 后端与**执行分派**都已就位（建会话 / 启用历史会话时按计划与沙箱装配挂载并拉起 guest，工具命令送进 guest，会话删除时销毁）。
-- **一个主会话树共用一台 guest**（子会话与 proxy 子工作的工具租约都指向顶层工作；guest 内按 agent 用 Linux helper 做文件可达范围隔离；环境随主会话，AI 不能给子会话另选档位 / 虚拟根）；**按组合放开**：guest 做成五轴可扩展组合（宿主 × 引擎 × guest × 通道 × 共享），各平台按用户共享链取第一个可用档；copy 不在用户链里（只作开发/应急）；组合、前提与缺口细节见 [docs/vm/README.md](docs/vm/README.md) 的「多平台组合与路径桥」；未开放组合上已存在的会话不拦打开（列表标注"虚拟机档不可用"，本次按本机档执行）。
+- **一个主会话树共用一台 guest**（子会话与 proxy 子工作的工具租约都指向顶层工作；guest 内按 agent 用 Linux helper 做文件可达范围隔离；环境随主会话，AI 不能给子会话另选档位 / 虚拟根）；**按组合放开**：guest 做成五轴可扩展组合（宿主 × 引擎 × guest × 通道 × 共享），各平台按用户共享链取第一个可用档；copy 不在用户链里（只作开发/应急）；组合、前提与缺口细节见 [docs/vm/README.md](vm/README.md) 的「多平台组合与路径桥」；未开放组合上已存在的会话不拦打开（列表标注"虚拟机档不可用"，本次按本机档执行）。
 
 <!-- BEGIN:platform-status -->
 > 已真机验收：Linux、Windows；未验：macOS（缺口见 `tests/macos/gaps.yaml`）。
 <!-- END:platform-status -->
-- guest 默认 Debian stable（13 / trixie）；QEMU 等依赖**不预置、不分发**，由 provision 能力在 Linux / Windows 上按清单下载并解包进项目内（需用户同意），产品检测、指路并给出"怎么补"（入口 `--provision`，清单与字段见 [dependencies.yaml](dependencies.yaml)，机制见 [docs/provision/README.md](docs/provision/README.md)）。
+- guest 默认 Debian stable（13 / trixie）；QEMU 等依赖**不预置、不分发**，由 provision 能力在 Linux / Windows 上按清单下载并解包进项目内（需用户同意），产品检测、指路并给出"怎么补"（入口 `--provision`，清单与字段见 [dependencies.yaml](dependencies.yaml)，机制见 [docs/provision/README.md](provision/README.md)）。
 - **运行能力**：模块用 `runtimes` 声明需要的能力。本机档按**宿主目标**装载 `data/runtimes/` 里的 `prefix` 包（包 `bin/` 前置到本次执行的 PATH），基础工具链（Python / Node / C-C++，装进 `.tools/toolchains`）是运行前提，启动时拼进产品 PATH，shell 的只读根也对它们放行；模块 `data/runtimes/` 包按该 agent 的模块进本次 PATH / 只读根；宿主 PATH 是回退（Windows 上还要围栏能授权）；`system` 类包只服务虚拟机档。
 - 虚拟机档按 guest 平台装载包，能力也可由 guest 画像（`guest.yaml` 的 `runtimes`）满足。
-- 缺能力 = 本机档那次执行如实拒绝并说明缺什么，虚拟机档在「开始」前**拒绝创建**（没有工具用户完不成工作）；两者都**不是**会话崩溃（契约见 [docs/vm/README.md](docs/vm/README.md) 的「判据与预检」）。
+- 缺能力 = 本机档那次执行如实拒绝并说明缺什么，虚拟机档在「开始」前**拒绝创建**（没有工具用户完不成工作）；两者都**不是**会话崩溃（契约见 [docs/vm/README.md](vm/README.md) 的「判据与预检」）。
 - **两层隔离，各说各的实际强度**：
 - ① 模块工具、`shell` 及其子进程（含文件工具）都从**守门进程**里跑（环境白名单、超时连根杀树、进程数上限）；guest 内由 Linux helper 对齐同一组策略（只读基线、解释器目录、env 白名单、按次 `timeout_secs` 杀树、head/head+tail 输出）；Windows 的 shell 用容器 profile。
 - ② 文件系统围栏按平台接入（Linux Landlock、macOS seatbelt、Windows AppContainer）；没有 core 侧的路径白名单——文件读写与 shell 命令的可达范围由围栏（本机档）或 guest 边界（虚拟机档）决定。
 - **执行环境在创建会话时必选**：`host`（本机围栏）/ `none`（无沙箱）/ `vm`（客机）三选一，声明与解析结果落在会话 `meta.yaml`；没有全局默认，也没有“先建了再说”。本机装不了所需机制时，创建当场拒绝并说明缺什么。
 - **能力决定界面与参数**：策略自述能力（文件围栏、断网、出站、进程树、环境白名单、客机）；没实现的不列出，实现但本机不可用的列出并禁选，`none` 要用户显式确认风险。
 - **必要落点授不上不静默降级**：经统一裁决通道问一次（本轮无围栏跑一次 / 放弃这次调用）；拒绝、没人答或没有可回答的前端一律不执行；**可选落点**授不上只记事实（`src/units/business/turn_state/domain/ask.rs`）。
-- 机制细节见 [ARCHITECTURE.md](ARCHITECTURE.md)，三平台真机探针见 [TESTING.md](TESTING.md)。
+- 机制细节见 [ARCHITECTURE.md](architecture.md)，三平台真机探针见 [TESTING.md](../rules/testing.md)。
 - **出站网络按会话选**：网络档位（offline / online）仍写在 `permission` 里；所选执行环境必须声明出站能力（`net_public`），否则创建、切档与编辑一律拒绝。未声明任何网络能力的执行环境（如完全信任的 `none`）不显示网络档位，创建与保存也不提交 `permission`。虚拟机档决定 guest 网卡；本机档 Windows 授 `internetClient`（只公网出站，不授 private network / loopback）、macOS 放行 `network-outbound`、Linux 在断网档用 seccomp 拒绝非 AF_UNIX / AF_NETLINK socket。Windows 未授权 `windows.write_acl` 时容器不装，「本机围栏」不可选（能力判定在 `src/units/business/sandbox/domain/capability.rs`，联网档校验在 `src/units/business/session_ops/service.rs` 的 `ensure_online_allowed`）。
 - **未授权不等于无围栏**：Windows 的容器围栏（路径级可达范围与断网）要授权才装得上；Linux / macOS 的围栏在守门进程里自足，不受授权影响。
 - **围栏要用就征得同意**：Windows 的路径级围栏要写本机权限项，程序**默认不写**——只有显式授权（`settings.yaml` 的 `sandbox.machine.windows.write_acl: true` 或 `SOLOMNI_FENCE_WRITE=1`）才做；授权后每次写入逐条列出并记进台账。
-- 授权台账、启动对账与按条处置的语义见 [docs/kernel/README.md](docs/kernel/README.md)；分层边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+- 授权台账、启动对账与按条处置的语义见 [docs/kernel/README.md](kernel/README.md)；分层边界见 [ARCHITECTURE.md](architecture.md)。
 - **首次启动先问一次**：没有 `data/.home/settings.yaml` 时，Windows 上先问是否授权写 ACL；选是就写盘并立即生效（机器级预授在后台补齐），选否不写任何设置。授权后本机围栏才可用；没有授权时创建「本机围栏」会被拒绝。
 - **Web 围栏横幅**：本机缺文件系统围栏或网络围栏时显示，说明「带围栏的执行环境创建时会被拒绝，可以改用无沙箱」；不再有进程级降级开关。
 - 上传同名文件绝不静默覆盖（覆盖 / 改名 / 取消）。
@@ -111,7 +111,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 [发现] harvest · indexer · mcp-toolbox · render · web_search   <- 扫描 modules/，只报事实
 （菜单：编排入口 + 模块清单，brief 在此给用户看）
 ```
-- 启动层序负责工具链与核心二进制的构建（见 [README.md](README.md)）；模块产物的构建在创建会话前按需补编（见 [docs/builds/README.md](docs/builds/README.md)）；核心启动后立即扫描 `modules/`。
+- 启动层序负责工具链与核心二进制的构建（见 [README.md](../README.md)）；模块产物的构建在创建会话前按需补编（见 [docs/builds/README.md](builds/README.md)）；核心启动后立即扫描 `modules/`。
 
 ### multi_node：一个普通工具，派带依赖的节点
 
@@ -139,7 +139,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
   停止 / 继续 / 关闭；子会话不把整份转录推给它——到门或意外停下会叫醒它，正文由它主动倒查）
 ```
 - 选这个形态就是**授予决定权**；代理的网络档位由用户建会话时显式选择并落盘（未选时是离线），配置页与状态栏都显示它实际用的档；所选执行环境未声明网络能力时不显示档位。想接管就按「停止」：它按编排归属把相关会话一起停下，按「继续」再解冻接着走。
-- 代理会话自己的档位也是它建出的子工作的根 ceiling；子工作继承它、并可再收窄。**权限管理**的完整语义见 [docs/permission/README.md](docs/permission/README.md)：只有网络两档（offline / online），其余（沙箱、模块目录、工具链）是固定授予；共享区三态归属见 [docs/workspace/README.md](docs/workspace/README.md)。
+- 代理会话自己的档位也是它建出的子工作的根 ceiling；子工作继承它、并可再收窄。**权限管理**的完整语义见 [docs/permission/README.md](permission/README.md)：只有网络两档（offline / online），其余（沙箱、模块目录、工具链）是固定授予；共享区三态归属见 [docs/workspace/README.md](workspace/README.md)。
 - 代理有真实私有沙箱 `.proxy` 与 `shell`：shell 只做验收性核对（跑测试 / 看产物），不替执行席产出；共享区只读，仍没有 `work_*` 工作台工具与模块工具；出站只看它自己会话的权限档与所选执行环境的能力。
 
 ### 退出
@@ -201,7 +201,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 - **继续**：只有后端判断确实有断点时，才在输入区给出上下文动作——单 agent 上一轮被打断时是「继续」；代理不显示。它**不替你说话**：不会往转录里塞一句"用户：继续"。
 - **停止会话 / 已停止**：从侧栏菜单二次确认后整棵子树不再接受派发与唤醒，输入区收起、只留「启用会话」；这不是终态，也不是删除。
 - 它是会话的上下文动作，不是历史回放的入口（入口是启用）。
-- **基本设置**（写回 `data/.home/settings.yaml`，字段全表见 [REGISTRY_SPEC.md](REGISTRY_SPEC.md)）：流式传输、思维链显示（渲染在回答上方，**永远默认折叠、点击才展开**）、思考等级标签（默认 off/low/high/max，可追加任意标签）、单次模型调用的超时、上下文用到百分之多少就压缩、可回收缓存的空间预算与保留策略。
+- **基本设置**（写回 `data/.home/settings.yaml`，字段全表见 [REGISTRY_SPEC.md](../rules/specs/registry.md)）：流式传输、思维链显示（渲染在回答上方，**永远默认折叠、点击才展开**）、思考等级标签（默认 off/low/high/max，可追加任意标签）、单次模型调用的超时、上下文用到百分之多少就压缩、可回收缓存的空间预算与保留策略。
 - **存储空间**（设置 → 存储空间）：看构建缓存 / 下载缓存 / 过期可写层 / 日志 / 虚拟根 / 会话 / 模块产物的体积；到上限自动回收一次，不拒绝构建；全局周期回收间隔可设（默认且至少 15 分钟，可关闭周期回收；构建前 headroom 始终启用）；可整卷 / 按模块清理、压缩构建卷；虚拟根可“还原到初始状态”（不备份，红字警告 + 二次确认）。
 - 回档 / 继续 / 改需求只改会话，不改世界；生成过程中的即时播报不写进历史，历史只记定稿后的内容。
 
@@ -217,12 +217,12 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 - 文档结构 → `node run-tests.js --docs` 的文档审查（`tests/gates/docs/`）。
 
 ## 路由
-- 实现与开发规则：[ARCHITECTURE.md](ARCHITECTURE.md)
-- 模块契约：[MODULE_SPEC.md](MODULE_SPEC.md)
-- 登记处字段：[REGISTRY_SPEC.md](REGISTRY_SPEC.md)
-- 项目方向：[PHILOSOPHY.md](PHILOSOPHY.md)
-- 会话与落盘布局：[docs/session/session-model.md](docs/session/session-model.md)
-- 权限语义：[docs/permission/README.md](docs/permission/README.md)
-- 模块构建：[docs/builds/README.md](docs/builds/README.md)
-- 运行包契约：[RUNTIME_SPEC.md](RUNTIME_SPEC.md)
-- 测试规范：[TESTING.md](TESTING.md)
+- 实现与开发规则：[ARCHITECTURE.md](architecture.md)
+- 模块契约：[MODULE_SPEC.md](../rules/specs/module.md)
+- 登记处字段：[REGISTRY_SPEC.md](../rules/specs/registry.md)
+- 项目方向：[PHILOSOPHY.md](philosophy.md)
+- 会话与落盘布局：[docs/session/session-model.md](session/session-model.md)
+- 权限语义：[docs/permission/README.md](permission/README.md)
+- 模块构建：[docs/builds/README.md](builds/README.md)
+- 运行包契约：[RUNTIME_SPEC.md](../rules/specs/runtime.md)
+- 测试规范：[TESTING.md](../rules/testing.md)

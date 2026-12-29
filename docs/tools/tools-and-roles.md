@@ -5,7 +5,7 @@
 
 ## 适用与判据
 - 工具面的来源、会话类型与机制提示、越权判定与节点子会话以本文为准（`docs/tools/tools-and-roles.md`）。
-- 模块工具在各自 `module.yaml` 声明（`MODULE_SPEC.md`）；`filetools` 是独立工具，命令声明在 `src/units/business/filetools/commands.yaml`。
+- 模块工具在各自 `module.yaml` 声明（`rules/specs/module.md`）；`filetools` 是独立工具，命令声明在 `src/units/business/filetools/commands.yaml`。
 - 违反由 T0 结构审查与 `src/tests/detail/` 的装配用例判定。
 
 ## 一、一份命令目录与字段
@@ -195,11 +195,11 @@ prompts/
 
 ## 十二、联动
 
-- 模块工具的声明与执行见 [MODULE_SPEC.md](../../MODULE_SPEC.md)；
+- 模块工具的声明与执行见 [MODULE_SPEC.md](../../rules/specs/module.md)；
 - 会话、围栏与并发模型见 [architecture/README.md](../architecture/README.md)；
 - 呈现层入站契约见 [contracts.md](../presentation/contracts.md)；
 - 会话模型与节点子会话的调度、恢复见 [session-model.md](../session/session-model.md)；
-- 测试层级与缺口账见 [TESTING.md](../../TESTING.md)。
+- 测试层级与缺口账见 [TESTING.md](../../rules/testing.md)。
 
 ## 十三、工具进程边界
 
@@ -232,10 +232,10 @@ prompts/
 - 工具面与越权 → `src/tests/tools/` 与 `src/tests/api/`；节点子会话 → `src/tests/tools/multi_node.rs`。
 
 ## 路由
-- 系统工具门户：[../../SYSTOOL.md](../../SYSTOOL.md)
-- 模块契约：[../../MODULE_SPEC.md](../../MODULE_SPEC.md)
+- 系统工具门户：[../../SYSTOOL.md](../systool.md)
+- 模块契约：[../../MODULE_SPEC.md](../../rules/specs/module.md)
 - 会话模型：[../session/session-model.md](../session/session-model.md)
 - 架构约束：[../architecture/README.md](../architecture/README.md)
 - 呈现层契约：[../presentation/contracts.md](../presentation/contracts.md)
-- 产品行为：[../../PRODUCT.md](../../PRODUCT.md)
-- 测试规范：[../../TESTING.md](../../TESTING.md)
+- 产品行为：[../../PRODUCT.md](../product.md)
+- 测试规范：[../../TESTING.md](../../rules/testing.md)

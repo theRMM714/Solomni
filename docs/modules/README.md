@@ -2,7 +2,7 @@
 
 > 定位：模块的发现、`module.yaml` 契约与启停状态——**所有需要模块的人的上游**。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/catalog/modules/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -26,9 +26,9 @@
 
 ## 改动本单元时必须同步
 
-- `module.yaml` 契约 → [MODULE_SPEC.md](../../MODULE_SPEC.md)；`Param` / `ParamType` 被 `tools` 的 `ToolSchema` 消费。
+- `module.yaml` 契约 → [MODULE_SPEC.md](../../rules/specs/module.md)；`Param` / `ParamType` 被 `tools` 的 `ToolSchema` 消费。
 - 清单扫描 / 校验与信任用例：`src/tests/modules.rs`；扫描适配器的契约在 `src/tests/detail/modules.rs`。
-- 信任契约（随包 / 第三方、版本绑定、撤销）→ [MODULE_SPEC.md](../../MODULE_SPEC.md)。
+- 信任契约（随包 / 第三方、版本绑定、撤销）→ [MODULE_SPEC.md](../../rules/specs/module.md)。
 - 端口矩阵（`ModuleSource` / `ModuleStateStore` / `ModuleTrustStore`）→ [docs/testing/doubles.md](../testing/doubles.md) 三。
 
 ## 本目录

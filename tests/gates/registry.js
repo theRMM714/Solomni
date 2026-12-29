@@ -69,11 +69,11 @@ const D = {
  * 再加 `selftest: true` 表示它自证门禁自身可信，额外进自测车道（见 LANE_ORDER_SELFTEST）。
  */
 const GATES = [
-  { id: "docs/portals", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "docs/**/*.md"], run: (root) => D.portals.portals(root) },
+  { id: "docs/portals", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "docs/**/*.md", "rules/**/*.md"], run: (root) => D.portals.portals(root) },
   { id: "docs/root-router", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "AGENTS.md"], run: (root) => D.rootRouter.rootRouter(root) },
   { id: "docs/index", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["docs/**/README.md", "docs/README.md"], run: (root) => D.unitIndex.unitIndex(root) },
-  { id: "docs/templates", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/templates/**", "docs/**/*.md", "*.md"], run: (root) => D.templates.templates(root) },
-  { id: "docs/generated", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/**/*.md", "README.md", "README_EN.md", "PRODUCT.md", "src/units/business/vm/domain/exec.rs", "tests/**/gaps.yaml", "tests/specs/*.yaml", "tests/gates/steps.js", "tests/lib/markers.js", "units.yaml", "tests/gates/structure/units.js"], run: (root) => D.generated.generated(root) },
+  { id: "docs/templates", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/templates/**", "docs/**/*.md", "rules/**/*.md", "*.md"], run: (root) => D.templates.templates(root) },
+  { id: "docs/generated", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/**/*.md", "README.md", "README_EN.md", "docs/product.md", "src/units/business/vm/domain/exec.rs", "tests/**/gaps.yaml", "tests/specs/*.yaml", "tests/gates/steps.js", "tests/lib/markers.js", "units.yaml", "tests/gates/structure/units.js"], run: (root) => D.generated.generated(root) },
   { id: "structure/targets", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["Cargo.toml", "tests/**/*.rs"], run: (root, ctx) => S.targets.registration(root, ctx) },
   { id: "structure/orphans", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["Cargo.toml", "tests/**/*.rs"], run: (root, ctx) => S.targets.orphans(root, ctx) },
   { id: "structure/gap-format", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/**/gaps.yaml"], run: (root) => S.ledgers.gapFormat(root) },
@@ -100,7 +100,7 @@ const GATES = [
   { id: "structure/ignore-ban", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.platform.ignoreBan(root) },
   { id: "structure/cfg-boundaries", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.cfgBoundaries.boundaries(root) },
   { id: "structure/prompt-keys", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["docs/prompt/prompts.md", "prompts/**/*.yaml"], run: (root) => S.docsTruth.promptKeys(root) },
-  { id: "structure/systools", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["systools/**/*.yaml", "SYSTOOL.md", "docs/tools/tools-and-roles.md"], run: (root) => S.docsTruth.systools(root) },
+  { id: "structure/systools", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["systools/**/*.yaml", "docs/systool.md", "docs/tools/tools-and-roles.md"], run: (root) => S.docsTruth.systools(root) },
   { id: "structure/links", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["links.yaml", "dependencies.yaml", "env.js", "src/**/*.rs"], run: (root) => S.ledgers.links(root) },
   { id: "structure/deps-sha256", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["dependencies.yaml"], run: (root) => S.ledgers.depsSha256(root) },
   {
@@ -120,7 +120,7 @@ const GATES = [
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["src/units/**/commands.yaml", "docs/**/*.md", "prompts/**/*.yaml", "locales/**/*.ftl", "*.md"],
+    inputs: ["src/units/**/commands.yaml", "docs/**/*.md", "rules/**/*.md", "prompts/**/*.yaml", "locales/**/*.ftl", "*.md"],
     run: (root, ctx) => {
       const r = S.toolUsage.scan(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
@@ -160,6 +160,7 @@ const GATES = [
     inputs: [
       "src/**/*.rs",
       "docs/**/*.md",
+      "rules/**/*.md",
       "prompts/**/*.yaml",
       "systools/**/*.yaml",
       "modules/**/*.yaml",

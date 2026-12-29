@@ -2,7 +2,7 @@
 
 > 定位：模块声明的常驻外部服务（按行 JSON-RPC 一类，当前 MCP stdio）的统一管理——拉起、发现操作、调用、停止、按租约回收。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/residents/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -43,7 +43,7 @@
 ## 改动本单元时必须同步
 
 - 新增 / 变更适配器端口 → [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵；真实适配器（当前 `mcp`）在 `detail/`，只由组合根构造。
-- 模块的 `services:` 声明契约见 [MODULE_SPEC.md](../../MODULE_SPEC.md)；声明解析在 `workspace`。
+- 模块的 `services:` 声明契约见 [MODULE_SPEC.md](../../rules/specs/module.md)；声明解析在 `workspace`。
 - 真机演示与回归载体：`modules/mcp-toolbox` + `demo/run-demo-mcp.mjs`（真实模型、真机）；`tests/cross-platform/e2e/` 的 mcp 场景（夹具 + Mock 供应商，进 CI）。
 
 ## 本目录

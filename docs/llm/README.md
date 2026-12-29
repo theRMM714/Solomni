@@ -2,7 +2,7 @@
 
 > 定位：建通道、跑一次模型会话、信封解析与补救。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/llm/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -37,7 +37,7 @@
 
 ## 改动本单元时必须同步
 
-- 请求体形状是**真实会话与探针共用的唯一定义**（`src/units/business/llm/detail/protocol/openai.rs`，`Protocol::request` / `Protocol::request_raw`）；改协议 → `src/tests/llm.rs`、`src/tests/detail/http.rs`、`src/tests/fakes.rs`；信封不合法的修法由 `src/units/business/llm/domain/malformed.rs` 代码返回。思考片段也走这一处：改合并规则要同步 `src/tests/detail/http.rs` 的请求体断言与 `REGISTRY_SPEC.md` 的 `thinking` 段。流式请求体的「流式用量」参数属于这条协议形状；供应商拒收时的回退在 `HttpChat::complete`，由 `src/tests/detail/http.rs` 钉住「只重试一次、第二次不含该参数」。
+- 请求体形状是**真实会话与探针共用的唯一定义**（`src/units/business/llm/detail/protocol/openai.rs`，`Protocol::request` / `Protocol::request_raw`）；改协议 → `src/tests/llm.rs`、`src/tests/detail/http.rs`、`src/tests/fakes.rs`；信封不合法的修法由 `src/units/business/llm/domain/malformed.rs` 代码返回。思考片段也走这一处：改合并规则要同步 `src/tests/detail/http.rs` 的请求体断言与 `rules/specs/registry.md` 的 `thinking` 段。流式请求体的「流式用量」参数属于这条协议形状；供应商拒收时的回退在 `HttpChat::complete`，由 `src/tests/detail/http.rs` 钉住「只重试一次、第二次不含该参数」。
 - 流式读、停止与分层超时在 `src/units/business/llm/detail/http_stream.rs`；改这里要同步 `src/tests/detail/http.rs` 的静默 / keepalive / 取消用例，以及 `docs/session/session-model.md` 的停止与超时语义。
 
 ## 本目录

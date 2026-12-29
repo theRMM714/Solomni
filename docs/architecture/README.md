@@ -1,6 +1,6 @@
 # architecture（架构细则）
 
-> 定位：`docs/architecture/` 的目录索引：架构约束按事项分文件，根门户 `ARCHITECTURE.md` 只做路由，本页不复述细则。
+> 定位：`docs/architecture/` 的目录索引：架构约束按事项分文件，根门户 `docs/architecture.md` 只做路由，本页不复述细则。
 > 效力：索引｜核对：2026-11-17
 
 ## 本目录
@@ -32,7 +32,7 @@
 
 ## 改动时必须同步
 
-- 本目录增删或改名细则 → 本页路由表、`docs/templates/index.json` 的 spec 登记、`ARCHITECTURE.md` 的路由表（三处同次改）
+- 本目录增删或改名细则 → 本页路由表、`docs/templates/index.json` 的 spec 登记、`docs/architecture.md` 的路由表（三处同次改）
 - 改 `units.yaml` 的种类或边 → 同次跑 `node tests/gates/structure/units.js` 看单元表、闭包命中与高度，单元表生成段由 `node tests/docs-sync.mjs --write` 写回
-- 改硬要求 R 清单 → `AGENTS.md` 文档路由表里的 R 编号范围与 `TESTING.md` 的判据引用同次核对
+- 改硬要求 R 清单 → `AGENTS.md` 文档路由表里的 R 编号范围与 `rules/testing.md` 的判据引用同次核对
 - 本页增删入口 → `docs/README.md` 的架构分区同次改

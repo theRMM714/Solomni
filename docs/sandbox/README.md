@@ -2,7 +2,7 @@
 
 > 定位：会话只写「用哪个执行环境策略 + 不透明参数」，解释权在实现方——本单元是这条契约的家。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/sandbox/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -35,7 +35,7 @@
 
 - `docs/session/session-model.md` → `meta.yaml` 的 `sandbox` / `facts` / `access` 三段口径（声明是唯一真相，事实与计划是创建时快照）。
 - `docs/vm/README.md` → 虚拟机策略只是「一种执行环境」：档位词汇改成策略词汇时两边不许各说一半。
-- `REGISTRY_SPEC.md` → `settings.yaml` 只剩 `sandbox.machine.windows.write_acl`（机器授权），默认执行环境已删除、创建必选。
+- `rules/specs/registry.md` → `settings.yaml` 只剩 `sandbox.machine.windows.write_acl`（机器授权），默认执行环境已删除、创建必选。
 
 ## 本目录
 

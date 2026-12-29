@@ -2,7 +2,7 @@
 
 > 定位：纯领域——agent、供应商、模型的存档形态、视图与名字/校验规则的唯一家（`pure`）。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/pure/registry_model/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
@@ -32,8 +32,8 @@
 ## 改动本单元时必须同步
 
 - 改 `AgentMeta` 字段（R15 的会话名单形状）→ `docs/session/session-model.md`、会话 `meta` 读写、`src/tests/session/`。
-- 改 `Agent` / `AgentDraft` 字段或名字规则 → `REGISTRY_SPEC.md`（字段与拒收规则的唯一权威）、`src/tests/registry.rs`、`docs/registry/README.md`。
-- 改 `ModelEntry` / `ThinkingSpec` / `ToolMode` 字段或视图形状 → `REGISTRY_SPEC.md`、`src/tests/registry.rs`、`docs/registry/README.md` 与 `src/presentation/web/assets/app/`（设置页表单）。
+- 改 `Agent` / `AgentDraft` 字段或名字规则 → `rules/specs/registry.md`（字段与拒收规则的唯一权威）、`src/tests/registry.rs`、`docs/registry/README.md`。
+- 改 `ModelEntry` / `ThinkingSpec` / `ToolMode` 字段或视图形状 → `rules/specs/registry.md`、`src/tests/registry.rs`、`docs/registry/README.md` 与 `src/presentation/web/assets/app/`（设置页表单）。
 
 ## 本目录
 

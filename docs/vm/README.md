@@ -80,7 +80,7 @@
 
 ## 五、并发与可写层
 - 每个主会话树一条 guest 租约（固定 `-m 2048 -smp 2`）；multi_node 节点子会话与 proxy 根及其子工作都共用这一条。
-- 同时台上限是设置项 `max_guests`（默认 2，0 = 不限制），按主会话树计数，到上限如实拒绝；同一租约重启不占新名额（见 `REGISTRY_SPEC.md` 与 `src/units/business/vm/domain/exec.rs` 的 `admit_guest`）。
+- 同时台上限是设置项 `max_guests`（默认 2，0 = 不限制），按主会话树计数，到上限如实拒绝；同一租约重启不占新名额（见 `rules/specs/registry.md` 与 `src/units/business/vm/domain/exec.rs` 的 `admit_guest`）。
 - 会话启动时用 qemu-img 在基础镜像上建一份每租约可写层（`data/.vm/overlays/<租约>.qcow2`），删会话即丢——多台并发不同写一份基础镜像。
 - 启用 = 按基础镜像重建 guest：guest 内未落到宿主挂载点（共享区 / 外部工作区 / 沙箱 / 模块目录）的改动不保留。
 - 每租约还有一块 guest 本地执行卷（`data/.vm/overlays/<租约>.exec.qcow2`，8 GiB 稀疏、第二块 virtio-blk `/dev/vdb`，每次起 guest 重建并挂在 `/var/lib/solomni/work`）：**只有 shell 调用**用它上面的家目录作 `HOME`（`/var/lib/solomni/work/agents/<私沙目录名>`），`TMPDIR` / `TMP` / `TEMP` 指其 `tmp`，`PATH` 前置其 `.local/bin` 与 `bin`；模块工具的 `HOME` 仍是模块 userdata，不受影响；本地家目录里的 work 入口软链回沙箱自己的 work 目录，`solomni work` 仍走受控端点（`crates/work/src/endpoint.rs` 的 `CONFIG_REL`）。helper 在 Landlock restrict 前建好这棵家目录并纳入该次允许集（rw）。它只补 guest 本地的可写可执行的 POSIX 面，不是宿主共享工作树的替代——工作树仍以宿主挂载为准。
@@ -140,10 +140,10 @@
 - 开发 / 应急 copy：进程启动时设 `SOLOMNI_VM_SHARE=copy`，该进程的 VM 会话强制走 copy（QGA 复制），日志打警告；它不在用户链、不进用户界面；只在开发 / 运维细则里出现，普通进程不装配它。
 
 ## 改动本单元时必须同步
-- `RUNTIME_SPEC.md` → 包契约；`docs/builds/README.md` → 构建；本单元的用例测试在 `src/tests/vm/`。
+- `rules/specs/runtime.md` → 包契约；`docs/builds/README.md` → 构建；本单元的用例测试在 `src/tests/vm/`。
 - 改虚拟根构造 / guest-tools / 统一产物 → `docs/provision/README.md`（构造与构建入口）；改 `GuestSpec.seed` / `guest_wait_agent` 契约要同步那里的编排说明。
 - 新增端口或替身 → `docs/testing/doubles.md` 的端口矩阵。
-- `REGISTRY_SPEC.md` → `max_guests` 等设置字段；`docs/tools/tools-and-roles.md` → 路径模型与系统工具寻址。
+- `rules/specs/registry.md` → `max_guests` 等设置字段；`docs/tools/tools-and-roles.md` → 路径模型与系统工具寻址。
 
 ## 本目录
 | 文件 | 内容 |
