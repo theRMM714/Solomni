@@ -739,6 +739,12 @@ function setupSidebar() {
     closeBtn.appendChild(ui.icon('close'));
     closeBtn.onclick = closeDrawer;
   }
+  const collapseBtn = $('#btn-sidebar-collapse');
+  if (collapseBtn) {
+    collapseBtn.innerHTML = '';
+    collapseBtn.appendChild(ui.icon('panel'));
+    collapseBtn.onclick = toggleSidebar;
+  }
   const drawer = $('#btn-drawer');
   if (drawer) {
     drawer.innerHTML = '';

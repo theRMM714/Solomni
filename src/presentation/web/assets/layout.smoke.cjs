@@ -1,18 +1,40 @@
-/* 顶栏结构冒烟：会话标签必须与品牌、连接状态同在顶栏，不再单独占一行。
+/* 主布局结构冒烟：当前左右两栏；品牌在左栏，横幅在中间顶栏之上，标签在中间顶栏内。
  * 用法：node src/presentation/web/assets/layout.smoke.cjs （输出 LAYOUT-SMOKE-OK / FAIL）
  */
 const fs = require('fs');
 const path = require('path');
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-const header = (html.match(/<header class="topbar">[\s\S]*?<\/header>/) || [])[0] || '';
-const main = (html.match(/<main class="main">[\s\S]*?<\/main>/) || [])[0] || '';
+const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 const failures = [];
-const tabsAt = header.indexOf('<nav id="tabs"');
-const connAt = header.indexOf('id="conn-state"');
-if (!header) failures.push('找不到 <header class="topbar">');
-if (tabsAt < 0) failures.push('顶栏里没有 #tabs');
-if (connAt < 0) failures.push('顶栏里没有连接状态');
-if (tabsAt >= 0 && connAt >= 0 && tabsAt > connAt) failures.push('#tabs 应在连接状态之前');
-if (main.indexOf('id="tabs"') >= 0) failures.push('主区里仍有独立的 #tabs 行');
+const at = (needle, from = 0) => html.indexOf(needle, from);
+const layoutAt = at('<div class="layout">');
+const sidebarAt = at('<aside id="sidebar"');
+const sidebarEnd = at('</aside>', sidebarAt);
+const centerAt = at('<div class="center-column">');
+const topbarAt = at('<header class="center-topbar">');
+const topbarEnd = at('</header>', topbarAt);
+const mainAt = at('<main class="main">');
+const brandAt = at('<div class="brand">');
+if (layoutAt < 0 || sidebarAt < 0 || centerAt < 0) failures.push('缺左栏或主区结构');
+if (topbarAt < 0) failures.push('找不到中间顶栏 .center-topbar');
+if (brandAt < 0 || brandAt < sidebarAt || brandAt > sidebarEnd) failures.push('品牌不在左栏内');
+if (at('id="btn-sidebar-collapse"') < sidebarAt || at('id="btn-sidebar-collapse"') > sidebarEnd) failures.push('桌面收起侧栏按钮不在左栏品牌头内');
+if (centerAt >= 0 && brandAt > centerAt) failures.push('品牌跑到了中间栏');
+if (topbarAt >= 0 && topbarAt > centerAt && html.indexOf('id="tabs"') < topbarAt) failures.push('标签在中间顶栏之前');
+if (topbarEnd < 0 || at('id="tabs"') < topbarAt || at('id="tabs"') > topbarEnd) failures.push('#tabs 不在中间顶栏内');
+const bans = ['fence-banner', 'toolchain-banner', 'update-banner'];
+for (const id of bans) {
+  const p = at('id="' + id + '"');
+  if (p < 0) failures.push('缺横幅 ' + id);
+  else if (p < centerAt || p > topbarAt) failures.push('横幅 ' + id + ' 不在中间顶栏之上');
+}
+if (at('id="btn-drawer"') < topbarAt || at('id="btn-drawer"') > topbarEnd) failures.push('移动抽屉按钮不在中间顶栏内');
+if (at('id="conn-state"') < topbarAt || at('id="conn-state"') > topbarEnd) failures.push('连接状态不在中间顶栏内');
+if (mainAt < 0 || mainAt < topbarEnd) failures.push('主区不在中间顶栏之后');
+if (/<header class="topbar">/.test(html)) failures.push('仍有横跨全宽的旧顶栏');
+/* 子会话行必须在顶栏的标签区里纵向续排，不能挤掉顶栏或排成同一行。 */
+const tabsRule = (css.match(/\.tabs\s*\{[^}]*\}/) || [''])[0];
+if (!/flex-direction:\s*column/.test(tabsRule)) failures.push('.tabs 不再是逐层纵排');
+if (!/\.tab-row\.sub\s*\{[^}]*padding-left/.test(css)) failures.push('缺子会话行的缩进规则');
 if (failures.length) { console.error('LAYOUT-SMOKE-FAIL', failures); process.exit(1); }
 console.log('LAYOUT-SMOKE-OK');

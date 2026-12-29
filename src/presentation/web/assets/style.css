@@ -1,4 +1,4 @@
-/* Solomni 转录中心：四档同系暖石墨表面，移动优先，≥900px 升双栏。 */
+/* Solomni 转录中心：四档同系暖石墨表面，移动优先，≥900px 升左右两栏（左栏品牌 + 会话树，右栏主区）。 */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
 body {
@@ -8,17 +8,18 @@ body {
 }
 #app { display: flex; flex-direction: column; height: 100dvh; }
 
-/* ---- 顶栏 ---- */
-.topbar {
+/* ---- 中间栏顶栏：根标签 / 子标签行 + 连接状态；横幅在它上面 ---- */
+.center-topbar {
   min-height: var(--h-topbar); flex: none;
-  display: flex; align-items: center; gap: var(--sp-3);
-  padding: 0 var(--sp-4); background: var(--color-surface-shell);
+  display: flex; align-items: flex-start; gap: var(--sp-3);
+  padding: var(--sp-1) var(--sp-4); background: var(--color-surface-shell);
 }
+.center-topbar #btn-drawer { display: none; }
 .brand { flex: none; font-weight: 700; letter-spacing: .5px; white-space: nowrap; }
 .brand-sub { color: var(--color-text-dim); font-weight: 400; font-size: var(--fs-s); margin-left: var(--sp-2); }
 .conn-state {
   margin-left: auto; flex: none; display: flex; align-items: center; gap: var(--sp-2);
-  min-height: var(--h-control-sm); padding: 0 var(--sp-2);
+  min-height: var(--h-control); padding: 0 var(--sp-2);
   background: none; border: 1px solid transparent;
   border-radius: var(--r-pill); color: var(--color-text-dim);
   font: inherit; font-size: var(--fs-s); cursor: pointer; white-space: nowrap;
@@ -34,14 +35,6 @@ body {
 .conn-panel-row .k { color: var(--color-text-dim); }
 .conn-panel-row .v { text-align: right; word-break: break-word; }
 .conn-panel .btn { align-self: flex-start; }
-@media (max-width: 700px) {
-  .topbar { gap: var(--sp-2); }
-  .brand-sub { display: none; }
-}
-/* 手机上打开会话后把横向空间让给标签；未打开会话时品牌仍显示。 */
-@media (max-width: 600px) {
-  .topbar:has(.tabs:not(:empty)) .brand { display: none; }
-}
 
 /* ---- 顶部提示状态带：组件在 ui.css，宿主只负责占位与显隐 ---- */
 .callout-host { flex: none; }
@@ -51,13 +44,16 @@ body {
 .sidebar {
   width: var(--w-sidebar); flex: none;
   background: var(--color-surface-shell);
-  padding: var(--sp-4); overflow: hidden;
+  padding: 0 var(--sp-4) var(--sp-4); overflow: hidden;
   display: flex; flex-direction: column; gap: var(--sp-4);
 }
+.sidebar-brand { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--h-topbar); }
+.sidebar-brand .brand { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sidebar-brand-actions { flex: none; display: flex; align-items: center; gap: var(--sp-1); }
+/* 抽屉的关闭按钮只在窄屏出现（桌面侧栏常驻，不需要关）。 */
+#btn-drawer-close { display: none; }
 .sidebar-main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
 .sidebar-foot { flex: none; padding-top: var(--sp-2); }
-/* 抽屉的关闭按钮只在窄屏出现（桌面侧栏常驻，不需要关）。 */
-.sidebar-head { display: none; }
 .sidebar-action {
   display: flex; align-items: center; gap: 8px; width: 100%;
   padding: 8px 10px; background: none; border: 1px solid transparent;
@@ -67,9 +63,10 @@ body {
 .sidebar-action:hover { color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border); }
 .sidebar-rail { display: none; flex-direction: column; align-items: center; gap: 6px; padding-top: 2px; }
 .sidebar.rail { width: var(--w-rail); padding: 8px 6px; overflow: visible; }
-.sidebar.rail .sidebar-main, .sidebar.rail .sidebar-foot { display: none; }
+.sidebar.rail .sidebar-main, .sidebar.rail .sidebar-foot, .sidebar.rail .sidebar-brand { display: none; }
 .sidebar.rail .sidebar-rail { display: flex; }
 .sidebar.rail .icon-btn { width: 40px; height: 40px; }
+.center-column { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--color-bg); }
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; background: var(--color-bg); }
 
 /* ---- 侧栏内容 ---- */
@@ -79,34 +76,25 @@ body {
 /* ---- 会话标签：主 → 子 → 子子，按活跃路径逐层展开 ---- */
 .tabs {
   flex: 1 1 0; min-width: 0;
-  display: flex; flex-direction: row; align-items: center; gap: var(--sp-1);
-  overflow-x: auto; scrollbar-width: none; background: transparent;
+  display: flex; flex-direction: column; gap: var(--sp-1);
+  background: transparent;
 }
-.tabs::-webkit-scrollbar { display: none; }
 /* 没有打开任何会话时不占高度。 */
 .tabs:empty { display: none; }
-.tab-row {
-  flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-1);
-}
-/* 多层沿同一行组成路径：层级之间用 CSS 小斜标分隔，不再下移成第二行。 */
-.tab-row + .tab-row::before {
-  content: ""; flex: none; width: 4px; height: 4px; margin: 0 var(--sp-1);
-  border-top: 1px solid var(--color-text-dim); border-right: 1px solid var(--color-text-dim);
-  transform: rotate(45deg); opacity: .7;
-}
+.tab-row { display: flex; gap: var(--sp-1); overflow-x: auto; min-width: 0; scrollbar-width: none; }
+.tab-row::-webkit-scrollbar { display: none; }
+.tab-row.sub { padding-left: var(--sp-5); }
 .tab-row.sub .tab { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-s); }
 .tab.ghost { opacity: .55; }
 .tab-dot { width: 6px; height: 6px; }
 .tab {
   flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-1);
-  min-height: var(--h-control-sm); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-1);
+  min-height: var(--h-control); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-1);
   background: transparent; border: none;
   font-size: var(--fs-s); color: var(--color-text-dim); cursor: pointer; white-space: nowrap;
 }
 .tab:hover { background: var(--color-surface); color: var(--color-text); }
 .tab.active { color: var(--color-accent); background: var(--color-surface-2); font-weight: 500; }
-.tab-row:not(:last-child) .tab.active { color: var(--color-text); background: transparent; }
-.tab-row:not(:last-child) .tab.active:hover { background: var(--color-surface); }
 .tab .close { opacity: .5; display: inline-flex; }
 .tab .close .ui-icon { width: 12px; height: 12px; }
 .tab .close:hover { opacity: 1; color: var(--color-text); }
@@ -509,20 +497,21 @@ body {
 @media (max-width: 899px) {
   /* 移动：侧栏变抽屉；输入区贴底；触控目标按令牌至少 44px。 */
   .sidebar {
-    position: fixed; top: var(--h-topbar); bottom: 0; left: 0; z-index: var(--z-sidebar);
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: var(--z-sidebar);
     transform: translateX(-100%); transition: transform var(--dur-slow) var(--ease-out);
     width: min(84vw, var(--w-sidebar));
     box-shadow: var(--shadow-2);
   }
   .sidebar.open { transform: translateX(0); }
-  .sidebar-head .icon-btn { width: var(--h-touch); height: var(--h-touch); }
-  .sidebar-head { display: flex; justify-content: flex-end; margin: -6px -6px 0; }
-  .sidebar.rail { width: min(84vw, var(--w-sidebar)); padding: 12px; }
+  #btn-sidebar-collapse { display: none; }
+  #btn-drawer-close { display: inline-flex; width: var(--h-touch); height: var(--h-touch); }
+  .sidebar.rail { width: min(84vw, var(--w-sidebar)); padding: 0 var(--sp-3) var(--sp-3); }
+  .sidebar.rail .sidebar-brand { display: flex; }
   .sidebar.rail .sidebar-main { display: flex; }
   .sidebar.rail .sidebar-foot { display: block; }
   .sidebar.rail .sidebar-rail { display: none; }
   .drawer-mask {
-    display: none; position: fixed; inset: var(--h-topbar) 0 0 0; z-index: var(--z-drawer);
+    display: none; position: fixed; inset: 0; z-index: var(--z-drawer);
     background: var(--color-mask);
   }
   .drawer-mask.show { display: block; }
@@ -531,7 +520,11 @@ body {
   .composer-card { max-width: none; }
   #composer-splitter { max-width: none; }
   .composer .btn-add { width: var(--h-touch); height: var(--h-touch); }
-  .topbar .icon-btn { width: var(--h-touch); height: var(--h-touch); }
+  /* 中间顶栏在手机上把抽屉按钮收进来并保持 44px；顶部仍和左栏品牌头齐平。 */
+  .center-topbar { padding: 0 var(--sp-3); gap: var(--sp-2); }
+  .center-topbar #btn-drawer { display: inline-flex; width: var(--h-touch); height: var(--h-touch); }
+  .center-topbar .conn-state { min-height: var(--h-touch); }
+  .tab { min-height: var(--h-touch); }
 }
 
 @media (hover: none) {

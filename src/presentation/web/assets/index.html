@@ -12,31 +12,18 @@
 </head>
 <body>
 <div id="app">
-  <!-- 顶栏：品牌 + 会话标签 + 连接状态 + 侧栏开关（桌面收起 / 移动端抽屉） -->
-  <header class="topbar">
-    <button id="btn-drawer" class="icon-btn" aria-label="收起或展开侧栏" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    <div class="brand">Solomni <span class="brand-sub">转录中心</span></div>
-    <nav id="tabs" class="tabs" aria-label="会话标签"></nav>
-    <button id="conn-state" class="conn-state" type="button" title="连接状态" aria-label="连接状态" aria-expanded="false"><span class="dot dot-warn"></span><span id="conn-text" aria-live="polite">连接中…</span></button>
-  </header>
-
-  <!-- 顶部提示状态带：统一由 ui.callout 渲染，宿主只占位与显隐。 -->
-  <!-- 围栏横幅：只有“本进程降级”或“启动要求未满足”时显示；正常 / best_effort 不打扰。 -->
-  <div id="fence-banner" class="callout-host hidden"></div>
-
-  <!-- 基础工具链横幅：只在项目内 profile 缺失时显示；宿主回退与补全命令如实给出。 -->
-  <div id="toolchain-banner" class="callout-host hidden"></div>
-
-  <!-- 更新提醒横幅：产品启动后异步只读检查，有更新才出现；不拦截操作。 -->
-  <div id="update-banner" class="callout-host hidden"></div>
-
+  <!-- 当前左右两栏：左栏是品牌 + 会话树；右侧主区从横幅、标签顶栏、子标签行到主区往下排。独立右侧面板尚未设计。 -->
   <div class="layout">
-    <!-- 侧栏：新建 + 会话树 + 底部设置；收起时只留图标栏 -->
+    <!-- 左栏：品牌头 + 工作区 + 会话树 + 底部设置；桌面可收成图标栏，窄屏是抽屉。 -->
     <aside id="sidebar" class="sidebar">
-      <div class="sidebar-main">
-        <div class="sidebar-head">
+      <div class="sidebar-brand">
+        <div class="brand">Solomni <span class="brand-sub">转录中心</span></div>
+        <div class="sidebar-brand-actions">
+          <button id="btn-sidebar-collapse" class="icon-btn" type="button" aria-label="收起侧栏" title="收起侧栏"></button>
           <button id="btn-drawer-close" class="icon-btn" type="button" aria-label="关闭侧栏"></button>
         </div>
+      </div>
+      <div class="sidebar-main">
         <!-- 工作区先于会话：侧栏按工作区分组，组头右侧 + 新建工作区，每行 + 在该工作区里开会话。
              下面的「会话 / 归档」两档切的是同一份清单：归档会话也要能按工作区找、恢复或删除。 -->
         <section class="panel ws-panel">
@@ -57,8 +44,26 @@
     <div id="sidebar-splitter" class="splitter splitter-v" aria-label="调整侧栏宽度"></div>
     <div id="drawer-mask" class="drawer-mask"></div>
 
-    <!-- 主区：转录流 + 输入区 + 弹层 -->
-    <main class="main">
+    <!-- 中间栏：横幅在中间顶栏之上；标签顶栏的根行与子会话行都在这条竖列里。 -->
+    <div class="center-column">
+      <!-- 顶部提示状态带：统一由 ui.callout 渲染，宿主只占位与显隐。 -->
+      <!-- 围栏横幅：只有“本进程降级”或“启动要求未满足”时显示；正常 / best_effort 不打扰。 -->
+      <div id="fence-banner" class="callout-host hidden"></div>
+
+      <!-- 基础工具链横幅：只在项目内 profile 缺失时显示；宿主回退与补全命令如实给出。 -->
+      <div id="toolchain-banner" class="callout-host hidden"></div>
+
+      <!-- 更新提醒横幅：产品启动后异步只读检查，有更新才出现；不拦截操作。 -->
+      <div id="update-banner" class="callout-host hidden"></div>
+
+      <header class="center-topbar">
+        <button id="btn-drawer" class="icon-btn" aria-label="收起或展开侧栏" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <nav id="tabs" class="tabs" aria-label="会话标签"></nav>
+        <button id="conn-state" class="conn-state" type="button" title="连接状态" aria-label="连接状态" aria-expanded="false"><span class="dot dot-warn"></span><span id="conn-text" aria-live="polite">连接中…</span></button>
+      </header>
+
+      <!-- 主区：转录流 + 输入区 + 弹层 -->
+      <main class="main">
       <div id="stream" class="stream" aria-live="polite"></div>
       <div id="gate" class="gate"></div>
       <!-- 流程视图：任务链节点一次列全（可展开收起），状态栏上方的一条执行进度。 -->
@@ -86,7 +91,8 @@
       <div id="notice-root" class="notice-root"></div>
       <div id="toast-root" class="toast-root" aria-live="polite"></div>
       <div id="menu-root"></div>
-    </main>
+      </main>
+    </div>
   </div>
 </div>
 <!-- md.js 先执行：装配后的首次渲染要用 window.markdownToHtml；两者都在解析后按顺序执行。 -->
