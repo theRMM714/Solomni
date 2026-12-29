@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation,
+    CloseHandle, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
 };
 use windows_sys::Win32::NetworkManagement::IpHelper::{
     GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER,
@@ -111,10 +111,10 @@ impl HostFacts for WinHost {
     /// 目的：本机进程表里的「子 → 父」映射（Toolhelp32 快照）；查不到就返回空表，按「不是本产品」处理。
     fn parent_map() -> HashMap<u32, u32> {
         let mut map = HashMap::new();
-        // SAFETY: PROCESSENTRY32W 全字段为整数/定长 wchar 数组，全零合法，dwSize 已按 Toolhelp 契约置为结构尺寸；Process32FirstW/NextW 只写 &mut entry；快照句柄仅在本块内使用并恰好 CloseHandle 一次。
+        // SAFETY: PROCESSENTRY32W 全字段为整数/定长 wchar 数组，全零合法，dwSize 已按 Toolhelp 契约置为结构尺寸；Process32FirstW/NextW 只写 &mut entry；CreateToolhelp32Snapshot 失败返回 INVALID_HANDLE_VALUE（非 null），先判失败再使用，成功句柄仅在本块内用并恰好 CloseHandle 一次（失败句柄不关）。
         unsafe {
             let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-            if snapshot.is_null() {
+            if snapshot == INVALID_HANDLE_VALUE {
                 return map;
             }
             let mut entry: PROCESSENTRY32W = std::mem::zeroed();

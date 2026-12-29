@@ -86,7 +86,7 @@ fn seatbelt_confines_probe() -> bool {
     // SAFETY: fork 只复制调用线程：子分支只做 sandbox_init 与读金丝雀所需的系统调用和堆分配（系统 malloc 经
     //   atfork 在子进程复位锁），不运行析构，所有路径以 libc::_exit 收尾；profile 是活着的 CString（NUL 结尾），
     //   flags=0，&mut err 指向已初始化为 null 的合法指针槽，sandbox_init 仅在失败时写入错误串指针；
-    //   父分支 waitpid 独占写 status 后才读（fork 失败时 pid=-1，waitpid(-1) 退化为等任意子进程，无子进程则 ECHILD）。
+    //   父分支 fork 失败 pid<0 直接判 0（不对 -1 调 waitpid，避免退化为等任意子进程）；成功才 waitpid 独占写 status 后读。
     let verdict = unsafe {
         let pid = libc::fork();
         if pid == 0 {
@@ -100,12 +100,16 @@ fn seatbelt_confines_probe() -> bool {
                 .unwrap_or(false);
             libc::_exit(if read { 0 } else { 1 });
         }
-        let mut status: c_int = 0;
-        libc::waitpid(pid, &mut status, 0);
-        if libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 1 {
-            1
-        } else {
+        if pid < 0 {
             0
+        } else {
+            let mut status: c_int = 0;
+            libc::waitpid(pid, &mut status, 0);
+            if libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 1 {
+                1
+            } else {
+                0
+            }
         }
     };
     let _ = std::fs::remove_file(&canary);

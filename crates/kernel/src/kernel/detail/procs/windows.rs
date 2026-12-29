@@ -23,6 +23,7 @@ pub(super) fn bind(child: &Child) -> Result<(), String> {
 /// 目的：本进程唯一的作业对象（0 = 建不起来；只建一次，核心一死句柄一关，里面的进程跟着死）。
 fn job_object() -> usize {
     use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::JobObjects::{
         CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         JobObjectExtendedLimitInformation, SetInformationJobObject,
@@ -31,7 +32,7 @@ fn job_object() -> usize {
     // SAFETY: CreateJobObjectW 两参均可空（默认安全属性、匿名对象），返回句柄已查空；
     //   JOBOBJECT_EXTENDED_LIMIT_INFORMATION 全为整数字段，全零是合法位模式，按 JobObjectExtendedLimitInformation
     //   类以 &info 与 size_of 传入，指针/大小/类三者匹配，内核同步读取；句柄存入 OnceLock 活到进程结束
-    //   （KILL_ON_JOB_CLOSE 要求句柄常开，进程退出时系统关闭并收掉组内进程）。
+    //   （KILL_ON_JOB_CLOSE 要求句柄常开，进程退出时系统关闭并收掉组内进程）；设置失败路径先 CloseHandle 再返回 0，不泄漏。
     *JOB.get_or_init(|| unsafe {
         let h = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
         if h.is_null() {
@@ -46,6 +47,8 @@ fn job_object() -> usize {
             std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
         );
         if ok == 0 {
+            // SAFETY: h 是 CreateJobObjectW 成功开出的有效句柄；设置失败后本函数不再使用它，恰好关闭一次避免泄漏。
+            CloseHandle(h);
             return 0;
         }
         h as usize
