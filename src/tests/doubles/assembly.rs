@@ -265,7 +265,7 @@ pub(crate) fn core_with_workspace(
     );
     let context = test_context_workspace(Arc::clone(&ws));
     let work = test_workspace(ws);
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
@@ -315,7 +315,7 @@ pub(crate) fn core_with_workdirs(
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let work = test_workspace(dirs);
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         root,
@@ -385,7 +385,7 @@ pub(crate) fn core_with_workdirs_vm(
         )),
     );
     let work = test_workspace(dirs);
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     let policies = test_policies_at_with(root.clone(), Arc::clone(&toolexec));
     Core::new(
@@ -549,7 +549,7 @@ fn core_with_pkgs_probe_settings(
         }
     }
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(runner, Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
@@ -635,7 +635,7 @@ pub(crate) fn core_with_settings_modules(store: InMemorySettings, modules: Vec<M
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
@@ -684,7 +684,7 @@ pub(crate) fn core_with_io_gateway(
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
@@ -750,7 +750,7 @@ pub(crate) fn core_with_gateway_fs(
         Arc::clone(&gateway),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
@@ -799,7 +799,7 @@ pub(crate) fn core_with_gateway_probe(
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let toolexec: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),

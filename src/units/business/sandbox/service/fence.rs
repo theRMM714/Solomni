@@ -6,7 +6,7 @@
 use crate::kernel::api::fence::FenceBlocked;
 use crate::kernel::api::types::AskOutcome;
 use crate::kernel::ports::{FenceCase, FenceGate, FenceVerdict, ask_user};
-use crate::units::business::tools::domain::fence::{OPT_FENCE_UNFENCED, fence_ask};
+use crate::units::business::sandbox::domain::fence::{OPT_FENCE_UNFENCED, fence_ask};
 
 /// 目的：工具层的围栏裁决——把"必要落点授不上"按用户裁决变成"无围栏跑一次"或"不执行"。
 /// 约束：strict 不提供无围栏选项；这一趟没人答就按拒绝收场（fail-closed）；文案逐字是模型看到的回执契约。

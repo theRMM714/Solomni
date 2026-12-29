@@ -61,7 +61,7 @@ profiles:
 - **工具面在创建时确定、整场不变**：没有换席，也不按回合重算；换一个会话类型就换一份 `Profile.tools`，那是创建时事实而不是授权收窄。
 - **装配不做解析**：面里只有 id，执行时按 id 找实现（元工具 / 回报 / `shell` / 模块 / 核心自有工具），找不到如实回执。
 - **能力面与声明面分开**：`ToolFace.allowed` 是能力面（授权、拒绝回执、工具卡、`tool_call` 网关与 CLI 工具门读它，整场不变）；`ToolFace.declared` 只按 `ToolMode` 从能力面投影（`declared_for`：standard = 5 个核心工具 `shell` / `submit_report` / `tool_search` / `tool_help` / `tool_call`，按能力面存在才声明；shell-only = 仅 `shell`；envelope = 空），只进请求体的独立 `tools[]` 字段。换模式只重投影 declared，不改 allowed（`src/tests/tools/face.rs`）。
-- **为什么 `shell` 可以在面里**：独立工作树里围栏恒为「私有沙箱 rw + 模块目录只读」，版本化工作区的主副本永不进容器；共享工作树里私有沙箱就是共享工作树、shell 靠围栏 confine 在其中读写（`src/units/business/tools/domain/fence.rs`）。
+- **为什么 `shell` 可以在面里**：独立工作树里围栏恒为「私有沙箱 rw + 模块目录只读」，版本化工作区的主副本永不进容器；共享工作树里私有沙箱就是共享工作树、shell 靠围栏 confine 在其中读写（`src/units/business/sandbox/domain/fence.rs`）。
 - **注入口径（唯一）**：**总表不进提示词**。稳定前缀依次是 `messages[0]` 身份（身份 / 环境 / 纯提示词模块）、`messages[1]` 工具卡（按 `ToolFace.allowed` 分组，由能力面与 `commands.yaml` / `module.yaml` 派生 `id — 一句话摘要`；shell-only 形态同样由目录派生）、`messages[2]` 工具使用说明（`mechanism` + 按 `ToolMode` 取一条 `tool_calling_*`）；之后才是对话与本回合提示。参数 schema 由独立 `tools[]`（`declared` 投影）或 `tool_help` 给（查用法入口 `--help` / `--schema`），模块 `system` 也从 `tool_help` 按需取；历史尾部不再追加任何派生块。细则见 [prompts.md](../prompt/prompts.md) 的「稳定前缀」。
 - **回执预算（唯一）**：所有工具回执（`shell` / 模块工具 / 元工具 / 核心操作等）送回模型前受两级预算。第一级是单条静态上限 16k 字符（开头约 1/4、结尾约 3/4）。第二级按本批剩余上下文收紧：`ResultBudget` 取 `min(16k, (窗口 - 已用 - reserve) × 4 × 50% / 本批调用数)`，`reserve = min(2000 token, 窗口 / 10)`；算出的每条上限低于 1000 字符即视为上下文枯竭，整批预检失败、任何工具都不执行。实现唯一在 `src/units/pure/exec_model/domain/budget.rs`；截断加 `result.truncated` 与 `result.truncated.context` 两条 `Note`。
 - **装配只有一处**：`src/units/business/agentloop/domain/assemble.rs` 按上述会话事实与模块 / 服务表投影工具；工作台策略只接执行者与回合钩子，提示词与原生声明都读同一份 `SeatFace`。
@@ -93,7 +93,7 @@ profiles:
 - **登记处与密钥动作**：登记处、密钥与设置类动作在统一命令目录里；`api_key` 只进登记处。它们不在任何 `Profile.tools` 或模块工具表里，因此不进 Agent 工具面，人仍可调用。
 - **版本工具**：版本控制的一级资源是独立 `solomni work`（子命令与参数见对应 `commands.yaml` 及派生 `--help`）；产品内的 `work_*` 作为工具存在，快照 / 克隆类子命令是独立 work CLI，不在工具面。用户历史工作树清单、分页与重建是 Web 动作，不在 agent 白名单。`work_*` 是否进入某会话的工具面由工作台策略 `tools()` 决定（独立工作树有整组，共享工作树没有），处理器由工作台策略 `plan` 挂载。
 - **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；当前不在任何 `Profile.tools` 里，因此不进 Agent 工具面；人经呈现层或 CLI 可调用。guest 诊断只读诊断虚拟机档 guest；请求记录读最近真实请求结构；工具面解释重算工具面报告；常驻服务控制管理常驻服务生命周期。
-- **模块工具与常驻服务操作**：静态模块工具与常驻服务的静态声明操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经呈现层或 CLI 调用，Agent 经该会话工具面调用，共用 `ToolExec` 与围栏。
+- **模块工具与常驻服务操作**：静态模块工具与常驻服务的静态声明操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经呈现层或 CLI 调用，Agent 经该会话工具面调用，共用 `Executor` 与围栏。
 - **读取与视图**：会话列表 / 配置 / 文件清单 / 历史仍是读接口，事实只有事件台一条来路；命令目录只承载行为契约。
 
 ## 五、执行类系统工具：shell
@@ -135,7 +135,7 @@ profiles:
 | `{{sandbox_root}}` | 该 agent 私有沙箱 `data/workspaces/<工作区>/trees/<树>/<agent实例名>/` 的绝对路径 | 只有它自己（永远全权）；也是 shell 的 cwd |
 | `{{module_roots}}` | 该 agent 使用的模块目录的绝对路径（只读表头 + 一行一个；无模块时给「成员模块目录：无」） | 只有使用该模块的 agent；模块目录与 `userdata/` 对 shell / 文件命令只读（围栏只给只读），模块工具 / 服务进程可写自己的私有区 |
 
-- **边界由围栏与 guest 承担**：没有 core 层的「系统文件工具允许根」校验；`filetools_*` 工具与 shell 命令能到哪由 `FencePlan`（`src/units/business/tools/domain/fence.rs`）与平台围栏决定；model toolcall 的 filetools 不经核心线程读盘，而经 `ExecKind::FileTools` 起受围 helper。虚拟机档仍经 guest helper 的 Landlock 调 guest-tools 的 solomni-mini（参数以 filetools / guest 声明为准，`src/units/business/vm/domain/policy.rs`）。模块工具的入参不查路径表，同样由围栏 / guest 边界约束。
+- **边界由围栏与 guest 承担**：没有 core 层的「系统文件工具允许根」校验；`filetools_*` 工具与 shell 命令能到哪由 `FencePlan`（`src/units/business/sandbox/domain/fence.rs`）与平台围栏决定；model toolcall 的 filetools 不经核心线程读盘，而经 `ExecKind::FileTools` 起受围 helper。虚拟机档仍经 guest helper 的 Landlock 调 guest-tools 的 solomni-mini（参数以 filetools / guest 声明为准，`src/units/business/vm/domain/policy.rs`）。模块工具的入参不查路径表，同样由围栏 / guest 边界约束。
 - **共享区归属约束版本工具**：`SharedScope`（三态 all / none / 路径数组 + 黑名单）约束版本写工具的提交路径（`src/units/business/versions/service/work_tools.rs`），不约束 shell 里的 `solomni filetools`（按围栏可达范围）；私有沙箱不受共享区路径范围限制。[docs/permission/README.md](../permission/README.md)。
 - **编码与文本边界**：`solomni filetools` 的文本命令按严格 UTF-8 处理文本（`crates/filetools/src/read.rs`、`crates/filetools/src/api.rs`）；`work_*` 工具与版本库按字节处理。内容按块流式读写、不整份进上下文；超大文件的分块清单形态与具体上限以 `src/units/business/filetools/commands.yaml` 和对应 work 声明为准。
 - **二进制内容由模块工具或用户投喂产出**：`solomni filetools` 的文本命令只处理 UTF-8 文本，不是二进制通道；产出后的暂存、提交与发布走版本工具（契约见对应 `commands.yaml`）。

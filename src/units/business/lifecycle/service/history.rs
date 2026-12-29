@@ -4,7 +4,7 @@
 //! 联动：runtime 的删除入口依次调 `delete_plan`（调用方线程读盘）→ `delete_detach`（核心线程内存账）→ `delete_tail`（调用方线程收尾）；`Turn` 由调用方按形参传入，本单元不持第二份。
 use super::*;
 
-/// 目的：按租约撤围栏授权的回调——由核心把 `ToolExec::release_by_lease` 包成闭包注入，测试可直接换成记录型替身。
+/// 目的：按租约撤围栏授权的回调——由核心把 `Executor::release_by_lease` 包成闭包注入，测试可直接换成记录型替身。
 pub(crate) type ReleaseByLease = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 
 /// 目的：删除收尾里的围栏撤权段：租约清单 + 撤销回调 + 失败日志。

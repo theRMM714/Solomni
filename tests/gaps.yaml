@@ -118,7 +118,7 @@
   level: T2
   why: |
     执行环境轴有三个登记项、两个真实实现：本机围栏与无沙箱共用 `HostPolicy`
-    （`src/units/business/tools/domain/host_exec.rs` 的 `unfenced` 模式），虚拟机策略在
+    （`src/units/business/sandbox/domain/host_exec.rs` 的 `unfenced` 模式），虚拟机策略在
     `src/units/business/vm/domain/policy.rs`。「新增一个策略不用改 core」这件事没有可执行证据：
     工作台轴有 `any_policy_that_implements_the_port_is_visible_by_its_id` 的注册项用例，
     执行环境轴只有真实实现，没有假策略用例。C 阶段那条验收（新增假策略、session / tools / agentloop 零改动）

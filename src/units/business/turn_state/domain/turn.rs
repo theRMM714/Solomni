@@ -15,10 +15,11 @@ use crate::units::business::catalog::secrets::api::SecretOps;
 use crate::units::business::llm::api::Llm;
 use crate::units::business::prompt::api::Prompt;
 use crate::units::business::residents::api::ResidentOps;
+use crate::units::business::sandbox::api::Executor;
 use crate::units::business::sandbox::api::SandboxPolicies;
 use crate::units::business::session_model::api::SessionDecls;
 use crate::units::business::session_model::api::{SessionId, UsageTotals};
-use crate::units::business::tools::api::{ToolExec, Tools};
+use crate::units::business::tools::api::Tools;
 use crate::units::business::turn_state::api::History;
 use crate::units::business::turn_state::domain::decisions::Gates;
 use crate::units::business::turn_state::domain::live::{Session, TurnState};
@@ -51,7 +52,7 @@ pub struct Turn {
         dead_code,
         reason = "执行面句柄保留给工具装配；内置文件工具移除后生产路径仅用 exec"
     )]
-    pub(crate) tools: Arc<dyn ToolExec + Send + Sync>,
+    pub(crate) tools: Arc<dyn Executor + Send + Sync>,
     /// 目的：工具总表：内置工具表从它读；会话类型声明另由 `decls` 携带。
     pub(crate) systools: Arc<dyn Tools>,
     /// 目的：提示词册：一席的工具说明与压缩提示从它取段。
@@ -89,7 +90,7 @@ impl Turn {
         policies: Arc<SandboxPolicies>,
         residents: Arc<dyn ResidentOps + Send + Sync>,
         secrets: Arc<dyn SecretOps + Send + Sync>,
-        tools: Arc<dyn ToolExec + Send + Sync>,
+        tools: Arc<dyn Executor + Send + Sync>,
         systools: Arc<dyn Tools>,
         prompt: Arc<dyn Prompt>,
         llm: Arc<dyn Llm + Send + Sync>,

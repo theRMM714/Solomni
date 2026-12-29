@@ -252,7 +252,7 @@ pub(crate) fn native_member(
         &allowed,
         crate::presentation::cli::catalog::command_book().unwrap(),
     );
-    let exec_svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let exec_svc: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     WithTools {
         member: m,
@@ -268,7 +268,7 @@ pub(crate) fn native_member(
                 builtin_tools: test_systools().tools,
                 commands: Default::default(),
                 unavailable: BTreeMap::new(),
-                fence: crate::units::business::tools::api::plan_for_session(
+                fence: crate::units::business::sandbox::api::plan_for_session(
                     &sb,
                     crate::kernel::api::fence::NetPolicy::from_flag(false),
                 ),
@@ -285,7 +285,7 @@ pub(crate) fn native_member(
             },
             llm: test_llm_demo(),
             log: Arc::new(crate::kernel::ports::NoopLog),
-            exec: crate::units::business::tools::api::host_sandbox(exec_svc),
+            exec: crate::units::business::sandbox::api::host_sandbox(exec_svc),
             residents: Arc::new(crate::units::business::residents::api::NoResidents),
             // 这些用例只跑工具面：写工具落地后不自动提交（没有工作区）。
             driver: None,

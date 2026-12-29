@@ -1,15 +1,14 @@
 # tools（工具与围栏）
 
-> 定位：系统工具总表、工具执行与围栏、一席的工具运行环境。
+> 定位：工具声明（工具总表、命令声明与尚未归位的 shell/模块工具纯规则）。执行、围栏与一席运行环境已归 `sandbox` 与 `solomni-shell`。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/tools/api.rs`
 > 系统侧的门户是 [docs/systool.md](../systool.md)（入口与真相源表）；本目录是它的细则。本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 
 - 管：统一命令目录（`各单元的 commands.yaml`，编译期编入；命令、动作与工具共用一份声明）与名字表（`systools/names.yaml`，经 `assets` 读盘）的解码与「按表校验调用」的判据；工具面由 `agentloop` 单元的唯一装配机（`src/units/business/agentloop/domain/assemble.rs`）按会话创建时的固定事实合成。
-- 管：系统工具里 `shell` 的参数校验与派发，以及 `submit_report` 的参数校验与回执（`src/units/business/tools/domain/systool.rs` 的 `report_outcome`）；元工具（`tool_search` / `tool_help` / `tool_call`）由 `agentloop` 引擎认领。**`filetools` 是独立工具，不是 tools 单元的系统工具**：其命令声明在 `src/units/business/filetools/commands.yaml`，`filetools_*` 通过会话工具面提供，参数与行为以该声明为准。
-- 管：模块工具进程的执行编排；拉起与围栏机制是 kernel 共享的 `ProcessRunner` / `confine`，VM 走 guest。
-- 管：围栏可达范围的派生（`src/units/business/tools/domain/fence.rs` 的 `for_call` / `for_session` / `standalone`）与工具层的围栏裁决（`src/units/business/tools/service/fence.rs` 的 `ToolFenceGate`），以及**一席的工具运行环境**（`src/units/business/tools/domain/env.rs` 的 `member_env`：围栏计划、模块变量、PATH 入口与工具链根；网络取会话 `AccessPlan.net`）。
+- 管：系统工具里 `shell` 的参数校验与派发（待阶段二迁到 shell 资源），以及 `submit_report` 的参数校验与回执（`src/units/business/tools/domain/systool.rs` 的 `report_outcome`）；元工具（`tool_search` / `tool_help` / `tool_call`）由 `agentloop` 引擎认领。**`filetools` 是独立工具**：其命令声明在 `src/units/business/filetools/commands.yaml`，`filetools_*` 通过会话工具面提供，参数与行为以该声明为准。
+- 不管：模块工具进程的执行编排、围栏可达范围派生、围栏裁决与一席运行环境——这些在 `sandbox` 的执行服务与 `domain/{fence,env,host_exec}`；本单元不再持有 `ProcessRunner` / `FenceHost` / `FenceGate`。
 - 不管：**文件读写原语与文件工具**——`crates/fs`（`solomni-fs`）提供锁内事务与哈希，`crates/diff`（`solomni-diff`）提供纯文本行级差异；`crates/filetools` 是独立工具的实现，其命令声明、参数与行为以 `src/units/business/filetools/commands.yaml` 为准，不在本单元（见 [tools-and-roles.md](tools-and-roles.md) 的「文件工具」）。
 - 不管：不放领域语义（会话类型是会话的身份，不是业务概念）；不选模型；不碰会话流水。
 - 不管：不额外授予会话读取外部目录；要读外部目录先纳入当前工作树或把它当工作区绑定。
@@ -18,16 +17,16 @@
 
 ## 入站契约与状态归属
 
-- 入站面：`api::Tools`（总表 / 保留名 / 自检）+ `api::ToolExec`（跑模块工具与 `shell`、释放围栏）+ `api::member_env`（一席的工具运行环境，纯派生）与工具参数 / 预算 / shell 事实的重导出。
-- 出站端口：kernel 共享的 `ProcessRunner` / `FenceHost` / `FenceGate` 由 `src/units/business/tools/service.rs` 持有（R12）；`SystoolsSource` 只在装配时读一次，不持有。文件读写不再有出站端口。
+- 入站面：`api::Tools`（总表 / 保留名 / 自检）与工具参数 / 预算 / shell 事实的重导出；执行端口 `api::Executor` 与围栏派生在 `sandbox::api`。
+- 出站端口：仅 `SystoolsSource`（装配时读一次，不持有）；`ProcessRunner` / `FenceHost` / `FenceGate` 由 `sandbox` 的执行服务持有（R12）。
 - 模块工具的一次执行经 `--fence-run` 守门进程完成（命令与参数分开、环境白名单、超时杀树），协议见 [kernel 的「工具进程与守门协议」](../kernel/README.md)。
 - `shell` 是执行类系统工具：host 走同一个 `ProcessRunner`（Unix `sh`、Windows PowerShell），VM 走 guest helper；授予固定（私有沙箱 rw、模块目录 ro），profile 只决定出站网络，实际强制项由会话 `AccessPlan` 编译的 `FenceRunPolicy` 给出。Windows 上每次宿主调用都用按次容器 profile（W1）把 ACL 收窄做实（shell、模块工具、独立调用、构建同一口径）；细节见 [tools-and-roles.md](tools-and-roles.md) 的「执行类系统工具：shell」。
 - 状态归属：工具面与围栏描述符按调用现算；本单元不持会话状态，工具表只读。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`assets`、`catalog`、`exec_model`、`i18n`、`llm`、`permission`、`prompt`、`receipt`、`sandbox`、`tool_names`、`workbench`（以及地基 `kernel`）
-- 谁在用我：`agentloop`、`residents`、`transcript`、`turn_state`、`runtime`、`turn`、`lifecycle`、`proxy`、`session_ops`，以及组合根与呈现层
+- 经 `::api` 用到：`assets`、`catalog`、`exec_model`、`i18n`、`llm`、`prompt`、`receipt`、`tool_names`（以及地基 `kernel`）
+- 谁在用我：`agentloop`、`residents`、`transcript`、`turn_state`、`runtime`、`turn`、`lifecycle`、`proxy`、`session_ops`，以及组合根与呈现层；执行经 `sandbox`，不再经本单元
 
 ## 改动本单元时必须同步
 

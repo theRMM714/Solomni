@@ -26,6 +26,7 @@ use crate::units::business::catalog::registry::api::Registry;
 
 use crate::units::business::llm::api::Channel;
 use crate::units::business::provision::api::Provision;
+use crate::units::business::sandbox::api::Executor;
 use crate::units::business::session_model::api::{Delegation, HistoryView, RunState, SessionMeta};
 use crate::units::business::session_ops::api::{
     ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView, FilesRootsView,
@@ -37,7 +38,7 @@ use crate::units::business::session_ops::api::{
 use crate::units::business::session_ops::domain::{
     merge_into_one, session_started, validate_work_name,
 };
-use crate::units::business::tools::api::{ToolExec, Tools};
+use crate::units::business::tools::api::Tools;
 use crate::units::business::transcript::api::{OptionView, SessionEvent};
 use crate::units::business::turn::turn::api::PROXY_PRIVATE_DIR;
 use crate::units::business::turn_state::api::History;
@@ -102,7 +103,7 @@ pub struct SessionOpsService {
     /// 目的：模块子业务（**不持它的端口**，R12）——模块清单事实的唯一上游。
     modules: Arc<dyn Modules + Send + Sync>,
     /// 工具执行面（**不持它的端口**，R12）：跑外部/内置工具、释放围栏授权都走它。
-    tools: Arc<dyn ToolExec + Send + Sync>,
+    tools: Arc<dyn Executor + Send + Sync>,
     /// 工具总表的入站面：表本体在工具单元里，与册子互不依赖。
     systools: Arc<dyn Tools>,
     log: Arc<dyn Log + Send + Sync>,
@@ -130,7 +131,7 @@ impl SessionOpsService {
         packages: Arc<dyn Packages + Send + Sync>,
         provision: Arc<dyn Provision + Send + Sync>,
         modules: Arc<dyn Modules + Send + Sync>,
-        tools: Arc<dyn ToolExec + Send + Sync>,
+        tools: Arc<dyn Executor + Send + Sync>,
         systools: Arc<dyn Tools>,
         log: Arc<dyn Log + Send + Sync>,
         decls: Arc<crate::units::business::session_model::api::SessionDecls>,

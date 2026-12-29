@@ -230,7 +230,7 @@ pub(crate) fn build_service(root: &Path) -> Result<BuildsService, String> {
             ),
         ),
         runner,
-        Arc::new(crate::units::business::tools::service::fence::ToolFenceGate),
+        Arc::new(crate::units::business::sandbox::service::fence::ToolFenceGate),
         Arc::new(crate::kernel::detail::confine::FenceHostAdapter::new(
             root.to_path_buf(),
             layout::state(root),

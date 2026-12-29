@@ -100,7 +100,7 @@ pub(crate) fn member_with_tools(
         crate::units::pure::registry_model::api::ToolMode::Envelope,
         scripted(script),
     );
-    let exec_svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+    let exec_svc: Arc<dyn crate::units::business::sandbox::api::Executor + Send + Sync> =
         test_tools_svc_with(runner, Arc::new(NoFenceHost));
     // 该路径走模块声明的外部命令（scan）：空沙箱 + 内存 IO，内置工具不参与。
     WithTools {
@@ -117,7 +117,7 @@ pub(crate) fn member_with_tools(
                 builtin_tools: test_systools().tools,
                 commands: Default::default(),
                 unavailable: BTreeMap::new(),
-                fence: crate::units::business::tools::api::plan_for_session(
+                fence: crate::units::business::sandbox::api::plan_for_session(
                     &test_sandbox("m0", &[]),
                     crate::kernel::api::fence::NetPolicy::from_flag(false),
                 ),
@@ -134,7 +134,7 @@ pub(crate) fn member_with_tools(
             },
             llm: test_llm_demo(),
             log: Arc::new(crate::kernel::ports::NoopLog),
-            exec: crate::units::business::tools::api::host_sandbox(exec_svc),
+            exec: crate::units::business::sandbox::api::host_sandbox(exec_svc),
             residents: Arc::new(crate::units::business::residents::api::NoResidents),
             // 这些用例只跑工具面：写工具落地后不自动提交（没有工作区）。
             driver: None,

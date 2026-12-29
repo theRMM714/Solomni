@@ -77,7 +77,7 @@ impl Handle {
     }
 
     /// 目的：**人直接用模块工具**（无会话）：按 `module.yaml` 校验参数，给一份独立围栏，跑一次真命令。
-    /// 约束：执行面与 agent 会话共用（`ToolExec::run_module`），只是围栏按模块目录 + 用户指定的工作目录派生。
+    /// 约束：执行面与 agent 会话共用（`Executor::run_module`），只是围栏按模块目录 + 用户指定的工作目录派生。
     pub(super) fn run_module_action(
         &self,
         caller: &Caller,
@@ -111,7 +111,7 @@ impl Handle {
             return Err(arg_fault_text(&full, &schema, &fault));
         }
         let work = work.map(std::path::PathBuf::from);
-        let mut fence = crate::units::business::tools::api::plan_standalone(
+        let mut fence = crate::units::business::sandbox::api::plan_standalone(
             &module.root,
             module.private.as_deref(),
             work.as_deref(),
