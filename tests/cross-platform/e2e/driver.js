@@ -13,6 +13,7 @@ const ROOT = path.join(__dirname, 'root');
 // 执行环境是创建时的必填声明：e2e 统一用本机围栏档（真机围栏用例另走环境变量）。
 const HOST_SANDBOX = { policy: 'host', params: {}, pins: {} };
 // 本机围栏能不能用（Windows 未授权时 host 不可选）：安全模式改走无沙箱档，真机围栏跑完整版本。
+const STANDARD_TOOLS = ['shell','multi_node','filetools_read','filetools_list','filetools_grep','filetools_diff','filetools_write','filetools_edit','filetools_patch','filetools_delete','filetools_move','tool_search','tool_help','tool_call'];
 let FENCED = true;
 
 /* 动作只有一个入口 /api/commands/{id}：这里把"某会话的动作"包一层，session_id 自动带上。 */
@@ -389,7 +390,7 @@ name1 = 'e2e-single-' + Date.now();
 const c1 = await api('POST', '/api/commands/session_create', {
   sandbox: HOST_SANDBOX,
   name: name1,
-  agents: [{ name: '专属', modules: ['research'], model: 'm1' }],
+  agents: [{ name: '专属', modules: ['research'], model: 'm1', tools: STANDARD_TOOLS }],
 });
 assert(c1.status === 200, '建单 agent 工作', c1.text.slice(0, 200));
 const meta1 = fs.readFileSync(path.join(sessionDir(name1), 'meta.yaml'), 'utf8');
@@ -423,7 +424,7 @@ if (process.env.E2E_FENCE_LIVE !== '1') {
   const cShell = await api('POST', '/api/commands/session_create', {
     sandbox: HOST_SANDBOX,
     name: nameShell,
-    agents: [{ name: '执行手', modules: [], model: 'm1' }],
+    agents: [{ name: '执行手', modules: [], model: 'm1', tools: STANDARD_TOOLS }],
   });
   assert(cShell.status === 200, '建零模块单 agent 工作（shell）', cShell.text.slice(0, 200));
   const sShell = await act(nameShell, 'send_message', { text: '跑 shell' });
@@ -513,7 +514,7 @@ if (process.env.E2E_FENCE_LIVE !== '1') {
   const cEp = await api('POST', '/api/commands/session_create', {
     sandbox: HOST_SANDBOX,
     name: nameEp,
-    agents: [{ name: '端点手', modules: [], model: 'm1' }],
+    agents: [{ name: '端点手', modules: [], model: 'm1', tools: STANDARD_TOOLS }],
   });
   assert(cEp.status === 200, '建零模块单 agent 工作（端点）', cEp.text.slice(0, 200));
   const sEp = await act(nameEp, 'send_message', { text: '受控端点' });
@@ -536,7 +537,7 @@ const name1b = 'e2e-multi-' + Date.now();
 const c1b = await api('POST', '/api/commands/session_create', {
   sandbox: HOST_SANDBOX,
   name: name1b,
-  agents: [{ name: '双子形', modules: ['research', 'toolbox'], model: 'm1' }],
+  agents: [{ name: '双子形', modules: ['research', 'toolbox'], model: 'm1', tools: STANDARD_TOOLS }],
 });
 assert(c1b.status === 200, '建单 agent 工作（1 个 agent 带 2 个模块）', c1b.text.slice(0, 200));
 const meta1b = fs.readFileSync(path.join(sessionDir(name1b), 'meta.yaml'), 'utf8');
@@ -605,7 +606,7 @@ const name1f = 'e2e-badenv-' + Date.now();
 const c1f = await api('POST', '/api/commands/session_create', {
   sandbox: HOST_SANDBOX,
   name: name1f,
-  agents: [{ name: '坏信封手', modules: ['toolbox'], model: 'm1' }],
+  agents: [{ name: '坏信封手', modules: ['toolbox'], model: 'm1', tools: STANDARD_TOOLS }],
 });
 assert(c1f.status === 200, '建「坏信封」工作', c1f.text.slice(0, 200));
 const s1f = await act(name1f, 'send_message', { text: '坏信封' });
@@ -625,7 +626,7 @@ const name1g = 'e2e-unclosed-' + Date.now();
 const c1g = await api('POST', '/api/commands/session_create', {
   sandbox: HOST_SANDBOX,
   name: name1g,
-  agents: [{ name: '半截手', modules: ['toolbox'], model: 'm1' }],
+  agents: [{ name: '半截手', modules: ['toolbox'], model: 'm1', tools: STANDARD_TOOLS }],
 });
 assert(c1g.status === 200, '建「半截信封」工作', c1g.text.slice(0, 200));
 const s1g = await act(name1g, 'send_message', { text: '半截信封' });
@@ -645,7 +646,7 @@ const name1h = 'e2e-abspath-' + Date.now();
 const c1h = await api('POST', '/api/commands/session_create', {
   sandbox: HOST_SANDBOX,
   name: name1h,
-  agents: [{ name: '工具手', modules: ['toolbox'], model: 'm1' }],
+  agents: [{ name: '工具手', modules: ['toolbox'], model: 'm1', tools: STANDARD_TOOLS }],
 });
 assert(c1h.status === 200, '建「绝对路径」工作', c1h.text.slice(0, 200));
 const upH = await upload(name1h, 'g.txt', Buffer.from('绝对路径能读到'));
@@ -668,7 +669,7 @@ const name1p = 'e2e-patch-' + Date.now();
 const c1p = await api('POST', '/api/commands/session_create', {
   sandbox: HOST_SANDBOX,
   name: name1p,
-  agents: [{ name: '补丁手', modules: ['research'], model: 'm1' }],
+  agents: [{ name: '补丁手', modules: ['research'], model: 'm1', tools: STANDARD_TOOLS }],
 });
 assert(c1p.status === 200, '建「补丁」工作', c1p.text.slice(0, 200));
 const patchDir = path.join(dir(name1p), '补丁手');
@@ -727,7 +728,7 @@ const name1d = 'e2e-prose-' + Date.now();
 const c1d = await api('POST', '/api/commands/session_create', {
   sandbox: HOST_SANDBOX,
   name: name1d,
-  agents: [{ name: '双子形2', modules: ['research', 'toolbox'], model: 'm1' }],
+  agents: [{ name: '双子形2', modules: ['research', 'toolbox'], model: 'm1', tools: STANDARD_TOOLS }],
 });
 assert(c1d.status === 200, '建「正文+工具」工作', c1d.text.slice(0, 200));
 const sd = await act(name1d, 'send_message', { text: '顺便读一下' });
@@ -760,7 +761,7 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     const cM = await api('POST', '/api/commands/session_create', {
       sandbox: HOST_SANDBOX,
       name: nameM,
-      agents: [{ name: '工具手', modules: [MCP_MODULE], model: 'm1' }],
+      agents: [{ name: '工具手', modules: [MCP_MODULE], model: 'm1', tools: STANDARD_TOOLS }],
     });
     assert(cM.status === 200, '建「MCP 工具箱」工作（只有一个模块）', cM.text.slice(0, 200));
     const sM = await act(nameM, 'send_message', { text: 'MCP 工具箱：算摘要并把回执念回来' });
@@ -799,7 +800,7 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
   const cR = await api('POST', '/api/commands/session_create', {
     sandbox: HOST_SANDBOX,
     name: nameR,
-    agents: [{ name: '资料手', modules: ['harvest', 'render', 'indexer'], model: 'm1' }],
+    agents: [{ name: '资料手', modules: ['harvest', 'render', 'indexer'], model: 'm1', tools: STANDARD_TOOLS }],
   });
   assert(cR.status === 200, '建「真工具」工作（harvest + render + indexer）', cR.text.slice(0, 200));
   // 投喂两份材料（走产品的上传入站面，落进本次工作的共享区）。
@@ -904,7 +905,7 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
   const c1n = await api('POST', '/api/commands/session_create', {
     sandbox: HOST_SANDBOX,
     name: name1n,
-    agents: [{ name: '多调手', modules: ['summarizer'], model: 'm1' }],
+    agents: [{ name: '多调手', modules: ['summarizer'], model: 'm1', tools: STANDARD_TOOLS }],
   });
   assert(c1n.status === 200, '建「原生多调用」工作', c1n.text.slice(0, 200));
   const s1n = await act(name1n, 'send_message', { text: '原生多调用' });
@@ -1009,11 +1010,11 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     const cv = await api('POST', '/api/commands/session_create', {
       sandbox: HOST_SANDBOX,
       name: nameVm,
-      agents: [{ name: '探针兵', modules: ['toolbox'], model: 'm1' }],
+      agents: [{ name: '探针兵', modules: ['toolbox'], model: 'm1', tools: STANDARD_TOOLS }],
     });
     assert(cv.status === 200, '建虚拟机档工作（先本机档）', cv.text.slice(0, 200));
     const ev = await act(nameVm, 'edit_session', {
-      agents: [{ name: '探针兵', modules: ['toolbox'], model: 'm1' }],
+      agents: [{ name: '探针兵', modules: ['toolbox'], model: 'm1', tools: STANDARD_TOOLS }],
       sandbox: { policy: 'vm', params: { guest: vmGuest }, pins: {} },
     });
     assert(ev.status === 200, '改入虚拟机档（就绪检测放行）', ev.text.slice(0, 240));
@@ -1186,7 +1187,7 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     const cShellOnly = await api('POST', '/api/commands/session_create', {
       sandbox: { policy: 'vm', params: { guest: vmGuest }, pins: {} },
       name: nameVmShell,
-      agents: [{ name: '探针兵', modules: [], model: 'm3' }],
+      agents: [{ name: '探针兵', modules: [], model: 'm3', tools: STANDARD_TOOLS }],
     });
     assert(cShellOnly.status === 200, '直接建虚拟机档 shell-only 工作', cShellOnly.text.slice(0, 300));
     if (cShellOnly.status === 200) {
@@ -1264,7 +1265,7 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
         const ce = await api('POST', '/api/commands/session_create', {
           name: nameExt, workspace: wsExt,
           // wsprobe 声明了 permissions.fs.read: [workspace]——它是 guest 内唯一能读到共享主副本的工具进程。
-          agents: [{ name: '探针兵', modules: ['wsprobe'], model: 'm1' }],
+          agents: [{ name: '探针兵', modules: ['wsprobe'], model: 'm1', tools: STANDARD_TOOLS }],
           sandbox: { policy: 'vm', params: { guest: vmGuest }, pins: {} },
           // 这条旅程不联网，档位用默认的离线即可。
           permission: 'offline',
