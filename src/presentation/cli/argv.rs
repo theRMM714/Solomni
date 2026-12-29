@@ -3,7 +3,7 @@
 //! 不管：根目录怎么规范化、各模式怎么执行（entry 与 main）、命令怎么分发（cli.rs）。
 //! 联动：`src/main.rs` 取根之前解析一次；手册文案取这里的旗语表（`catalog::help_text`）。
 
-use crate::units::business::tools::api::Phase;
+use solomni_cli::Phase;
 
 /// 目的：一个用户可见旗语的规格：手册与解析共用同一份定义。
 pub(crate) struct Flag {
@@ -349,7 +349,7 @@ fn row(spec: &str, desc: &str) -> String {
 }
 
 /// 目的：这条长旗是不是一个**启动相命令**（声明在 `各单元的 commands.yaml`）：是就返回它的声明。
-fn boot_command(name: &str) -> Option<&'static crate::units::business::tools::api::Op> {
+fn boot_command(name: &str) -> Option<&'static solomni_cli::Op> {
     super::catalog::boot(name)
 }
 

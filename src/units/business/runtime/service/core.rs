@@ -41,8 +41,8 @@ pub struct Core {
     authority: Arc<crate::kernel::api::fence::FenceAuthority>,
     /// 目的：机器级预授的端口（组合根接 entry 的 SetupHost）；None = 测试装配，不预授。
     fence_ensure: Option<Arc<dyn Fn() -> Result<(), String> + Send + Sync>>,
-    /// 目的：工具总表的入站面（名字表由组合根另取）——**表本体在 `tools` 单元里**，与册子互不依赖。
-    pub(super) systools: Arc<dyn Tools>,
+    /// 目的：组合根命令簿（只读）：工具总表由它派生，与册子互不依赖。
+    pub(super) commands: Arc<solomni_cli::CommandBook>,
     /// 目的：回合状态本体（`turn_state`）——在世会话表、运行态与创建占位、裁决队、每会话的 shell 活进程槽。
     ///   一席的装配不在这里（在 `agentloop` 的 `domain/assembly.rs`）。
     pub(crate) turn: crate::units::business::turn_state::api::Turn,
@@ -89,7 +89,7 @@ impl Core {
         llm: Arc<dyn Llm + Send + Sync>,
         tools: Arc<dyn Executor + Send + Sync>,
         prompt: Arc<dyn Prompt>,
-        systools: Arc<dyn Tools>,
+        commands: Arc<solomni_cli::CommandBook>,
         log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
         probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
         residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync>,
@@ -105,7 +105,7 @@ impl Core {
             Arc::clone(&residents),
             Arc::clone(&secrets),
             Arc::clone(&tools),
-            Arc::clone(&systools),
+            Arc::clone(&commands),
             Arc::clone(&prompt),
             Arc::clone(&llm),
             Arc::clone(&log),
@@ -129,7 +129,7 @@ impl Core {
             Arc::clone(&provision),
             Arc::clone(&modules),
             Arc::clone(&tools),
-            Arc::clone(&systools),
+            reserved_agent_names(),
             Arc::clone(&log),
         );
         let anchor_ops = session_ops.anchor_ops();
@@ -161,7 +161,7 @@ impl Core {
             residents,
             secrets,
             base_roots: Vec::new(),
-            systools,
+            commands,
             turn,
             session_ops,
             anchor_ops,
@@ -352,9 +352,14 @@ impl Core {
         Ok(out)
     }
 
-    /// 目的：工具总表面（手柄与核心共享同一份）：代理执行者在队列桥那一侧校验参数、拼回执要用。
-    pub(crate) fn systools_handle(&self) -> Arc<dyn crate::units::business::tools::api::Tools> {
-        Arc::clone(&self.systools)
+    /// 目的：命令簿（手柄与核心共享同一份）：菜单、参数校验与工具总表都从它读。
+    pub(crate) fn commands_handle(&self) -> Arc<solomni_cli::CommandBook> {
+        Arc::clone(&self.commands)
+    }
+
+    /// 目的：agent 实例名的保留名（各布局所有者归还后在这里合成）。
+    pub(crate) fn reserved_agents(&self) -> Vec<String> {
+        reserved_agent_names()
     }
 }
 
@@ -473,8 +478,8 @@ impl Core {
         let history: &dyn History = self.history.as_ref();
         let workspace =
             crate::units::business::conversation::session::api::work_root_of(history, &meta)?;
-        let book = self.systools.book();
-        let commands = self.systools.command_book();
+        let commands = Arc::clone(&self.commands);
+        let book = commands.toolbook();
         let mode_tools = meta.spec.tools.clone();
         let injected_tools = meta.spec.injected_tools.clone();
         let tool_mode = self.registry.tool_mode(who.model.as_deref());
@@ -815,4 +820,11 @@ impl Core {
         self.session_ops
             .files_view(&self.turn, self.probe.as_ref(), sid)
     }
+}
+
+/// 目的：agent 实例名的保留名由各布局所有者归还，运行时在装配期合成一份。
+fn reserved_agent_names() -> Vec<String> {
+    let mut names = crate::units::business::workspace::api::reserved_agent_names();
+    names.extend(crate::units::business::conversation::session::api::reserved_agent_names());
+    names
 }

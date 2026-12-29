@@ -9,6 +9,7 @@
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
+| 架构、分层与依赖（门户） | [architecture/README.md](architecture/README.md)、[architecture.md](architecture.md) |
 | `runtime`（顶层编排） | [README.md](runtime/README.md)、[unit-map.md](runtime/unit-map.md) |
 | `session_ops`（会话用例） | [README.md](session-ops/README.md)、[unit-map.md](session-ops/unit-map.md) |
 | `lifecycle`（会话历史生命周期） | [README.md](lifecycle/README.md)、[unit-map.md](lifecycle/unit-map.md) |
@@ -21,9 +22,9 @@
 | `catalog`：`modules`（模块公地） | [README.md](modules/README.md)、[unit-map.md](modules/unit-map.md) |
 | `catalog`：`packages`（运行包） | [README.md](packages/README.md)、[unit-map.md](packages/unit-map.md) |
 | `catalog`：`secrets`（隐秘字段） | [README.md](secrets/README.md)、[unit-map.md](secrets/unit-map.md) |
-| `tools`（工具与围栏） | [README.md](tools/README.md)、[unit-map.md](tools/unit-map.md)、[tools-and-roles.md](tools/tools-and-roles.md) |
+| `shell`（shell 资源：参数规则、事实与命令） | [README.md](shell/README.md)、[unit-map.md](shell/unit-map.md)、[tools-and-roles.md](agentloop/tools-and-roles.md) |
 | `filetools`（文件工具命令） | [README.md](filetools/README.md)、[unit-map.md](filetools/unit-map.md) |
-| 文件工具（`solomni filetools`）与通用文件原语（`solomni-fs`） | [tools-and-roles.md](tools/tools-and-roles.md) 的「文件工具」、[kernel/unit-map.md](kernel/unit-map.md) 的「solomni-fs」 |
+| 文件工具（`solomni filetools`）与通用文件原语（`solomni-fs`） | [tools-and-roles.md](agentloop/tools-and-roles.md) 的「文件工具」、[kernel/unit-map.md](kernel/unit-map.md) 的「solomni-fs」 |
 | `permission`（权限） | [README.md](permission/README.md)、[unit-map.md](permission/unit-map.md) |
 | `receipt`（产品回执码表） | [README.md](receipt/README.md)、[unit-map.md](receipt/unit-map.md) |
 | `layout`（产品盘面） | [README.md](layout/README.md)、[unit-map.md](layout/unit-map.md) |
@@ -54,11 +55,13 @@
 | `i18n`（回执文案与语言选择） | [README.md](i18n/README.md)、[unit-map.md](i18n/unit-map.md) |
 | `home`（登记处资源，`data/.home`） | [README.md](home/README.md)、[unit-map.md](home/unit-map.md) |
 | `content`（内容盘资源，`data/modules` 与 `data/runtimes`） | [README.md](content/README.md)、[unit-map.md](content/unit-map.md) |
-| `assets`（随包只读内容，`prompts/` 与 `systools/`） | [README.md](assets/README.md)、[unit-map.md](assets/unit-map.md) |
+| `assets`（随包只读内容，`prompts/` 与 `agents/`） | [README.md](assets/README.md)、[unit-map.md](assets/unit-map.md) |
 | `kernel`（地基库 crate） | [README.md](kernel/README.md)、[unit-map.md](kernel/unit-map.md) |
 | `solomni-shell`（产品无关 shell 库 crate：解释器选择、脚本包装、宿主描述与一次性执行） | [README.md](../crates/shell/README.md) |
 | 根（启动 / 组合根 / 探针 / 守门进程） | [README.md](entry/README.md)、[unit-map.md](entry/unit-map.md) |
 | 前端 / 交付机制（`cli` 与 `web`） | [README.md](presentation/README.md)、[contracts.md](presentation/contracts.md)、[cli/README.md](presentation/cli/README.md)、[web/README.md](presentation/web/README.md) |
+
+
 ## 横向：测试与质量
 
 | 要找什么 | 读哪一份 |
@@ -68,24 +71,9 @@
 | 写或改替身（Stub / Fake / Mock / Spy / Fixture）、验收 Fake | [doubles.md](../rules/testing/doubles.md) |
 | 新增端口或替身、核对真实适配器覆盖范围（端口矩阵在 §三） | [doubles.md](../rules/testing/doubles.md) |
 | 声明测试资源边界、清理副作用、质量门禁 | [quality-isolation.md](../rules/testing/quality-isolation.md) |
-| 跑本地入口、读报告、认成功标记、CI 与报告发布 | [execution-ci.md](../rules/testing/execution-ci.md) |
-| 记缺口、目录与命名、按验收清单收口 | [gaps-acceptance.md](../rules/testing/gaps-acceptance.md) |
-| 交付模块（模块作者要交什么测试证据） | [module-delivery.md](../rules/testing/module-delivery.md) |
-
-## 流程与约定
-
-| 要找什么 | 读哪一份 |
-| --- | --- |
-| 任务受理、开工与共同约定（单 / 多 agent 选择、闸门） | [rules/change.md](../rules/change.md) |
-| 单 agent：实施、本机回路、收口 | [workflow/single-agent.md](../rules/workflow/single-agent.md) |
-| 多 agent：开工、派发、worktree、逐片 squash 集成、收口 | [workflow/multi-agent.md](../rules/workflow/multi-agent.md) |
-| 用户启动文档审计 / 治理（检查、修改、验收） | [workflow/docs-audit.md](../rules/workflow/docs-audit.md) |
-| 架构细则入口（分层、端口、状态、边界判据、IO 面与依赖地图、注释契约、Rust 规范） | [architecture/README.md](architecture/README.md) |
-| 文档分层、同步表、术语、引用格式 | [conventions.md](../rules/conventions.md) |
-| Rust 源码布局、格式与静态检查、unsafe、依赖 | [architecture/rust-dev.md](../rules/architecture/rust-dev.md) |
 
 ## 改动时必须同步
 
-- `docs/README.md` → 新增单元或文档：先在本页「单元」表登记入口，再从根门户 [AGENTS.md](../AGENTS.md) 链到它
-- `rules/conventions.md` → 文档分层、同步表、术语与引用格式的唯一口径；判据改动同次改 `AGENTS.md` 与本页
-- `AGENTS.md` → 根门户的文档路由表与本页的「单元」表同次增删
+- 新增 / 删除单元 → `units.yaml`、本索引、`rules/architecture/direction.md` 的单元表、对应目录的 `README.md` 与 `unit-map.md`。
+- 新增 / 改名 `::api` 引用 → `node tests/docs-sync.mjs --write` 重新生成依赖图与端口表。
+- 改命令或工具声明 → 各单元 `commands.yaml`、其文档与本索引的单元归属同次同步。

@@ -147,7 +147,7 @@ fn open_exec(
 /// 目的：装配一席的工具环境：把开放配置与端口面交给**会话唯一的装配机**（`domain::assemble`），再包成活的工具面对象。
 pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools {
     let sb = spec.bench;
-    let command_book = ports.systools.command_book();
+    let command_book = Arc::clone(&ports.commands);
     // 工作台策略按**工作区**取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
     let bench_policy = ports.bench_policies.get(spec.policy);
     let seat = assemble_face(FaceInput {
@@ -177,7 +177,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             modules: seat.modules,
             bench: sb.clone(),
             tools_this_turn: ports.prompt.text(Segment::ToolsThisTurn).to_string(),
-            builtin_tools: ports.systools.book(),
+            builtin_tools: command_book.toolbook(),
             commands: command_book.as_ref().clone(),
             unavailable: spec.unavailable.clone(),
             // 围栏、模块注入项、运行路径与工具链根都由 turn 侧的 env 派生后拷进来（本文件不给第二份）。

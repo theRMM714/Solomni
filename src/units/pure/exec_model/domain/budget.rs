@@ -217,6 +217,15 @@ fn cut_tail(text: &str, start: usize) -> String {
     }
 }
 
+/// 目的：按「模块 id + 声明的执行边界」判这次调用怎么续读：模块工具与 fenced_process 属执行类，其余按文件类。
+pub fn continuation_for(module: &str, boundary: Option<solomni_cli::Boundary>) -> Continuation {
+    if !module.is_empty() || boundary == Some(solomni_cli::Boundary::FencedProcess) {
+        Continuation::Command
+    } else {
+        Continuation::Read
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

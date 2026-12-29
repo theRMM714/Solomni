@@ -361,7 +361,7 @@ mod tests {
     use super::*;
     use crate::kernel::api::fence::{FencePlan, NetPolicy};
     use crate::units::business::sandbox::api::ExecKind;
-    use crate::units::business::tools::api::ResultBudget;
+    use crate::units::pure::exec_model::api::ResultBudget;
 
     #[derive(Clone)]
     struct Seen {

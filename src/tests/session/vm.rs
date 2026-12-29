@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{ServiceSpec};
+use crate::units::business::session_model::api::ServiceSpec;
 
 /// 目的：核心重启后启用一条 VM 历史会话——必须真的准备并拉起共享 guest，且不跑模型。
 #[test]

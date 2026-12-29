@@ -3,7 +3,7 @@
 //! 不管：命令声明内容（commands.yaml）、bin 入口分发与 work 端点转发（分别在各 bin）；核心 / UI / LLM。
 //! 联动：`src/mini.rs` 的 `filetools` 模块与 `src/units/business/filetools.rs`（`#[cfg(test)]`）；同一份 api / service。
 
-use solomni_cli::{ArgFault, CommandBook, Op, OpBook, ToolSchema, parse, usage_named};
+use solomni_cli::{CommandBook, Op, OpBook, parse, usage_named};
 
 pub fn local_book() -> Result<CommandBook, String> {
     let ft = CommandBook::from_parts(super::api::commands()?, Vec::new(), Default::default())?;
@@ -127,7 +127,10 @@ pub fn run_filetools(raw: &[String], book: &CommandBook) -> i32 {
     let args = match parse(op, tail) {
         Ok(args) => args,
         Err(fault) => {
-            eprintln!("[用法] {}", arg_fault_text(&op.id, &op.schema, &fault));
+            eprintln!(
+                "[用法] {}",
+                solomni_cli::fault_text(&op.id, &op.schema, &fault)
+            );
             return 2;
         }
     };
@@ -189,24 +192,4 @@ fn schema_doc(command: &solomni_cli::Command, op: &Op) -> serde_json::Value {
         "json_schema": op.schema.to_json_schema(),
         "exit_codes": {"0": "成功", "1": "执行失败", "2": "用法或确认门槛不对"}
     })
-}
-
-fn arg_fault_text(name: &str, schema: &ToolSchema, fault: &ArgFault) -> String {
-    let why = match fault {
-        ArgFault::NotObject => "args 必须是一个参数对象".to_string(),
-        ArgFault::Missing(n) => format!("缺少必填参数 {n}"),
-        ArgFault::WrongType { name, want } => format!("参数 {name} 需要 {want}"),
-        ArgFault::Empty(n) => format!("参数 {n} 不能是空字符串"),
-        ArgFault::TooSmall { name, min } => format!("参数 {name} 不能小于 {min}"),
-        ArgFault::TooBig { name, max } => format!("参数 {name} 不能大于 {max}"),
-        ArgFault::Unknown(n) => format!("没有参数 {n}"),
-        ArgFault::NotInValues { name, values } => {
-            format!("参数 {name} 只能是 {}", values.join(" / "))
-        }
-        ArgFault::UnknownFlag(f) => format!("没有旗语 {f}"),
-        ArgFault::FlagNeedsValue(f) => format!("旗语 {f} 缺值"),
-        ArgFault::Duplicate(n) => format!("参数 {n} 给重了"),
-        ArgFault::ExtraOperand(n) => format!("多了声明没接收的参数 {n}"),
-    };
-    format!("{}。{}\n{}", why, name, schema.render_for_prompt())
 }

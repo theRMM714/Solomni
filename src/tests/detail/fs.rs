@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::tests::builders::versioned_workspace;
-use crate::units::business::session_model::api::{ServiceSpec};
+use crate::units::business::session_model::api::ServiceSpec;
 use crate::units::business::transcript::api::Content;
 use crate::units::business::versions::api::ChangeKind;
 use crate::units::business::workbench::api::WORKIGNORE;

@@ -4,7 +4,7 @@
 //!   输出统一 / 分隔（JSON 里反斜杠是转义符）。
 //! 不管：越界与权限判定（在 workspace 的寻址）、提示词本体（同目录的 `prompt.rs`）、谁在什么时候调用。
 //! 联动：根与翻译器由会话侧给（`RefRoots`）；说明文案归本模块代码所有；契约见
-//!   docs/tools/tools-and-roles.md 的「路径模型」。
+//!   docs/agentloop/tools-and-roles.md 的「路径模型」。
 
 use crate::kernel::ports::PathCodec;
 use std::path::{Path, PathBuf};

@@ -42,7 +42,7 @@ kernel：crate，不在单元图里，只被依赖
 | 种类 | 单元 | 依赖闭包可及 |
 | --- | --- | --- |
 | pure（纯） | `boot`、`exec_model`、`layout`、`permission`、`receipt`、`registry_model`、`tool_names` | `pure` |
-| mechanism（状态与机制） | `agentloop`、`assets`、`catalog`、`content`、`context`、`download`、`filetools`、`home`、`i18n`、`llm`、`prompt`、`provision`、`residents`、`sandbox`、`session_model`、`sessions`、`terminal`、`tools`、`transcript`、`turn_state`、`versions`、`viewdrive`、`vm`、`vmstore`、`workbench`、`workspace` | `pure`、`mechanism` |
+| mechanism（状态与机制） | `agentloop`、`assets`、`catalog`、`content`、`context`、`download`、`filetools`、`home`、`i18n`、`llm`、`prompt`、`provision`、`residents`、`sandbox`、`session_model`、`sessions`、`shell`、`terminal`、`transcript`、`turn_state`、`versions`、`viewdrive`、`vm`、`vmstore`、`workbench`、`workspace` | `pure`、`mechanism` |
 | usecase（用例） | `conversation`、`lifecycle`、`maintenance`、`proxy`、`runtime`、`session_ops`、`system`、`turn` | `pure`、`mechanism`、`usecase` |
 
 > 3 种种类、41 个单元：本表由 `units.yaml` 生成（`node tests/docs-sync.mjs --write`），不手写；`kernel` 是 crate 不是单元（方向由 Cargo 强制），适配器（`presentation/`、`entry/`）不入表。

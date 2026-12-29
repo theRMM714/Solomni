@@ -101,8 +101,8 @@ pub(crate) fn test_params(agent: &str) -> crate::units::business::agentloop::api
 /// 目的：测试用工具说明块素材（给定的模块工具）。
 pub(crate) fn test_notes(
     modules: &[crate::units::business::catalog::modules::api::Module],
-) -> crate::units::business::tools::api::ToolNotes {
-    crate::units::business::tools::api::tool_notes(&test_prompts(), modules, &[])
+) -> crate::units::business::agentloop::api::ToolNotes {
+    crate::units::business::agentloop::api::tool_notes(&test_prompts(), modules, &[])
 }
 
 /// 目的：内存会话历史：供测试断言落盘与回放。

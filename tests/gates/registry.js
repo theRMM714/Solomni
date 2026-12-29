@@ -100,7 +100,7 @@ const GATES = [
   { id: "structure/ignore-ban", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.platform.ignoreBan(root) },
   { id: "structure/cfg-boundaries", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.cfgBoundaries.boundaries(root) },
   { id: "structure/prompt-keys", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["docs/prompt/prompts.md", "prompts/**/*.yaml"], run: (root) => S.docsTruth.promptKeys(root) },
-  { id: "structure/systools", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["systools/**/*.yaml", "docs/systool.md", "docs/tools/tools-and-roles.md"], run: (root) => S.docsTruth.systools(root) },
+  { id: "structure/systools", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["agents/**/*.yaml", "docs/systool.md", "docs/agentloop/tools-and-roles.md"], run: (root) => S.docsTruth.systools(root) },
   { id: "structure/links", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["links.yaml", "dependencies.yaml", "env.js", "src/**/*.rs"], run: (root) => S.ledgers.links(root) },
   { id: "structure/deps-sha256", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["dependencies.yaml"], run: (root) => S.ledgers.depsSha256(root) },
   {
@@ -162,7 +162,7 @@ const GATES = [
       "docs/**/*.md",
       "rules/**/*.md",
       "prompts/**/*.yaml",
-      "systools/**/*.yaml",
+      "agents/**/*.yaml",
       "modules/**/*.yaml",
       "tests/**/*.js",
       "tests/**/*.rs",

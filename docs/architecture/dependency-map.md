@@ -16,18 +16,18 @@ flowchart RL
   K_usecase["usecase · 用例<br/>8 个单元"]
   K_mechanism["mechanism · 状态与机制<br/>26 个单元"]
   K_pure["pure · 纯<br/>7 个单元"]
-  K_mechanism -->|"126 处 / 39 对"| K_pure
-  K_usecase -->|"113 处 / 20 对"| K_pure
-  K_usecase -->|"485 处 / 66 对"| K_mechanism
+  K_mechanism -->|"139 处 / 37 对"| K_pure
+  K_usecase -->|"110 处 / 20 对"| K_pure
+  K_usecase -->|"453 处 / 61 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
-| mechanism · 状态与机制 | pure · 纯 | 39 | 126 |
-| usecase · 用例 | pure · 纯 | 20 | 113 |
-| usecase · 用例 | mechanism · 状态与机制 | 66 | 485 |
+| mechanism · 状态与机制 | pure · 纯 | 37 | 139 |
+| usecase · 用例 | pure · 纯 | 20 | 110 |
+| usecase · 用例 | mechanism · 状态与机制 | 61 | 453 |
 
-> 3 种跨种类边、125 对单元、724 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、118 对单元、702 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -37,78 +37,72 @@ flowchart RL
 <!-- BEGIN:dependency-same -->
 | 种类 | 从 | 到 | 引用处 |
 | --- | --- | --- | --- |
-| mechanism · 状态与机制 | `agentloop` | `tools` | 58 |
-| mechanism · 状态与机制 | `agentloop` | `llm` | 25 |
-| mechanism · 状态与机制 | `agentloop` | `prompt` | 22 |
-| mechanism · 状态与机制 | `agentloop` | `sandbox` | 21 |
+| mechanism · 状态与机制 | `agentloop` | `llm` | 27 |
+| mechanism · 状态与机制 | `agentloop` | `sandbox` | 24 |
+| mechanism · 状态与机制 | `agentloop` | `prompt` | 24 |
 | mechanism · 状态与机制 | `agentloop` | `transcript` | 18 |
 | mechanism · 状态与机制 | `vm` | `sandbox` | 17 |
 | mechanism · 状态与机制 | `agentloop` | `workbench` | 11 |
 | mechanism · 状态与机制 | `provision` | `vmstore` | 11 |
-| mechanism · 状态与机制 | `tools` | `i18n` | 11 |
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
 | mechanism · 状态与机制 | `provision` | `sandbox` | 9 |
+| mechanism · 状态与机制 | `sandbox` | `i18n` | 9 |
+| mechanism · 状态与机制 | `agentloop` | `catalog` | 8 |
 | mechanism · 状态与机制 | `provision` | `vm` | 8 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 8 |
-| mechanism · 状态与机制 | `agentloop` | `catalog` | 6 |
+| mechanism · 状态与机制 | `agentloop` | `shell` | 7 |
 | mechanism · 状态与机制 | `session_model` | `sandbox` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `i18n` | 5 |
-| mechanism · 状态与机制 | `tools` | `sandbox` | 5 |
 | mechanism · 状态与机制 | `agentloop` | `residents` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `context` | 4 |
 | mechanism · 状态与机制 | `catalog` | `home` | 4 |
-| mechanism · 状态与机制 | `turn_state` | `session_model` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `agentloop` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `session_model` | 3 |
 | mechanism · 状态与机制 | `residents` | `catalog` | 3 |
+| mechanism · 状态与机制 | `turn_state` | `session_model` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `transcript` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `catalog` | 3 |
 | mechanism · 状态与机制 | `versions` | `workbench` | 3 |
 | mechanism · 状态与机制 | `vm` | `catalog` | 3 |
 | mechanism · 状态与机制 | `agentloop` | `viewdrive` | 2 |
-| mechanism · 状态与机制 | `tools` | `llm` | 2 |
-| mechanism · 状态与机制 | `tools` | `workbench` | 2 |
-| mechanism · 状态与机制 | `tools` | `catalog` | 2 |
-| mechanism · 状态与机制 | `tools` | `prompt` | 2 |
+| mechanism · 状态与机制 | `sandbox` | `workbench` | 2 |
+| mechanism · 状态与机制 | `turn_state` | `sandbox` | 2 |
 | mechanism · 状态与机制 | `turn_state` | `context` | 2 |
 | mechanism · 状态与机制 | `versions` | `workspace` | 2 |
 | mechanism · 状态与机制 | `agentloop` | `vm` | 1 |
 | mechanism · 状态与机制 | `catalog` | `content` | 1 |
 | mechanism · 状态与机制 | `catalog` | `sandbox` | 1 |
+| mechanism · 状态与机制 | `catalog` | `assets` | 1 |
 | mechanism · 状态与机制 | `catalog` | `i18n` | 1 |
 | mechanism · 状态与机制 | `content` | `download` | 1 |
 | mechanism · 状态与机制 | `prompt` | `assets` | 1 |
 | mechanism · 状态与机制 | `provision` | `download` | 1 |
-| mechanism · 状态与机制 | `residents` | `tools` | 1 |
+| mechanism · 状态与机制 | `residents` | `sandbox` | 1 |
 | mechanism · 状态与机制 | `sandbox` | `vmstore` | 1 |
 | mechanism · 状态与机制 | `sandbox` | `viewdrive` | 1 |
-| mechanism · 状态与机制 | `session_model` | `assets` | 1 |
 | mechanism · 状态与机制 | `session_model` | `transcript` | 1 |
-| mechanism · 状态与机制 | `tools` | `assets` | 1 |
+| mechanism · 状态与机制 | `shell` | `i18n` | 1 |
 | mechanism · 状态与机制 | `transcript` | `llm` | 1 |
-| mechanism · 状态与机制 | `transcript` | `tools` | 1 |
+| mechanism · 状态与机制 | `transcript` | `shell` | 1 |
 | mechanism · 状态与机制 | `turn_state` | `llm` | 1 |
 | mechanism · 状态与机制 | `turn_state` | `prompt` | 1 |
 | mechanism · 状态与机制 | `turn_state` | `residents` | 1 |
-| mechanism · 状态与机制 | `turn_state` | `sandbox` | 1 |
-| mechanism · 状态与机制 | `turn_state` | `tools` | 1 |
 | mechanism · 状态与机制 | `turn_state` | `workbench` | 1 |
 | mechanism · 状态与机制 | `turn_state` | `workspace` | 1 |
 | mechanism · 状态与机制 | `vm` | `i18n` | 1 |
 | mechanism · 状态与机制 | `vm` | `vmstore` | 1 |
-| usecase · 用例 | `runtime` | `session_ops` | 25 |
-| usecase · 用例 | `runtime` | `turn` | 19 |
+| usecase · 用例 | `runtime` | `session_ops` | 24 |
+| usecase · 用例 | `runtime` | `turn` | 20 |
 | usecase · 用例 | `turn` | `conversation` | 10 |
 | usecase · 用例 | `session_ops` | `conversation` | 9 |
-| usecase · 用例 | `runtime` | `conversation` | 6 |
+| usecase · 用例 | `runtime` | `conversation` | 7 |
 | usecase · 用例 | `system` | `maintenance` | 6 |
 | usecase · 用例 | `runtime` | `proxy` | 5 |
 | usecase · 用例 | `runtime` | `lifecycle` | 4 |
 | usecase · 用例 | `runtime` | `maintenance` | 3 |
 | usecase · 用例 | `lifecycle` | `conversation` | 1 |
-| usecase · 用例 | `session_ops` | `turn` | 1 |
 
-> 70 对同种类边；同种类之间没有先后，只受「不成环」约束（判据 `structure/dependency` 的强连通分量）。
+> 64 对同种类边；同种类之间没有先后，只受「不成环」约束（判据 `structure/dependency` 的强连通分量）。
 <!-- END:dependency-same -->
 
 ## 三、跨种类：每条边都要向内
@@ -118,27 +112,28 @@ flowchart RL
 <!-- BEGIN:dependency-cross -->
 | 从 | 到 | 方向 | 引用处 |
 | --- | --- | --- | --- |
-| `session_ops` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 33 |
+| `session_ops` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 32 |
 | `runtime` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 30 |
-| `session_ops` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 30 |
-| `session_ops` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 27 |
+| `session_ops` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 29 |
 | `session_ops` | `versions` | usecase · 用例 → mechanism · 状态与机制 | 25 |
-| `turn` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 23 |
+| `session_ops` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 25 |
 | `runtime` | `registry_model` | usecase · 用例 → pure · 纯 | 20 |
-| `session_ops` | `workbench` | usecase · 用例 → mechanism · 状态与机制 | 20 |
-| `session_ops` | `permission` | usecase · 用例 → pure · 纯 | 20 |
+| `session_ops` | `workbench` | usecase · 用例 → mechanism · 状态与机制 | 19 |
+| `turn` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 19 |
 | `turn` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 18 |
-| `turn` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 16 |
+| `session_ops` | `permission` | usecase · 用例 → pure · 纯 | 17 |
+| `turn` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 15 |
 | `turn` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 15 |
 | `runtime` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 13 |
 | `turn` | `transcript` | usecase · 用例 → mechanism · 状态与机制 | 13 |
 | `maintenance` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 12 |
-| `session_ops` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 12 |
 | `turn` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 12 |
 | `runtime` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 11 |
 | `session_ops` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 11 |
 | `system` | `layout` | usecase · 用例 → pure · 纯 | 11 |
-| `runtime` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 10 |
+| `runtime` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 9 |
+| `runtime` | `exec_model` | usecase · 用例 → pure · 纯 | 9 |
+| `session_ops` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `session_ops` | `exec_model` | usecase · 用例 → pure · 纯 | 9 |
 | `maintenance` | `vmstore` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `runtime` | `i18n` | usecase · 用例 → mechanism · 状态与机制 | 8 |
@@ -146,54 +141,48 @@ flowchart RL
 | `runtime` | `llm` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `turn` | `registry_model` | usecase · 用例 → pure · 纯 | 8 |
 | `runtime` | `versions` | usecase · 用例 → mechanism · 状态与机制 | 7 |
-| `runtime` | `exec_model` | usecase · 用例 → pure · 纯 | 7 |
 | `session_ops` | `registry_model` | usecase · 用例 → pure · 纯 | 7 |
-| `turn` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 7 |
-| `runtime` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 6 |
 | `system` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 6 |
 | `conversation` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 5 |
 | `lifecycle` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 5 |
 | `runtime` | `transcript` | usecase · 用例 → mechanism · 状态与机制 | 5 |
-| `runtime` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 5 |
 | `system` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 5 |
 | `turn` | `llm` | usecase · 用例 → mechanism · 状态与机制 | 5 |
-| `turn` | `workbench` | usecase · 用例 → mechanism · 状态与机制 | 5 |
 | `maintenance` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 4 |
 | `proxy` | `registry_model` | usecase · 用例 → pure · 纯 | 4 |
 | `runtime` | `permission` | usecase · 用例 → pure · 纯 | 4 |
+| `runtime` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 4 |
 | `session_ops` | `transcript` | usecase · 用例 → mechanism · 状态与机制 | 4 |
 | `session_ops` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 4 |
+| `turn` | `workbench` | usecase · 用例 → mechanism · 状态与机制 | 4 |
+| `turn` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 4 |
 | `conversation` | `transcript` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `lifecycle` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `maintenance` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `maintenance` | `exec_model` | usecase · 用例 → pure · 纯 | 3 |
 | `maintenance` | `layout` | usecase · 用例 → pure · 纯 | 3 |
-| `runtime` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `session_ops` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 3 |
-| `turn` | `permission` | usecase · 用例 → pure · 纯 | 3 |
 | `conversation` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 2 |
 | `lifecycle` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 2 |
 | `maintenance` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 2 |
 | `maintenance` | `registry_model` | usecase · 用例 → pure · 纯 | 2 |
 | `proxy` | `transcript` | usecase · 用例 → mechanism · 状态与机制 | 2 |
-| `proxy` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 2 |
-| `proxy` | `permission` | usecase · 用例 → pure · 纯 | 2 |
 | `proxy` | `exec_model` | usecase · 用例 → pure · 纯 | 2 |
 | `runtime` | `prompt` | usecase · 用例 → mechanism · 状态与机制 | 2 |
 | `runtime` | `workbench` | usecase · 用例 → mechanism · 状态与机制 | 2 |
+| `runtime` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 2 |
 | `session_ops` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 2 |
 | `system` | `exec_model` | usecase · 用例 → pure · 纯 | 2 |
 | `turn` | `exec_model` | usecase · 用例 → pure · 纯 | 2 |
-| `turn` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 2 |
+| `turn` | `permission` | usecase · 用例 → pure · 纯 | 2 |
 | `turn` | `tool_names` | usecase · 用例 → pure · 纯 | 2 |
 | `conversation` | `registry_model` | usecase · 用例 → pure · 纯 | 1 |
 | `lifecycle` | `residents` | usecase · 用例 → mechanism · 状态与机制 | 1 |
+| `lifecycle` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `lifecycle` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 1 |
-| `lifecycle` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
-| `proxy` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 1 |
-| `proxy` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
+| `proxy` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 1 |
+| `proxy` | `permission` | usecase · 用例 → pure · 纯 | 1 |
 | `runtime` | `filetools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
-| `runtime` | `tool_names` | usecase · 用例 → pure · 纯 | 1 |
 | `runtime` | `context` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `runtime` | `content` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `runtime` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 1 |
@@ -201,25 +190,23 @@ flowchart RL
 | `session_ops` | `vmstore` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `session_ops` | `content` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `session_ops` | `llm` | usecase · 用例 → mechanism · 状态与机制 | 1 |
-| `session_ops` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `system` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 1 |
-| `turn` | `prompt` | usecase · 用例 → mechanism · 状态与机制 | 1 |
+| `turn` | `i18n` | usecase · 用例 → mechanism · 状态与机制 | 1 |
+| `turn` | `receipt` | usecase · 用例 → pure · 纯 | 1 |
 | `agentloop` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 21 |
-| `agentloop` | `tool_names` | mechanism · 状态与机制 → pure · 纯 | 19 |
-| `catalog` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 15 |
-| `sandbox` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 7 |
+| `agentloop` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 18 |
+| `agentloop` | `tool_names` | mechanism · 状态与机制 → pure · 纯 | 18 |
+| `catalog` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 16 |
+| `sandbox` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 10 |
 | `catalog` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 5 |
-| `agentloop` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 4 |
 | `provision` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 4 |
 | `provision` | `layout` | mechanism · 状态与机制 → pure · 纯 | 4 |
 | `versions` | `permission` | mechanism · 状态与机制 → pure · 纯 | 4 |
-| `tools` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 3 |
+| `sandbox` | `permission` | mechanism · 状态与机制 → pure · 纯 | 3 |
 | `viewdrive` | `layout` | mechanism · 状态与机制 → pure · 纯 | 3 |
 | `vm` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 3 |
 | `agentloop` | `receipt` | mechanism · 状态与机制 → pure · 纯 | 2 |
-| `sandbox` | `permission` | mechanism · 状态与机制 → pure · 纯 | 2 |
 | `session_model` | `permission` | mechanism · 状态与机制 → pure · 纯 | 2 |
-| `tools` | `receipt` | mechanism · 状态与机制 → pure · 纯 | 2 |
 | `versions` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 2 |
 | `workspace` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 2 |
 | `workspace` | `permission` | mechanism · 状态与机制 → pure · 纯 | 2 |
@@ -233,8 +220,8 @@ flowchart RL
 | `sandbox` | `layout` | mechanism · 状态与机制 → pure · 纯 | 1 |
 | `session_model` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 1 |
 | `session_model` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 1 |
-| `tools` | `permission` | mechanism · 状态与机制 → pure · 纯 | 1 |
-| `tools` | `tool_names` | mechanism · 状态与机制 → pure · 纯 | 1 |
+| `shell` | `receipt` | mechanism · 状态与机制 → pure · 纯 | 1 |
+| `shell` | `tool_names` | mechanism · 状态与机制 → pure · 纯 | 1 |
 | `vm` | `layout` | mechanism · 状态与机制 → pure · 纯 | 1 |
 | `vm` | `receipt` | mechanism · 状态与机制 → pure · 纯 | 1 |
 | `vm` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 1 |
@@ -244,7 +231,7 @@ flowchart RL
 | `workbench` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 1 |
 | `workspace` | `layout` | mechanism · 状态与机制 → pure · 纯 | 1 |
 
-> 125 对跨种类边；方向一律向内（用例 → 机制 → 纯），成环与反向由 `tests/gates/structure/units.js` 与 `structure/dependency` 判红，本表只记现状。
+> 118 对跨种类边；方向一律向内（用例 → 机制 → 纯），成环与反向由 `tests/gates/structure/units.js` 与 `structure/dependency` 判红，本表只记现状。
 <!-- END:dependency-cross -->
 
 ## 检查

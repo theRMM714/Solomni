@@ -17,7 +17,7 @@ pub use op::{
     usage_named,
 };
 pub use params::{Param, ParamType};
-pub use schema::{ArgFault, ToolBook, ToolSchema, json_schema_lines};
+pub use schema::{ArgFault, ToolBook, ToolSchema, fault_text, json_schema_lines};
 
 /// 目的：一个独立入口的四件事：一级词、一句话说明、自己的帮助与自己的分派。
 /// 约束：`help` 与 `run` 都只拿这条入口自己的词（不含一级词）与参数；它们不得依赖产品总装。

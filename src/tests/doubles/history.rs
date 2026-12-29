@@ -90,11 +90,7 @@ impl HistoryStore for InMemoryHistory {
             .values()
             .map(|m| HistoryView {
                 name: m.name.clone(),
-                agent: m
-                    .agents
-                    .first()
-                    .map(|a| a.name.clone())
-                    .unwrap_or_default(),
+                agent: m.agents.first().map(|a| a.name.clone()).unwrap_or_default(),
                 ts: m.ts,
                 done: events
                     .get(&m.name)

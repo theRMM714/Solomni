@@ -193,8 +193,7 @@ fn main() {
     if flags.command.is_none() && !flags.positionals.is_empty() {
         let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
         if let Some((op, used)) = presentation::cli::catalog::resolve(&words) {
-            if op.phase == units::business::tools::api::Phase::Boot
-                || op.executor == units::business::tools::api::Executor::System
+            if op.phase == solomni_cli::Phase::Boot || op.executor == solomni_cli::Executor::System
             {
                 flags.command = Some(op.id.clone());
                 flags.operands = flags.positionals[used..].to_vec();
@@ -230,7 +229,7 @@ fn main() {
     if let Some(command) = flags.command.as_deref() {
         let Some(op) = entry::assembly_boot::command_ops()
             .find(command)
-            .filter(|op| op.phase == units::business::tools::api::Phase::Boot)
+            .filter(|op| op.phase == solomni_cli::Phase::Boot)
         else {
             eprintln!(
                 "[错误] 没有这个启动命令：{}（solomni --help 看全部）",

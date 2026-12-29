@@ -8,10 +8,11 @@ mod windows;
 
 use crate::kernel::api::control::{ControlError, Queue};
 use crate::kernel::api::fs;
+use crate::kernel::api::types::ToolOutcome;
 use crate::units::business::agentloop::domain::member_tools::MemberTools;
 use crate::units::business::sandbox::api::GuestOs;
 use crate::units::business::sandbox::api::{ExecOutcome, ExecRequest};
-use crate::units::business::tools::api::{ResultBudget, ToolOutcome};
+use crate::units::pure::exec_model::api::ResultBudget;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -191,8 +192,7 @@ fn cli_target(worker: &MemberTools, words: &[String]) -> Option<(String, usize)>
     let mut best: Option<(String, usize)> = None;
     for id in &worker.face.allowed {
         if crate::units::pure::tool_names::api::is_meta(id)
-            || worker.face.commands.boundary_of(id)
-                == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+            || worker.face.commands.boundary_of(id) == Some(solomni_cli::Boundary::FencedProcess)
         {
             continue;
         }
@@ -215,8 +215,8 @@ fn cli_target(worker: &MemberTools, words: &[String]) -> Option<(String, usize)>
     best
 }
 
-fn op_for_id(worker: &MemberTools, id: &str) -> Option<crate::units::business::tools::api::Op> {
-    use crate::units::business::tools::api::{Executor, Op, OpBook, Phase, Runtime, ToolSchema};
+fn op_for_id(worker: &MemberTools, id: &str) -> Option<solomni_cli::Op> {
+    use solomni_cli::{Executor, Op, OpBook, Phase, Runtime, ToolSchema};
     let ops = OpBook::from_commands(&worker.face.commands);
     if let Some(op) = ops.ops().iter().find(|op| op.id == id) {
         return Some(op.clone());
@@ -241,7 +241,7 @@ fn op_for_id(worker: &MemberTools, id: &str) -> Option<crate::units::business::t
         brief: desc.clone(),
         phase: Phase::Core,
         executor: Executor::Core,
-        boundary: crate::units::business::tools::api::Boundary::FencedProcess,
+        boundary: solomni_cli::Boundary::FencedProcess,
         confirm: false,
         cli: Vec::new(),
         tool: true,
@@ -255,7 +255,7 @@ fn op_for_id(worker: &MemberTools, id: &str) -> Option<crate::units::business::t
 fn cli_schema_json(
     worker: &MemberTools,
     id: &str,
-    op: &crate::units::business::tools::api::Op,
+    op: &solomni_cli::Op,
     path: &str,
 ) -> serde_json::Value {
     let desc = worker
@@ -271,7 +271,7 @@ fn cli_schema_json(
         "command": format!("solomni {path}"),
         "summary": op.brief,
         "description": desc,
-        "usage": crate::units::business::tools::api::usage_named(op, &format!("solomni {path}")),
+        "usage": solomni_cli::usage_named(op, &format!("solomni {path}")),
         "params": &op.schema.params,
         "json_schema": op.schema.to_json_schema(),
         "exit_codes": {
@@ -291,11 +291,11 @@ fn cli_schema_json(
     doc
 }
 
-fn cli_help_text(op: &crate::units::business::tools::api::Op, path: &str) -> String {
+fn cli_help_text(op: &solomni_cli::Op, path: &str) -> String {
     let head = format!("solomni {path}");
     let mut out = format!(
         "{}\n  {}\n",
-        crate::units::business::tools::api::usage_named(op, &head),
+        solomni_cli::usage_named(op, &head),
         op.brief.trim()
     );
     if let Some(params) = op.schema.params.as_ref()
@@ -356,8 +356,7 @@ fn cli_schema_index(worker: &MemberTools) -> String {
     let mut commands = Vec::new();
     for id in &worker.face.allowed {
         if crate::units::pure::tool_names::api::is_meta(id)
-            || worker.face.commands.boundary_of(id)
-                == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+            || worker.face.commands.boundary_of(id) == Some(solomni_cli::Boundary::FencedProcess)
         {
             continue;
         }
@@ -400,11 +399,11 @@ fn normalize_relative_paths(worker: &MemberTools, args: &mut serde_json::Value) 
 
 fn parse_cli_arguments(
     worker: &MemberTools,
-    op: &crate::units::business::tools::api::Op,
+    op: &solomni_cli::Op,
     path: &str,
     rest: &[String],
 ) -> Result<serde_json::Value, String> {
-    use crate::units::business::tools::api::{arg_fault_text, parse_op};
+    use solomni_cli::parse;
     // 沿用 tool run 已有的 --args-json / --args-file 整段参数入口。
     let mut direct: Option<serde_json::Value> = None;
     let mut i = 0usize;
@@ -459,17 +458,17 @@ fn parse_cli_arguments(
             if let Err(fault) = op.schema.check(&v) {
                 return Err(format!(
                     "[用法] {}",
-                    arg_fault_text(&format!("solomni {path}"), &op.schema, &fault)
+                    solomni_cli::fault_text(&format!("solomni {path}"), &op.schema, &fault)
                 ));
             }
             v
         }
         None => {
             let words: Vec<&str> = rest.iter().map(String::as_str).collect();
-            parse_op(op, &words).map_err(|fault| {
+            parse(op, &words).map_err(|fault| {
                 format!(
                     "[用法] {}",
-                    arg_fault_text(&format!("solomni {path}"), &op.schema, &fault)
+                    solomni_cli::fault_text(&format!("solomni {path}"), &op.schema, &fault)
                 )
             })?
         }

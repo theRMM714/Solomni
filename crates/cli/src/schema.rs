@@ -344,6 +344,28 @@ fn compact(v: &serde_json::Value) -> String {
     }
 }
 
+/// 目的：参数不符的回执：说清是哪一条不合（由声明判定），再把工具签名原样发回去。
+pub fn fault_text(name: &str, schema: &ToolSchema, fault: &ArgFault) -> String {
+    let why = match fault {
+        ArgFault::NotObject => "args 必须是一个参数对象".to_string(),
+        ArgFault::Missing(n) => format!("缺少必填参数 {}", n),
+        ArgFault::WrongType { name, want } => format!("参数 {} 需要 {}", name, want),
+        ArgFault::Empty(n) => format!("参数 {} 不能是空字符串", n),
+        ArgFault::TooSmall { name, min } => format!("参数 {} 不能小于 {}", name, min),
+        ArgFault::TooBig { name, max } => format!("参数 {} 不能大于 {}", name, max),
+        ArgFault::Unknown(n) => format!("没有参数 {}", n),
+        ArgFault::NotInValues { name, values } => {
+            format!("参数 {} 只能是 {}", name, values.join(" / "))
+        }
+        ArgFault::UnknownFlag(f) => format!("没有旗语 {}", f),
+        ArgFault::FlagNeedsValue(f) => format!("旗语 {} 缺值", f),
+        ArgFault::Duplicate(n) => format!("参数 {} 给重了", n),
+        ArgFault::ExtraOperand(n) => format!("多了声明没接收的参数 {}", n),
+    };
+    let signature = format!("{}\n{}", name, schema.render_for_prompt());
+    format!("{}。{}", why, signature)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

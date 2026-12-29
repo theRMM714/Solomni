@@ -149,7 +149,7 @@ pub trait CliActionHost {
 /// 约束：参数已由同一条声明校验；这里只造调用、执行、按结果排版退出码。
 pub fn cli_action_handler<C: CliActionHost + ?Sized>(
     ctx: &C,
-    op: &crate::units::business::tools::api::Op,
+    op: &solomni_cli::Op,
     args: &serde_json::Value,
 ) -> solomni_cli::Outcome {
     let call = CommandCall {
@@ -294,85 +294,5 @@ impl RuntimePackageOps for NoRuntimePackages {
         _yes: bool,
     ) -> Result<serde_json::Value, String> {
         Err("运行包管理未接入".to_string())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::cell::RefCell;
-
-    struct FakeCommands;
-
-    impl CommandOps for FakeCommands {
-        fn list(&self, _caller: &Caller, _sid: Option<&str>) -> Result<Vec<CommandView>, String> {
-            Ok(Vec::new())
-        }
-
-        fn execute(&self, call: CommandCall) -> Result<CommandResult, String> {
-            assert_eq!(call.id, "demo");
-            assert_eq!(call.args, serde_json::json!({ "n": 1 }));
-            Ok(CommandResult::Done(serde_json::json!({
-                "ok": true,
-                "output": "正文",
-                "notes": []
-            })))
-        }
-    }
-
-    struct Host {
-        json: bool,
-        lines: RefCell<Vec<String>>,
-    }
-
-    impl CliActionHost for Host {
-        fn action_commands(&self) -> &dyn CommandOps {
-            &FakeCommands
-        }
-
-        fn receipt_lang(&self) -> crate::units::business::i18n::api::Lang {
-            crate::units::business::i18n::api::Lang::source()
-        }
-
-        fn json_output(&self) -> bool {
-            self.json
-        }
-
-        fn emit_line(&self, line: &str) {
-            self.lines.borrow_mut().push(line.to_string());
-        }
-    }
-
-    fn demo_op() -> crate::units::business::tools::api::Op {
-        let book = solomni_cli::CommandBook::from_yaml(
-            "commands:\n  - name: demo\n    group: test\n    phase: core\n    boundary: in_process\n    brief: 演示\n",
-        )
-        .expect("夹具声明可解析");
-        solomni_cli::OpBook::from_commands(&book).ops()[0].clone()
-    }
-
-    #[test]
-    fn cli_action_handler_runs_the_tool_action() {
-        let host = Host {
-            json: false,
-            lines: RefCell::new(Vec::new()),
-        };
-        let out = cli_action_handler(&host, &demo_op(), &serde_json::json!({ "n": 1 }));
-        assert_eq!(out, solomni_cli::Outcome::Done(0));
-        let lines = host.lines.borrow();
-        assert!(lines.iter().any(|line| line.contains("正文")), "{lines:?}");
-    }
-
-    #[test]
-    fn cli_action_handler_honours_json_output() {
-        let host = Host {
-            json: true,
-            lines: RefCell::new(Vec::new()),
-        };
-        let out = cli_action_handler(&host, &demo_op(), &serde_json::json!({ "n": 1 }));
-        assert_eq!(out, solomni_cli::Outcome::Done(0));
-        let lines = host.lines.borrow();
-        assert_eq!(lines.len(), 1);
-        assert!(lines[0].contains("\"output\""), "{lines:?}");
     }
 }

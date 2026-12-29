@@ -4,8 +4,9 @@
 //! 联动：由 `session.rs` 装配进会话；执行经 `crate::units::business::sandbox::api::Sandbox`。
 
 use crate::kernel::api::clock;
-use crate::units::business::tools::api::{ShellFacts, required_param_labels, required_usage_named};
+use crate::units::business::shell::api::ShellFacts;
 use crate::units::business::transcript::api::Content;
+use solomni_cli::{required_param_labels, required_usage_named};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -160,7 +161,7 @@ pub struct ModuleTools {
     /// 目的：工具名 → 一句话摘要（含没有参数契约的工具：books 为空时仍要有 desc）。
     pub descs: BTreeMap<String, String>,
     /// 目的：工具名 → 参数契约（只含**声明了** params 的工具；没声明的工具不校验）。
-    pub books: BTreeMap<String, crate::units::business::tools::api::ToolSchema>,
+    pub books: BTreeMap<String, solomni_cli::ToolSchema>,
     /// 目的：声明了 parallel 的工具名（只读、无副作用；同一回复里的多个可并发调用会真的并发跑）。
     pub parallel: BTreeSet<String>,
     /// 目的：已启动常驻服务的操作——工具名（`<服务>.<操作>`）→ 它属于哪个服务的哪个操作；
@@ -218,9 +219,9 @@ pub struct ToolFace {
     pub tools_this_turn: String,
     /// 目的：系统工具（回报 / shell / 元工具）的参数契约（来自 `各单元的 commands.yaml`）：说明与校验都按它来。
     ///   它属于**工具面**，不属于沙箱——沙箱只管路径。
-    pub builtin_tools: crate::units::business::tools::api::ToolBook,
+    pub builtin_tools: solomni_cli::ToolBook,
     /// 目的：唯一命令目录：shell-only 的真实 CLI 语法解析与工具卡派生读它（与 --help 同源）。
-    pub commands: crate::units::business::tools::api::CommandBook,
+    pub commands: solomni_cli::CommandBook,
     /// 目的：模块 id → 它缺的运行包能力（本档位下该模块的工具不执行；空表 = 都能执行）。
     pub unavailable: BTreeMap<String, Vec<String>>,
     /// 目的：本成员工具进程的围栏（可达范围 + 断网）：策略在 runtime 派生，机制在 ProcessRunner 适配层安装。
@@ -246,7 +247,7 @@ pub struct ToolFace {
     ///   卡只讲“有什么”；参数 schema 与长用法走 tool_help。
     pub catalog: Vec<ToolInfo>,
     /// 目的：工具说明块的素材（模块工具 / 模块工具参数）：装配期算一次，随回合注入。
-    pub notes: crate::units::business::tools::api::ToolNotes,
+    pub notes: crate::units::business::agentloop::api::ToolNotes,
 }
 
 /// 目的：成员的工具执行环境：工具面（值）+ 注入的执行端口 + 本成员的活状态。
@@ -454,13 +455,10 @@ impl MemberTools {
             );
         }
         let kind = if api::is_builtin(id)
-            || self.face.commands.boundary_of(id)
-                == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+            || self.face.commands.boundary_of(id) == Some(solomni_cli::Boundary::FencedProcess)
         {
             "builtin"
-        } else if self.face.commands.boundary_of(id)
-            == Some(crate::units::business::tools::api::Boundary::HostCli)
-        {
+        } else if self.face.commands.boundary_of(id) == Some(solomni_cli::Boundary::HostCli) {
             "host_cli"
         } else if id.contains('.') {
             "module"
@@ -629,7 +627,7 @@ fn is_core_tool(id: &str) -> bool {
 pub fn declared_for(
     mode: crate::units::pure::registry_model::api::ToolMode,
     allowed: &[String],
-    commands: &crate::units::business::tools::api::CommandBook,
+    commands: &solomni_cli::CommandBook,
 ) -> Vec<String> {
     use crate::units::pure::registry_model::api::ToolMode;
     match mode {
@@ -637,8 +635,7 @@ pub fn declared_for(
             .iter()
             .filter(|id| {
                 is_core_tool(id.as_str())
-                    || commands.boundary_of(id)
-                        == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+                    || commands.boundary_of(id) == Some(solomni_cli::Boundary::FencedProcess)
             })
             .cloned()
             .collect(),
@@ -656,7 +653,7 @@ pub fn declared_for(
 pub fn catalog_of(
     ids: &[String],
     modules: &BTreeMap<String, ModuleTools>,
-    commands: &crate::units::business::tools::api::CommandBook,
+    commands: &solomni_cli::CommandBook,
 ) -> Vec<ToolInfo> {
     ids.iter()
         .map(|id| {
@@ -711,7 +708,7 @@ pub fn catalog_of(
 ///   本地/端点由 work 入口的 try_remote 判断）；模块工具用 模块 工具；其余走 tool run。
 pub(crate) fn shell_cli_spelling(
     id: &str,
-    commands: Option<&crate::units::business::tools::api::CommandBook>,
+    commands: Option<&solomni_cli::CommandBook>,
     modules: &BTreeMap<String, ModuleTools>,
 ) -> String {
     if let Some(cmd) = commands.and_then(|book| book.commands().iter().find(|c| c.name == id))

@@ -53,20 +53,22 @@ function promptKeys(root) {
   return problems;
 }
 
-/** systools 真相源表：每张表都要在门户或细则里被点名（新增表不能只落在盘上）。 */
+/** 随包真相源：`systools/` 已解散；内置预设 `agents/presets.yaml` 要被门户点名，旧的 `systools/` 不得回来。 */
 function systools(root) {
   const problems = [];
-  const systoolsDir = path.join(root, "systools");
-  if (!fs.existsSync(systoolsDir)) {
-    problems.push("缺 systools/：无法核对 systools 真相源表");
+  if (fs.existsSync(path.join(root, "systools"))) {
+    problems.push("systools/ 已解散：命令声明在 各单元的 commands.yaml，保留名归各布局所有者，内置预设归 agents/presets.yaml");
+  }
+  const presets = path.join(root, "agents", "presets.yaml");
+  if (!fs.existsSync(presets)) {
+    problems.push("缺 agents/presets.yaml：无法核对内置 agent 预设");
     return problems;
   }
-  const tablesDoc = ["docs/systool.md", "docs/tools/tools-and-roles.md"]
+  const tablesDoc = ["docs/systool.md", "docs/agentloop/tools-and-roles.md"]
     .map((f) => { const abs = path.join(root, f); return fs.existsSync(abs) ? fs.readFileSync(abs, "utf8") : ""; })
     .join("\n");
-  for (const e of fs.readdirSync(systoolsDir)) {
-    if (!e.endsWith(".yaml")) continue;
-    if (!tablesDoc.includes(e)) problems.push("systools/" + e + " 没被 docs/systool.md 或 docs/tools/tools-and-roles.md 提到（新增真相源表要进门户）");
+  if (!tablesDoc.includes("presets.yaml")) {
+    problems.push("agents/presets.yaml 没被 docs/systool.md 或 docs/agentloop/tools-and-roles.md 提到（随包真相源要进门户）");
   }
   return problems;
 }

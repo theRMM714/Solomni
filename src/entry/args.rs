@@ -93,7 +93,7 @@ pub(crate) fn before_root(args: &[String]) -> Option<i32> {
         return Some(super::probes::unpack_cli(args, i));
     }
     // 能力清单（机器可读）：「本机围栏」策略此刻声明的能力，一行一个稳定 id——探针据此核对
-    // 「按本机判的能力落不下去就不声明」，界面读的也是同一份（`units::business::tools::api::host_capabilities`）。
+    // 「按本机判的能力落不下去就不声明」，界面读的也是同一份（`sandbox::api::host_capabilities`）。
     if args.iter().any(|a| a == "--print-host-capabilities") {
         super::probes::print_host_capabilities();
         return Some(0);

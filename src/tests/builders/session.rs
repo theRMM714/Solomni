@@ -113,7 +113,7 @@ pub(crate) fn member_with_tools(
                 tools_this_turn: test_prompts()
                     .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
                     .to_string(),
-                builtin_tools: test_systools().tools,
+                builtin_tools: test_systools(),
                 commands: Default::default(),
                 unavailable: BTreeMap::new(),
                 fence: crate::units::business::sandbox::api::plan_for_session(
@@ -141,7 +141,7 @@ pub(crate) fn member_with_tools(
             shell_live: None,
             reply_seq: 0,
             line: Default::default(),
-            handlers: Vec::new(),
+            handlers: vec![super::chat::report_handler()],
             prompt: Arc::new(test_prompts()),
             policy: crate::units::business::agentloop::api::default_policy(),
         }),
@@ -170,7 +170,9 @@ pub(crate) fn agent_meta(name: &str, modules: &[&str], model: Option<&str>) -> A
 /// 目的：造一份落盘工具面：`proxy` 夹具带会话工具，其余用标准基座（普通 agent 会话）。
 pub(crate) fn seeded_spec(kind: &str) -> ServiceSpec {
     if kind == "proxy" {
-        use crate::units::business::proxy::domain::proxy::{CATALOG, CONTROL, CREATE, MESSAGES, OBSERVE, SEND};
+        use crate::units::business::proxy::domain::proxy::{
+            CATALOG, CONTROL, CREATE, MESSAGES, OBSERVE, SEND,
+        };
         ServiceSpec::with_tools(vec![
             CATALOG.to_string(),
             CREATE.to_string(),

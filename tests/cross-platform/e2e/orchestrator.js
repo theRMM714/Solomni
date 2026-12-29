@@ -457,7 +457,7 @@ function oneShotJsonIsPipeable() {
 /** 未授权根不再是启动门：启动照常，只有「本机围栏」这个执行环境在创建会话时被拒，并给出去路。
  *  只有 Windows 有 ACL 这一步（HAS_EXTERNAL_ACL_STEP），其它平台没有可断言的行为。
  *  做法是临时把夹具的 settings.yaml 挪走（夹具根就是"万事齐备、只是没授权"的样子），跑完原样放回。
- *  不用空目录：装配要读 systools/ prompts/ 等产品数据，空根会先在装配阶段失败，验不到策略拒绝。 */
+ *  不用空目录：装配要读 agents/ prompts/ 等产品数据，空根会先在装配阶段失败，验不到策略拒绝。 */
 function unauthorizedRootMakesTheFencedPolicyUnavailable() {
   if (process.platform !== "win32") {
     console.log("[e2e] 未授权根：本平台没有 ACL 一步，跳过");
@@ -472,7 +472,7 @@ function unauthorizedRootMakesTheFencedPolicyUnavailable() {
   try {
     // 进会话的命令不再被启动门拦；它在创建会话时按策略能力拒绝本机围栏，并说清缺什么、怎么补。
     // 用 proxy：它不要求先登记 agent，创建路径同样过 machine_refusal；错误按 --json 的出口在 stdout。
-    const r = spawnSync(BIN, ["--root", FIXTURE, "--sandbox", "host", "--json", "session", "create", "--mode", "proxy"], {
+    const r = spawnSync(BIN, ["--root", FIXTURE, "--sandbox", "host", "--json", "session", "create", "--agent", "proxy"], {
       cwd: PRODUCT_ROOT,
       encoding: "utf8",
       timeout: 120000,
@@ -562,7 +562,7 @@ async function main() {
     fs.cpSync(path.join(PRODUCT_ROOT, name), to, { recursive: true, force: true });
   };
   copyProductDir("prompts");
-  copyProductDir("systools");
+  copyProductDir("agents");
   // 夹具根也要看得到**项目内工具链**：否则产品按宿主 PATH 找解释器，围栏里跑不到（宿主装在用户目录时）。
   linkFixtureToolchains();
   // 工具命令行按平台生成：Linux / macOS 上解释器通常叫 python3，Windows 上叫 python（写死一个必然在另一个平台挂）。

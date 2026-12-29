@@ -215,7 +215,7 @@ impl SessionOpsService {
             return Err("至少要有一个 agent".to_string());
         }
         let roster = self.modules.roster();
-        let reserved = self.systools.reserved_agents();
+        let reserved = self.reserved_agents.clone();
         // 校验 agent：名字合法、模块与模型真实存在；模块可跨 agent 共用（各自独立沙箱与工具面）
         for a in &spec.agents {
             crate::units::pure::registry_model::api::validate_name(&a.name)?;
@@ -705,8 +705,6 @@ impl SessionOpsService {
         )
     }
 }
-
-
 
 /// 目的：按 `meta.context_docs` 把约定文档读出来注入会话历史头部，返回要落盘与外送的行事件。
 /// 约束：文件不在就跳过（用户删了就是没有，不该因此让建会话失败）；解不出 UTF-8 的按二进制跳过；

@@ -37,16 +37,16 @@ pub fn exe_fact(path: Option<&Path>) -> ExeFact {
     let Some(path) = path else {
         return ExeFact::Missing;
     };
-    let Ok(meta) = std::fs::symlink_metadata(path) else {
+    let Ok(_meta) = std::fs::symlink_metadata(path) else {
         return ExeFact::Missing;
     };
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         if looks_like_app_exec_alias(
-            meta.file_attributes(),
-            meta.file_type().is_symlink(),
-            meta.len(),
+            _meta.file_attributes(),
+            _meta.file_type().is_symlink(),
+            _meta.len(),
         ) {
             return ExeFact::AppAlias;
         }

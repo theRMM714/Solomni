@@ -7,6 +7,8 @@ pub mod assemble;
 pub mod assembly;
 pub mod explain;
 pub mod member_tools;
+pub mod module_tools;
+pub mod notes;
 pub mod policy;
 pub mod ports;
 pub mod reply;

@@ -8,16 +8,14 @@ use super::*;
 /// 目录保留名来自仓库自带的名字表（不在代码里硬编码）：布局固定的目录都必须在册。
 #[test]
 fn names_table_lists_directory_reserved_names() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let st = YamlSystools::new(assets_at(&root))
-        .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
-        .expect("读三张表");
+    let mut names = crate::units::business::workspace::api::reserved_agent_names();
+    names.extend(crate::units::business::conversation::session::api::reserved_agent_names());
     for want in ["work", "children"] {
         assert!(
-            st.reserved_agents.iter().any(|n| n == want),
-            "名字表里该有 {}：{:?}",
+            names.iter().any(|n| n == want),
+            "保留名里该有 {}：{:?}",
             want,
-            st.reserved_agents
+            names
         );
     }
 }
@@ -25,15 +23,13 @@ fn names_table_lists_directory_reserved_names() {
 /// 系统工具总表必须自洽。
 #[test]
 fn catalog_is_self_consistent() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let st = YamlSystools::new(assets_at(&root))
-        .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
-        .expect("读系统工具与名字表");
+    let book = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
     assert!(
-        st.problems().is_empty(),
-        "总表必须自洽：{:?}",
-        st.problems()
+        book.problems().is_empty(),
+        "命令总表必须自洽：{:?}",
+        book.problems()
     );
+    assert!(!book.toolbook().is_empty(), "工具总表不能为空");
 }
 
 /// 机制册必须按工具面条件分发：基础说明总能取到，带会话工具时额外拿到会话编排说明。
@@ -49,11 +45,11 @@ fn mechanism_book_covers_tool_faces() {
     }
     let base = prompts.core.mechanisms_for(&[]);
     assert!(!base.trim().is_empty(), "基础机制说明不能为空");
-    assert!(!base.contains("带会话工具"), "没有会话工具时不该注入编排说明");
-    let proxy_tools = vec![
-        "create_session".to_string(),
-        "observe_session".to_string(),
-    ];
+    assert!(
+        !base.contains("带会话工具"),
+        "没有会话工具时不该注入编排说明"
+    );
+    let proxy_tools = vec!["create_session".to_string(), "observe_session".to_string()];
     let with_sessions = prompts.core.mechanisms_for(&proxy_tools);
     assert!(with_sessions.contains("带会话工具时怎么运转"));
 }
@@ -207,9 +203,9 @@ fn a_turn_identity_block_stays_within_budget() {
 #[test]
 fn shared_segments_never_name_a_tool() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let st = YamlSystools::new(assets_at(&root))
-        .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
-        .expect("读工具总表");
+    let st = crate::presentation::cli::catalog::command_book()
+        .expect("命令簿可构建")
+        .toolbook();
     let p = YamlPrompts::new(assets_at(&root))
         .load()
         .expect("读提示词册");
@@ -246,14 +242,11 @@ fn shared_segments_never_name_a_tool() {
         core.tool_calling_native.clone(),
     ));
     for m in &core.mechanisms {
-        blocks.push((
-            format!("机制说明 {:?}", m.when.has_tool),
-            m.text.clone(),
-        ));
+        blocks.push((format!("机制说明 {:?}", m.when.has_tool), m.text.clone()));
     }
     let mut leaks: Vec<String> = Vec::new();
     for (label, text) in &blocks {
-        for id in st.tools.keys() {
+        for id in st.keys() {
             // 三个按需发现元工具由 Profile 固定纳入每一席（single/proxy 都有），且工具使用说明必须点名它们。
             if crate::units::pure::tool_names::api::is_meta(id) {
                 continue;

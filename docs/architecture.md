@@ -29,8 +29,8 @@
 | providers、models、agents、settings 登记处 | [rules/specs/registry.md](../rules/specs/registry.md) |
 | 会话目录、转录、行结构、回档与压缩 | [docs/session/session-model.md](session/session-model.md) |
 | 提示词键表 | [docs/prompt/prompts.md](prompt/prompts.md) |
-| 工具、会话类型与工具面 | [docs/tools/tools-and-roles.md](tools/tools-and-roles.md) |
-| 多节点工具 | [docs/tools/tools-and-roles.md](tools/tools-and-roles.md) |
+| 工具、agent 与工具面 | [docs/agentloop/tools-and-roles.md](agentloop/tools-and-roles.md) |
+| 多节点工具 | [docs/agentloop/tools-and-roles.md](agentloop/tools-and-roles.md) |
 | 呈现层契约（CLI / Web 的入站面） | [docs/presentation/contracts.md](presentation/contracts.md) |
 | 围栏落点、进程台账、运行日志细则 | [docs/kernel/README.md](kernel/README.md) |
 | 全部文档单元 | [docs/README.md](README.md) |

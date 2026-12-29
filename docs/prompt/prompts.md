@@ -2,7 +2,7 @@
 
 > 本文是**提示词册结构与键清单的唯一权威**：每份文件里有什么键、每个键干什么。
 > 规则（谁写、占位符、缺键报错、什么不进册子）见本文「三、册子规则」；
-> "哪个 agent、工具面带哪些提示词"见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「工具、agent 与工具面」；
+> "哪个 agent、工具面带哪些提示词"见 [tools-and-roles.md](../agentloop/tools-and-roles.md) 的「工具、agent 与工具面」；
 > 模块自己的能力摘要（`brief`）与工具用法（`system`）见 [rules/specs/module.md](../../rules/specs/module.md)。
 
 册子按用途分目录：`shared/`（会话不变量与通用段）、`ops/`（核心操作自带的段，由需求方连同工具 id 直接发一次请求）；`roles/` 已删除——代理身份由内置预设的 `chara` 提供；目录只决定可读性，语义仍按**顶层键合并**。目录枚举与读盘归 `assets`（`prompts/` 的唯一主人），加载经 `PromptSource` 端口（`units/business/prompt/ports.rs`，实现在 `units/business/prompt/detail/yaml_prompts.rs`），
@@ -33,7 +33,7 @@
   **加一段提示词 = 册子加键 + 这里加变体**（缺了编译不过）。运行时回执不由本单元返回。
 - 渲染（`{{key}}` 替换、缺键 / 缺变量即报错）在 `units/business/prompt/domain/prompt.rs`（纯逻辑，不读文件）；
 - **工具总表与内置预设不在这份册子里**：`各单元的 commands.yaml`（工具是什么）与 `agents/presets.yaml`（内置 `standard` / `proxy` 预设的工具面）
-  由 `units/business/tools/detail/yaml_systools.rs` 的 `YamlSystools` 装配成 `SystemTools`，**与册子分开注入**——
+  由组合根把各单元 `commands.yaml` 拼成 `CommandBook`，再投影出 `ToolBook`，**与册子分开注入**——
   挂进册子会让提示词反过来依赖工具，两边成环（见 [direction.md](../../rules/architecture/direction.md)）；
 - **组装（哪一回合发哪几段）留在各业务**：身份块归 `session`、工具说明归 `tools`、清单文本归 `registry` / `workspace`
   ——prompt 只给"段"，不替它们拼（否则它反过来要认识会话与工具）。

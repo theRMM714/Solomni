@@ -3,9 +3,11 @@
 //! 不管：这些类型怎么被使用（各自的端口与业务流程在 `mechanism` / `usecase`）。
 //! 联动：sandbox、vm、provision、runtime、maintenance、system、presentation 都经这里取类型。
 
+pub use crate::units::pure::exec_model::domain::audit::action_audit;
 #[allow(unused_imports)] // 入站面：进度通道的消费方都经这里取类型
 pub use crate::units::pure::exec_model::domain::budget::{
     Continuation, MAX_RESULT_CHARS, MIN_RESULT_CHARS, ResultBudget, cap_result_with,
+    continuation_for,
 };
 #[allow(unused_imports)] // 入站面：其它单元与测试都经这里取类型
 pub use crate::units::pure::exec_model::domain::exec_selection::{Side, TargetSpec};

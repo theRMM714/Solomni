@@ -206,8 +206,7 @@ pub(crate) fn agent_crud_and_work_with_agents() {
     let user = views.iter().find(|v| v.name == "调研").expect("用户 agent");
     assert_eq!(user.modules.len(), 2);
     assert_eq!(
-        user.chara,
-        "严谨的资料整理者",
+        user.chara, "严谨的资料整理者",
         "人设随登记处保存，首尾空白去掉"
     );
 

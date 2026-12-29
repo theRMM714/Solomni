@@ -23,6 +23,15 @@ pub use crate::units::business::workspace::domain::seats::{
     ModuleDir, SeatFacts, SeatPlan, seat_benches,
 };
 
+/// 目的：工作区盘固定占用的目录名（agent 实例名不得占用）。
+pub fn reserved_agent_names() -> Vec<String> {
+    vec![
+        topology::WORK.to_string(),
+        topology::STORE.to_string(),
+        topology::UPLOADS.to_string(),
+    ]
+}
+
 /// 目的：外部工作区根的策略（判定 / 创建校验 / 加载复检）——建工作区与重开时只经这里取。
 #[allow(unused_imports)] // 入站面：策略函数给调用方与测试取用
 pub use crate::units::business::workspace::service::roots::{

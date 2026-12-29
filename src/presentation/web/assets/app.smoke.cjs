@@ -96,11 +96,9 @@ const sandbox = {
           modules: [{ id: "research", brief: "调研", runtimes: ["python", "ruby"] }],
           providers: [], rejected: ["broken-mod"], agents: [], history: [],
           settings: { streaming: true, show_reasoning: true, llm_timeout_secs: 300, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '' },
-          // 会话类型表由后端给：向导只按它渲染选项，不写死类型名。
-          session_types: [
-            { kind: 'single', name: '单机', hint: '一个 agent 直接干活。', flows: false, roster: true, needs_task: false },
-            { kind: 'collab', name: '会议', hint: '先讨论再执行。', flows: true, roster: true, needs_task: true },
-            { kind: 'proxy', name: '代理', hint: '决定权整块交给核心。', flows: false, roster: false, needs_task: false },
+          agents: [
+            { name: 'standard', note: '标准工作 agent（默认）。', builtin: true },
+            { name: 'proxy', note: '带会话工具的核心代理。', builtin: true },
           ],
           // 工作区是一等实体：会话在某个工作区里开，工作台（版本化与否）由它定。
           bench_policies: {
@@ -123,7 +121,7 @@ const sandbox = {
       return {
         ok: true,
         json: async () => ({
-          meta: { name: "smoke-w", kind: "single", done: false },
+          meta: { name: "smoke-w", agent: "single", done: false },
           events: [
             { type: "transcript", lines: [{ id: 0, kind: "user", speaker: "用户", line: "刷新前的一句" }] },
           ],
@@ -264,7 +262,7 @@ setTimeout(async () => {
     try {
       // 记的是虚拟机档、本机现在承载不了：打开前要给提示（不拦打开）。
       vm.runInNewContext(
-        "state.history = [{ name: 'w', kind: 'single', ts: 1, done: true, sandbox: { policy: 'vm' } }];" +
+        "state.history = [{ name: 'w', agent: 'single', ts: 1, done: true, sandbox: { policy: 'vm' } }];" +
           "state.views = new Map([['w', { sid: 'w', sandbox: 'vm', sandbox_ready: false, sandbox_missing: ['本机虚拟机监视器不可用'] }]]);" +
           "warnIfSandboxUnavailable('w');",
         sandbox
@@ -947,7 +945,7 @@ setTimeout(async () => {
     try {
       const r = await vm.runInNewContext(
         "(async function () {" +
-          " const s = { sid: 'at-w', kind: 'single', lines: [], live: [], pending: null, sending: false," +
+          " const s = { sid: 'at-w', agent: 'single', lines: [], live: [], pending: null, sending: false," +
           "   running: false, running_known: true, done: false, readonly: false, fold: {}, scroll: {} };" +
           " state.sessions.set('at-w', s); state.activeSid = 'at-w';" +
           " const i = document.querySelector('#input');" +
@@ -969,7 +967,7 @@ setTimeout(async () => {
     try {
       const r = await vm.runInNewContext(
         "(async function () {" +
-          " const s = { sid: 'cmd-w', kind: 'single', lines: [], live: [], pending: null, sending: false," +
+          " const s = { sid: 'cmd-w', agent: 'single', lines: [], live: [], pending: null, sending: false," +
           "   running: false, running_known: true, done: false, readonly: false, fold: {}, scroll: {} };" +
           " state.sessions.set('cmd-w', s); state.activeSid = 'cmd-w';" +
           " const i = document.querySelector('#input'); i.value = '/compact'; i.selectionStart = 8;" +
@@ -1014,7 +1012,7 @@ setTimeout(async () => {
       const treeHelp = openHelpText(fieldHelpBtn("工作树"));
       wizardHelp = texts.indexOf("执行环境决定会话在哪里跑") < 0
         && texts.indexOf("这条会话是否使用独立工作树") < 0
-        && texts.indexOf("一个 agent 直接干活。") < 0
+        && texts.indexOf("标准工作 agent（默认）。") < 0
         && envHelp.indexOf("执行环境决定会话在哪里跑") >= 0
         && envHelp.indexOf("直接在本机跑最省事") >= 0
         && envHelp.indexOf("本机：直接在本机跑（不套客机）") >= 0
@@ -1041,10 +1039,9 @@ setTimeout(async () => {
         (function walk(n) { for (const c of (n.children || [])) { typeHelpText += "|" + String(c.textContent || ""); walk(c); } })(els.get("#menu-root"));
         sandbox.ui.closePopover();
       }
-      wizardProxy = !!sel && texts.indexOf("代理") >= 0
-        && texts2.indexOf("决定权整块交给核心") < 0
-        && typeHelpText.indexOf("决定权整块交给核心") >= 0
-        && typeHelpText.indexOf("核心自己挑人") >= 0;
+      wizardProxy = !!sel && (texts.indexOf("proxy") >= 0 || texts.indexOf("代理") >= 0)
+        && texts2.indexOf("带会话工具的核心代理。") < 0
+        && typeHelpText.indexOf("带会话工具的核心代理。") >= 0;
       if (!wizardProxy) loadErrors.push("向导代理类型检查：没有找到 proxy 选项或帮助说明");
       // 没有登记任何模型：创建按钮必须禁用，并说清先去登记（后端也会拒绝）。
       const createBtn = all.find((n) => (n.tag === "button" || n.tagName === "BUTTON") && n.textContent === "创建并开始");
@@ -1053,9 +1050,9 @@ setTimeout(async () => {
       if (!wizardBlocked) loadErrors.push("向导无模型检查：创建按钮没有禁用或缺少提示");
       // 代理类型看完改回单机：下面要验的是单 agent + 虚拟机档那条路。
       if (!loadErrors.length) {
-        const back = all.find((n) => (n.children || []).some((o) => o.value === "single"));
+        const back = all.find((n) => (n.children || []).some((o) => o.value === "__inline__"));
         if (back) {
-          back.value = "single";
+          back.value = "__inline__";
           (back._h.change || []).forEach((fn) => fn());
         }
       }
@@ -1200,16 +1197,13 @@ setTimeout(async () => {
   if (!loadErrors.length) {
     try {
       const r = vm.runInNewContext(
-        "(function () { const a = sessionNote({ auto: true, run: 'active' });" +
-          " const b = sessionNote({ run: 'stopped' });" +
+        "(function () { const b = sessionNote({ run: 'stopped' });" +
           " const c = sessionNote({ run: 'archived' });" +
           " const d = sessionNote({ run: 'active' });" +
-          " return { a: !!a, aCls: a && a.className, aText: a && a.textContent," +
-          "          bText: b && b.textContent, cText: c && c.textContent, d: d }; })()",
+          " return { bText: b && b.textContent, cText: c && c.textContent, d: d }; })()",
         sandbox
       );
-      sessionNoteRule = r.a && r.aCls === "agent-note" && String(r.aText).indexOf("代理模式") >= 0
-        && String(r.bText).indexOf("已停止") >= 0 && String(r.cText).indexOf("已归档") >= 0
+      sessionNoteRule = String(r.bText).indexOf("已停止") >= 0 && String(r.cText).indexOf("已归档") >= 0
         && r.d === null;
       if (!sessionNoteRule) loadErrors.push("会话级说明检查：" + JSON.stringify(r));
     } catch (e) { loadErrors.push("会话级说明检查失败：" + e.message); }
@@ -1223,9 +1217,9 @@ setTimeout(async () => {
         "(function () {" +
           " state.sessions.set('a', { sid: 'a', running: true, running_known: true });" +
           " state.history = [" +
-          "   { name: 'p', kind: 'proxy', auto: true, ts: 1, done: false, run: 'stopped', sandbox: { policy: 'host' }, parent: null }," +
-          "   { name: 'c', kind: 'single', ts: 2, done: false, run: 'archived', sandbox: { policy: 'host' }, parent: 'p' }," +
-          "   { name: 'a', kind: 'single', ts: 3, done: false, run: 'active', sandbox: { policy: 'host' }, parent: null }];" +
+          "   { name: 'p', agent: 'proxy', ts: 1, done: false, run: 'stopped', sandbox: { policy: 'host' }, parent: null }," +
+          "   { name: 'c', agent: 'single', ts: 2, done: false, run: 'archived', sandbox: { policy: 'host' }, parent: 'p' }," +
+          "   { name: 'a', agent: 'single', ts: 3, done: false, run: 'active', sandbox: { policy: 'host' }, parent: null }];" +
           " const collect = () => {" +
           "   const all = []; const walk = (n) => { for (const c of (n.children || [])) { all.push(c); walk(c); } };" +
           "   walk(document.querySelector('#workspace-list')); return all; };" +
@@ -1263,7 +1257,7 @@ setTimeout(async () => {
         "(function () {" +
           " state.sessions = new Map(); state.views = new Map();" +
           " state.workspaces = [{ id: 'w1', name: '工作区甲', policy: 'plain', policy_label: '无版本控制', trees: ['p'] }];" +
-          " state.history = [{ name: 'p', kind: 'single', ts: 1, done: false, run: 'active', sandbox: { policy: 'none' }, parent: null, workspace: 'w1' }];" +
+          " state.history = [{ name: 'p', agent: 'single', ts: 1, done: false, run: 'active', sandbox: { policy: 'none' }, parent: null, workspace: 'w1' }];" +
           " state.activeSid = 'p'; state.wsMode = 'active'; state.wsClosed = new Set(); state.autoOpenWsFor = undefined;" +
           " renderHistory();" +
           " const box = document.querySelector('#workspace-list');" +
@@ -1394,9 +1388,9 @@ setTimeout(async () => {
       const r = vm.runInNewContext(
         "(function () {" +
           " state.history = [" +
-          "  { name: 'r', parent: null, kind: 'collab', flows: true, run: 'active' }," +
-          "  { name: 'r--a', parent: 'r', kind: 'single', run: 'active' }," +
-          "  { name: 'r--a--n', parent: 'r--a', kind: 'single', run: 'active' }];" +
+          "  { name: 'r', parent: null, agent: 'collab', flows: true, run: 'active' }," +
+          "  { name: 'r--a', parent: 'r', agent: 'single', run: 'active' }," +
+          "  { name: 'r--a--n', parent: 'r--a', agent: 'single', run: 'active' }];" +
           " state.sessions.clear(); state.nodeBySid.clear();" +
           " state.sessions.set('r', { sid: 'r', title: 'r', parent: null, lines: [], live: [], fold: {}, scroll: {} });" +
           " state.sessions.set('r--a', { sid: 'r--a', title: 'r--a', parent: 'r', lines: [], live: [], fold: {}, scroll: {} });" +
@@ -1462,7 +1456,7 @@ setTimeout(async () => {
           " function chips() { const out = []; (function walk(n) { for (const c of (n.children || [])) { if (String(c.className).split(' ')[0] === 'status-chip') out.push(allText(c)); walk(c); } })(box); return out; }" +
           " function run(sid, kind, ctx, head, shell, thinking) {" +
           "   state.sessions.clear(); state.activeSid = sid;" +
-          "   const s = { sid: sid, kind: kind, flows: kind === 'collab', auto: kind === 'proxy', lines: [], live: [], fold: {}, scroll: {}, context: ctx, shell: shell || null," +
+          "   const s = { sid: sid, agent: kind, lines: [], live: [], fold: {}, scroll: {}, context: ctx, shell: shell || null," +
           "     thinking: thinking || null," +
           "     work: { head: head, commits: head ? [head] : [], total: head ? 1 : 0, truncated: false }," +
           "     workAt: 1, workDirty: false, workError: '', running: false, sending: false, readonly: false };" +
@@ -1509,7 +1503,7 @@ setTimeout(async () => {
       // 上下文 chip 用 K/M 短写（18.4K / 1K），百分比保留一位。
       const singleOk = r.single.length === 3 && /18\.4K tok/.test(r.single[0]) && /14\.4%/.test(r.single[0]) && /工具/.test(r.single[1]) && /#7/.test(r.single[2]);
       const proxyOk = r.proxy.length === 3 && /1K tok/.test(r.proxy[0]) && /10\.0%/.test(r.proxy[0]) && /工具/.test(r.proxy[1]);
-      const collabOk = r.collab.length === 2 && /工具/.test(r.collab[0]) && /#7/.test(r.collab[1]);
+      const collabOk = r.collab.length === 3 && /工具/.test(r.collab[1]) && /#7/.test(r.collab[2]);
       const shellOk = r.withShell.length === 4 && r.withShell.some((t) => /shell 退出码 0/.test(t));
       const timeoutOk = r.withTimeout.length === 4 && r.withTimeout.some((t) => /shell 超时 · 30 秒/.test(t));
       const stoppedOk = r.withStopped.length === 4 && r.withStopped.some((t) => /shell 停止 · 5 秒/.test(t));
@@ -1537,7 +1531,7 @@ setTimeout(async () => {
           " const chip = function (n, sub) { return String(n.className).indexOf('status-chip') === 0 && txt(n).indexOf(sub) >= 0; };" +
           " state.sessions.clear();" +
           " const now = Math.floor(Date.now() / 1000);" +
-          " const mk = function (sid, total, head) { return { sid: sid, kind: 'single', flows: false, auto: false, readonly: false, running: false, sending: false," +
+          " const mk = function (sid, total, head) { return { sid: sid, agent: 'single', flows: false, readonly: false, running: false, sending: false," +
           "   permission_label: '联网', permission_profile: 'online', permission_narrowed: false, permission_parent: null," +
           "   sandbox_capabilities: ['net_off', 'net_public']," +
           "   thinking: { level: null, default_level: 'high', label: 'high', options: [{ id: 'high', label: 'high' }], note: '' }," +
@@ -1619,7 +1613,7 @@ setTimeout(async () => {
       const r = vm.runInNewContext(
         "(function () {" +
           " state.sessions.clear();" +
-          " const s = { sid: 'sh', kind: 'single', lines: [], live: [], fold: {}, scroll: {}, context: null," +
+          " const s = { sid: 'sh', agent: 'single', lines: [], live: [], fold: {}, scroll: {}, context: null," +
           "   shell: { command: 'echo hi', cwd: '/w', started_at: Math.floor(Date.now()/1000) - 3," +
           "     finished_at: null, elapsed_secs: null, exit_code: null, status: null, ok: null, output: '', historical: false }," +
           "   work: null, workAt: 1, workDirty: false, workError: '', running: true, sending: false, readonly: false };" +
@@ -1665,13 +1659,13 @@ setTimeout(async () => {
         if (u.indexOf("/api/state") === 0) {
           const snap = JSON.parse(JSON.stringify(baseSnap));
           snap.sessions = [{
-            sid: "sb", kind: "single", flows: false, auto: false, running: false, run: "active",
+            sid: "sb", agent: "single", flows: false, running: false, run: "active",
             permission_profile: perm, permission_label: perm === "online" ? "联网" : "离线",
             permission_narrowed: false, permission_parent: null,
             sandbox_capabilities: ["net_off", "net_public"], sandbox: "host",
             workspace_id: "ws-v", workspace_name: "ws-v", worktree: true, capabilities: [],
           }];
-          snap.history = [{ name: "sb", kind: "single", done: false, run: "active", sandbox: { policy: "host" }, parent: null, workspace: "ws-v" }];
+          snap.history = [{ name: "sb", agent: "single", done: false, run: "active", sandbox: { policy: "host" }, parent: null, workspace: "ws-v" }];
           return { ok: true, json: async () => snap };
         }
         return originalFetch(url, init);
@@ -1680,7 +1674,7 @@ setTimeout(async () => {
         const r = await vm.runInNewContext(`(async function () {
           state.sessions.clear();
           state.activeSid = "sb";
-          const s = { sid: "sb", kind: "single", flows: false, auto: false, readonly: false, running: false, sending: false,
+          const s = { sid: "sb", agent: "single", flows: false, readonly: false, running: false, sending: false,
             permission_profile: "offline", permission_label: "离线", permission_narrowed: false, permission_parent: null,
             sandbox_capabilities: ["net_off", "net_public"], shell: null, context: null, thinking: null, work: null,
             workAt: Date.now(), workDirty: false, workError: "", lines: [], live: [], fold: {}, scroll: {}, hydrated: true, running_known: false };

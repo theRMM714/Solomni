@@ -22,7 +22,7 @@ modules/<模块 id>/
 - 另一个 harness：`command` 指向那个 harness 的命令行，桥由作者自己写。
 - 契约只规定命令怎么被拉起、参数怎么传、回执怎么回；模块内部完全自由——能跑通就是合法的模块，跑不通时核心如实报错，不猜测、不兜底。
 - 外部可执行文件按 PATH 名写（`python tools/x.py`、`node tools/x.js`、`npx …`）时，它的安装目录被放行、可达。
-- 命令里写绝对路径的程序 token 一律不当程序解析，模块目录之外的可执行文件不可达；这类 harness 要放进模块目录，或改用它的 PATH 名（路径模型见 `docs/tools/tools-and-roles.md`）。
+- 命令里写绝对路径的程序 token 一律不当程序解析，模块目录之外的可执行文件不可达；这类 harness 要放进模块目录，或改用它的 PATH 名（路径模型见 `docs/agentloop/tools-and-roles.md`）。
 - 模块目录之外的运行时依赖（缓存、`node_modules`、HOME 下的数据）不可达。
 - 模块只拿到基线可达范围（模块目录只读、自己的私有区可写、共享区不可达）；要更多就在 `permissions` 里如实声明（见「五、权限」），声明既不放宽也不收窄基线。
 - 模块目录就是发现边界：运行时会向上找的东西要自带在模块目录里，让发现终止在模块根（Node 模块根放一份 `package.json`，或入口用 `.mjs`）。
@@ -45,7 +45,7 @@ modules/<模块 id>/
 | `build` | 映射 | 否 | 无 | 构建方法；有它时 `command` 必填 |
 | `permissions` | 映射 | 否 | 无 | 执行期要求；缺省 = 围栏档 + 网络随会话 + 基线可达范围（见「五、权限」） |
 - `id` 与文件夹名一致且全局唯一；不一致 = 非法，核心拒收并说明原因。
-- `id` 是产品命令词或动作 id 前缀（`systools/names.yaml` 的 `modules` 与命令目录合起来算）时拒收：那种模块词在 shell 里与命令撞车，`solomni modules` 会显示拒收原因。
+- `id` 是产品命令词或动作 id 前缀（保留词与命令目录合起来算，见 `docs/agentloop/tools-and-roles.md`）时拒收：那种模块词在 shell 里与命令撞车，`solomni modules` 会显示拒收原因。
 - `version` 必填、非空、不含空白与控制字符；格式与大小由作者定，核心不校验 semver、不据此判断兼容。它是给人和 `--version` 看的；对第三方模块，它同时是安装信任的绑定键（见「安装信任」）。
 - `brief` 只说"能干什么"，不承诺具体能力。
 - `system` 写工具用法；有 `tools` / `services` 的模块只写怎么用（参数、路径、输入输出、错误、前置条件），能力摘要写在 `brief`，不写"你负责 / 你是 / 你的职责 / 管辖边界"这类职责与人格描述。
@@ -76,15 +76,15 @@ modules/<模块 id>/
 - `parallel`（缺省 false = 独占串行）：只该给只读、无副作用的工具写 true；同一模块被多个 agent 共用时，未声明 `parallel` 的调用在模块内跨 agent 串行（保护模块自己的私有区），声明了的只读调用可并发；不同模块、系统工具与各 agent 的沙箱写入不受影响；声明即承诺，把有副作用的工具写成可并发，后果由模块作者承担。
 - 调用：agent 发 `tool` 信封；参数是 JSON 对象，经 stdin 送入工具进程（不进命令行，杜绝注入）。
 - 编码：stdin 与 stdout 统一 UTF-8（由核心为子进程强制）。
-- 放行：核心只执行本模块 `tools` 里声明过的工具；表外一律拒绝并把可用清单发回（清单与调用面见 `docs/tools/tools-and-roles.md`）。
+- 放行：核心只执行本模块 `tools` 里声明过的工具；表外一律拒绝并把可用清单发回（清单与调用面见 `docs/agentloop/tools-and-roles.md`）。
 - 参数：声明了 `params` 就按它校验；不符时不启动进程，回执说清哪个参数不合，并把该工具的签名原样发回。
-- 参数声明可选 `positional`（序号，1 起）、`rest`（吃光剩余位置词，只能有一个且不写序号）、`values`（枚举）。不写 `positional` 的参数只能用 `--名字 值` 给；`rest` 不写时多出来的位置词直接报错。声明是唯一事实：shell、TUI、Web 表单与模型看到的是同一份，用法串、补全与校验都由它派生（契约见 [工具与命令面](../../docs/tools/tools-and-roles.md)）。
+- 参数声明可选 `positional`（序号，1 起）、`rest`（吃光剩余位置词，只能有一个且不写序号）、`values`（枚举）。不写 `positional` 的参数只能用 `--名字 值` 给；`rest` 不写时多出来的位置词直接报错。声明是唯一事实：shell、TUI、Web 表单与模型看到的是同一份，用法串、补全与校验都由它派生（契约见 [工具与命令面](../../docs/agentloop/tools-and-roles.md)）。
 - 回注：stdout/stderr（截断后）作为 `[工具结果]` 消息发回 agent，继续生成直到最终答复；单轮里的工具调用没有次数上限。
 - 工具面：每次调用都用会话创建时固定的工具组（模式工具组 ∪ 工作台策略工具组 ∪ 模块工具 ∪ 注入协议工具）；工具面不随回合或角色变，不存在只在一轮里才发的工具。
 - 独立入口：声明的 `tools`（与 `services`）就是模块不经 agent 可直接跑的入口——CLI 的 `solomni tool <模块 id>.<工具名> [参数]`（`solomni <模块 id>` 看模块手册、`--schema` 看参数）、`resident …` 与 Web 的模块面板走同一份动作目录；工具同时是动作表里的一条动作（id = `module.<模块 id>.<工具名>`）。
 - 产品外直跑：`solomni module-run [--module <目录>] list` 看工具、`solomni module-run [--module <目录>] <工具> --help` 看由 `params` 派生的用法、`solomni module-run [--module <目录>] <工具> [参数…]` 把参数 JSON 经 stdin 交给工具的 `command`。省略 `--module` 时从当前目录向上找最近的 `module.yaml`。这条入口只读清单，不取产品根、不读设置、信任或秘密 vault，也不起服务或 LLM；工具以当前用户权限在模块根里运行（无围栏），stdout/stderr 与退出码原样透传。参数声明与 stdin JSON 契约仍与产品内调用同一套。
 - 直接调用仍按本模块 `params` 校验；可选 `workspace` 给一份工作目录（缺省 = 模块自己的私有区 `data/modules/<id>/userdata`），围栏与 agent 会话同一口径。
-- 只写 `system`、不声明任何入口（`tools` / `services`）的纯提示词模块仍把 `brief` + `system` 注入身份块，并在列表里如实标注「只能经 agent 使用」；没有额外的独立入口声明节——声明了哪个工具，就是能直跑哪个（动作表见 `docs/tools/tools-and-roles.md`）。
+- 只写 `system`、不声明任何入口（`tools` / `services`）的纯提示词模块仍把 `brief` + `system` 注入身份块，并在列表里如实标注「只能经 agent 使用」；没有额外的独立入口声明节——声明了哪个工具，就是能直跑哪个（动作表见 `docs/agentloop/tools-and-roles.md`）。
 - 模块工具的入参若会落到私有区，语义由模块作者校验；围栏只保证不越出私有区。
 - 工具看到的路径：可读写的是该 agent 的私有沙箱（工作副本，永远全权）；模块目录对 agent 的 shell / 文件命令永久只读（围栏只给只读）——agent 只有模块的使用权；模块工具 / 服务进程可写自己的私有区（`data/modules/<id>/userdata`）；版本化工作区的共享主副本不进围栏，独立工作树会话改动经 `work_add` / `work_commit` / `work_push` 发布，冲突按回执手动解决；共享工作树会话的共享区就是可写工作树。
 
@@ -276,7 +276,7 @@ config:
 
 ## 路由
 - 构建的执行、缓存、失败归因与目标环境 → `docs/builds/README.md`
-- 工具执行、路径模型、权限围栏与回报 / 验收 → `docs/tools/tools-and-roles.md`、`docs/permission/README.md`
+- 工具执行、路径模型、权限围栏与回报 / 验收 → `docs/agentloop/tools-and-roles.md`、`docs/permission/README.md`
 - 运行包契约与执行档位 → `rules/specs/runtime.md`、`docs/vm/README.md`
 - 供应商 / 模型 / agent / 设置登记处字段 → `rules/specs/registry.md`
 - 模块测试交付、测试层级与缺口账 → `rules/testing/module-delivery.md`、`rules/testing.md`

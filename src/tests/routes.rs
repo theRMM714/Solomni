@@ -11,8 +11,7 @@ use crate::units::business::runtime::api::{
 use crate::units::business::session_model::api::{HistoryView, ServiceSpec, SessionMeta};
 use crate::units::business::session_ops::api::{
     ConfigAgent, FilesAgentView, FilesRootsView, FilesView, RuntimeReport, SandboxChoices,
-    SessionConfig, SessionEdit, SessionOpened, SessionOps, SessionSpec,
-    SessionView, WorkspaceView,
+    SessionConfig, SessionEdit, SessionOpened, SessionOps, SessionSpec, SessionView, WorkspaceView,
 };
 use crate::units::business::transcript::api::DecisionQueue;
 use crate::units::business::turn::turn::api::{Advance, Output};

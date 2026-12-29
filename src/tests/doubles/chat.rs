@@ -191,22 +191,12 @@ pub(crate) fn test_history_of(
     Arc::new(crate::units::business::conversation::session::service::SessionService::new(store))
 }
 
-/// 目的：测试用的工具声明表（与生产同一条路，R12）。
-pub(crate) fn test_tools_svc() -> Arc<crate::units::business::tools::service::ToolsService> {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let source = crate::units::business::tools::detail::yaml_systools::YamlSystools::new(
-        crate::tests::doubles::assets_at(&root),
-    );
+/// 目的：测试用的组合根命令簿（与生产同一条路，R12）。
+pub(crate) fn test_tools_svc() -> Arc<solomni_cli::CommandBook> {
     Arc::new(
-        crate::units::business::tools::service::ToolsService::new(
-            &source,
-            Arc::new(
-                crate::presentation::cli::catalog::command_book()
-                    .expect("命令簿可构建")
-                    .clone(),
-            ),
-        )
-        .expect("内置工具总表必须合法"),
+        crate::presentation::cli::catalog::command_book()
+            .expect("命令簿可构建")
+            .clone(),
     )
 }
 
@@ -224,13 +214,20 @@ pub(crate) fn test_executor()
     test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost))
 }
 
-pub(crate) fn test_systools() -> crate::units::business::tools::api::SystemTools {
+/// 目的：测试用的内置 agent 预设（与生产同一条 YamlPresets 读盘路径；单元内实现只在替身层出现）。
+pub(crate) fn test_presets() -> crate::units::pure::registry_model::api::AgentPresets {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    crate::units::business::tools::detail::yaml_systools::YamlSystools::new(
+    crate::units::business::catalog::registry::detail::yaml_presets::YamlPresets::new(
         crate::tests::doubles::assets_at(&root),
     )
-    .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
-    .expect("内置工具总表必须合法")
+    .load()
+    .expect("内置 agent 预设必须合法")
+}
+
+pub(crate) fn test_systools() -> solomni_cli::ToolBook {
+    crate::presentation::cli::catalog::command_book()
+        .expect("命令簿可构建")
+        .toolbook()
 }
 
 /// 目的：宿主探测替身：**只按给定答案回答**，不读真实环境（测试要确定性）。事实由用例显式声明；真实适配器的契约另有 T2 用例（见 rules/testing/doubles.md 端口矩阵）。

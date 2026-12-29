@@ -104,7 +104,7 @@
 | Windows | AppContainer（外层 `prepare_fence` 把可达范围写进目录 ACL） | 按 `net`（真 = 授 `internetClient` 公网出站；假 = 不授） | 守门进程建容器 profile 并在容器内跑；作业对象管进程树与进程数上限 |
 | 其它 | 无（如实降级） | 无 | 只有超时与整棵树终止 |
 
-- 三平台同一口径：Linux 只读运行基线 + PATH 解析、Windows 按落点授权、macOS seatbelt；模块作者向结论见 [docs/tools/tools-and-roles.md](../tools/tools-and-roles.md) 的「工具进程边界」与「路径模型」。
+- 三平台同一口径：Linux 只读运行基线 + PATH 解析、Windows 按落点授权、macOS seatbelt；模块作者向结论见 [docs/agentloop/tools-and-roles.md](../agentloop/tools-and-roles.md) 的「工具进程边界」与「路径模型」。
 - **网络边界**：没有全局开关；会话 `AccessPlan.net`（由执行环境策略与权限档在创建时编译）决定这一趟。平台落点：Windows 授 `internetClient`（只放公网出站，不授 private network / loopback）；macOS `net=true` 放行 `network-outbound`（入站与绑定仍拒绝），`net=false` 拒绝 `network*`；Linux `net=true` 不装网络过滤器（不限制入站 / 绑定，这是与 Windows / macOS 的平台差异），`net=false` 用 seccomp 拒绝非 AF_UNIX / AF_NETLINK socket，`net=Local` 走 netns + 端口级中继。Linux 建不出 netns 时 `net_local_ports` 不声明（清单在 `src/units/business/sandbox/domain/host_exec.rs` 的 `host_capabilities`，与 `--print-host-capabilities` 同源）、`Local` 档拒绝执行，并把原因与用户可执行的出路一并交出：回执补一条 `fence.mech.unavailable`（`crates/kernel/src/kernel/detail/process.rs`）、启动报告单列一行（`src/entry/startup.rs`），出路两条见 [permission 门户](../permission/README.md)。
 - 进程树：超时 / 退出时杀整棵进程树——Unix 按独立进程组，Windows 按守门进程的作业对象（守门进程一死整棵树随之消亡）。
 - **启动报告只报本机能力**（见 `src/main.rs`）：`sandbox.machine.windows.write_acl` 只决定 Windows 是否写目录 ACL，Linux / macOS 的围栏在守门进程里自足。每次执行的强制项由会话策略给出，没有「本次实际」的全局要求可报。
@@ -177,7 +177,7 @@
 - **锁目录由组合根装一次**：装配期调 `install_lock_space`（`src/main.rs`）；调用方不拼锁名、不猜锁文件放哪（键由落点身份派生，同一物理对象同键）。显式传入锁空间仍优先，测试据此换等待上限。
 - **宿主程序只经 `kernel::api::process::run_to_end`**（`Run` / `Done`）：等到底、超时杀整棵树、输出保留字节、可送 stdin；`Run` 带 `owner`，走后台并发名额。单元里「跑一个外部程序到结束」都走它。会话内的执行不走这里——那由 `sandbox` 的执行端口按策略开句柄。
 - **拉起宿主文件管理器只经 `kernel::api::reveal::reveal_in_folder`**：fire-and-forget 定位到目录，前置判存在且是目录、拉起不看退出码；opener 不是产品子进程——不进进程账、不父死子亡。与 `run_to_end` 的分工：后者是「跑一个外部程序到结束并收输出」。
-- **文件工具不进内核**：`solomni-filetools`（`crates/filetools`）是产品无关的文件工具库与独立 CLI，命令与版本契约都在那里；写类命令复用 `solomni-fs` 的锁内事务，纯文本差异经 `solomni-diff`（`crates/diff`），不经过 agent 工具面（细节在 [../tools/tools-and-roles.md](../tools/tools-and-roles.md) 的「文件工具」）。
+- **文件工具不进内核**：`solomni-filetools`（`crates/filetools`）是产品无关的文件工具库与独立 CLI，命令与版本契约都在那里；写类命令复用 `solomni-fs` 的锁内事务，纯文本差异经 `solomni-diff`（`crates/diff`），不经过 agent 工具面（细节在 [../agentloop/tools-and-roles.md](../agentloop/tools-and-roles.md) 的「文件工具」）。
 - **策略不进内核**：能不能写、写什么内容归 `workbench`；版本语义归 `versions`；围栏与可达域归 `detail/confine`。内核只答「怎么安全地写、怎么安全地跑」。
 - 两个面各有一条门禁：`structure/fs-surface`（除 `crates/kernel/src/kernel/` 外不许 `std::fs` 变更原语与 `File::create` / `OpenOptions::new`）、`structure/process-surface`（除 `crates/kernel/src/kernel/` 外不许 `std::process::Command::new`）。判据在 `tests/gates/structure/`，清单见 [boundaries.md](../../rules/architecture/boundaries.md)。
 

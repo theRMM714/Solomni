@@ -13,8 +13,8 @@ use crate::units::business::system::api::{
     BuildRequest, EnsureRequest, Fault, FenceFacts, GcRequest, ResetRequest, System, UpdateRequest,
     toolchain_json, toolchain_lines,
 };
-use crate::units::business::tools::api::{Op, OpBook};
 use crate::units::pure::exec_model::api::JobState;
+use solomni_cli::{Op, OpBook};
 
 /// 目的：命令表里那一条——用例只按名字取，旗语与校验都由声明决定（表非法就直接失败）。
 pub(crate) fn op(name: &str) -> &'static Op {

@@ -40,7 +40,7 @@
 
 - 会话不再分类型，根是一个 agent。内置预设只有两个（`agents/presets.yaml`，只读、不可改、不可删）：`standard` 标准工作 agent（默认），`proxy` 代理——在标准工具面上带会话工具。
 - 用户 agent 仍在 `data/.home/agents.yaml`，工具面继承基座预设 `standard`；人类在 Web / `solomni agent create` 里管理，不能改内置预设。
-- 人类建会话选已存/内置 agent（`solomni session create --agent <id>`），或内联一个临时 agent（标准预设 + 任意模块）。agent 的工具调用 `create_session` 只能内联临时 agent，不能创建持久 agent，也不能给临时 agent 附加产品工具；权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话。
+- 人类建会话选已存/内置 agent（`solomni session create` 的 agent 参数），或内联一个临时 agent（标准预设 + 任意模块）。agent 的工具调用 `create_session` 只能内联临时 agent，不能创建持久 agent，也不能给临时 agent 附加产品工具；权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话（锚：`src/units/business/session_ops/service/create.rs`）。
 - 单 agent 可以在一次回复里调用普通工具 `multi_node`：传入节点定义，由工具校验 DAG、为每个节点建普通子会话并注入 `submit_report`、按依赖解锁；全部结算后通知主会话。多节点不是 agent 预设，也不是一个可恢复的流程。
 
 ### agent：能力的最小承载单位
@@ -57,10 +57,10 @@
 ## 六、工作的落盘与沙箱
 
 - **工作区是会话的父实体**：共享区 `work/`（用户投喂与成品；工作区可绑产品目录之外的外部根）、主 work `.work/`（工作区恒有）、各会话树各 agent 的会话 work `.works/<树>/<agent>/.work`、锚点索引 `.anchors/` 与各 agent 的私有沙箱（工作副本，`trees/<树>/<agent>/`）都在工作区盘 `data/workspaces/<工作区>/` 下，一个工作区可挂多棵会话树；会话盘 `data/session/<会话>/` 只放 `meta.yaml` / `transcript.jsonl` / `children/`（子会话落主会话目录内部，可再嵌套）——完整布局与命名规则见 [docs/session/session-model.md](session/session-model.md) 与 [docs/workspace/README.md](workspace/README.md)。
-- agent 实例名不得占用布局保留名（名单在 `systools/names.yaml`）。
+- agent 实例名不得占用布局保留名（由 `src/units/business/workspace/api.rs` 与 `src/units/business/conversation/session/api.rs` 的 `reserved_agent_names` 归还）。
 
 - **构建 / 测试 / 跑脚本用 shell**（执行类系统工具）：cwd 固定私有沙箱，授予也是固定的——私有沙箱读写、模块目录与基础 / 项目工具链只读，网络按会话档位（离线不放行）；调用参数里没有范围旋钮。独立工作树会话的主副本不进容器（改动经工作台版本工具发布）；共享工作树会话的共享树就是可写工作树。模块 userdata 不可写，不注入模块 secrets。
-- **文件读写用文件工具**：内置文件工具提供读写、搜索、差异比较、删除与移动，可经 shell / 命令行调用；不设允许根表，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担。覆盖 / 编辑 / 删除 / 移动已有文件有严格版本前置条件，多文件 `patch` 全有或全无。命令与用法以 `src/units/business/filetools/commands.yaml` 为准（帮助由统一命令目录派生），能力与边界见 [docs/tools/tools-and-roles.md](tools/tools-and-roles.md) 的「文件工具」。
+- **文件读写用文件工具**：内置文件工具提供读写、搜索、差异比较、删除与移动，可经 shell / 命令行调用；不设允许根表，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担。覆盖 / 编辑 / 删除 / 移动已有文件有严格版本前置条件，多文件 `patch` 全有或全无。命令与用法以 `src/units/business/filetools/commands.yaml` 为准（帮助由统一命令目录派生），能力与边界见 [docs/agentloop/tools-and-roles.md](agentloop/tools-and-roles.md) 的「文件工具」。
 - **一 agent 一格目录**：读不到别人的私有区、也写不进去；产物有归属，返工找得到人。模块目录不被任何 agent 拥有：agent 只有使用权，agent 的 shell / 文件命令对模块目录（含 `userdata/`）只读（围栏只给只读），模块数据由模块自己的工具 / 服务进程维护。
 - 跨 agent 流动只有 `work/`、共用模块的调用与进入上下文的转录这些明路。
 - **版本控制由 `solomni-work` 承担**：工作区的主 work（`.work/`，本分支根目录=共享区）是主线；每棵树每个 agent 的会话 work（`.works/<树>/<agent>/.work`，本分支根目录=私沙）以上游指向主 work。独立工作树会话的沙箱是它的工作副本，共享工作树会话直接写共享树。
@@ -119,17 +119,17 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 ### 建会话的两种声明表面
 
 ```text
-> solomni session create --agent harvest --sandbox host   # 人类：已存/内置 agent
-> solomni session create --agent standard                 # 人类：内置标准预设
-> solomni session create --agents '[...]'                 # 人类：内联临时 agent
+> solomni session create   # 人类：选已存 / 内置 agent（agent 参数由命令目录校验）
+> solomni session create   # 人类：选内置标准预设
+> solomni session create   # 人类：内联临时 agent（agents 参数）
 ```
-- CLI 按资源归位：`agent create|list|show|remove`、provider、model、module、`session create --agent <id>`。
-- 人类 `session_create` 与 agent `create_session` 是同一用例的两种声明表面；后者只收内联临时 agent，且只能以自己会话的权限、执行环境、工作区、工作树与约定文档创建子会话。
+- CLI 按资源归位：`agent create|list|show|remove`、provider、model、module、`session create`（选 agent）。
+- 人类 `session_create` 与 agent `create_session` 是同一用例的两种声明表面；后者只收内联临时 agent，且只能以自己会话的权限、执行环境、工作区、工作树与约定文档创建子会话（锚：`src/units/business/session_ops/commands.yaml`）。
 
 ### 代理（`proxy`）：带会话工具的普通 agent
 
 ```text
-> solomni session create --agent proxy --sandbox host
+> solomni session create   # 选内置 proxy 预设与执行环境
 （你只跟核心说话：说清目标 → 它用 create_session 建出子会话并写好它们的开头（建好就开工），之后转达、代答关卡、回头看、
   停止 / 继续 / 关闭；子会话不把整份转录推给它——到门或意外停下会叫醒它，正文由它主动倒查）
 ```

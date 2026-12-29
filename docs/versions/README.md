@@ -44,7 +44,7 @@
 - `docs/workspace/README.md` → 会话 work 与锚点目录、主 work 初始化的布局口径。
 - `docs/session/session-model.md` / `docs/product.md` → 版本化的用户口径与工具面。
 - `tests/specs/versions.yaml` → 用例声明的文件清单与用例名。
-- `docs/tools/tools-and-roles.md` → `work_*` 工具回执与授权口径。
+- `docs/agentloop/tools-and-roles.md` → `work_*` 工具回执与授权口径。
 - `crates/work/README.md` → 版本控制语义 / CLI / 后端契约变更。
 - `rules/workflow/single-agent.md` 与 `各单元的 commands.yaml` → `session work` 已移除，`solomni work` 是独立资源。
 

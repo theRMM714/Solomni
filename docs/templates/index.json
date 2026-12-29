@@ -27,7 +27,7 @@
         "rules/testing/execution-ci.md",
         "rules/architecture/*.md",
         "docs/session/session-model.md",
-        "docs/tools/tools-and-roles.md",
+        "docs/agentloop/tools-and-roles.md",
         "docs/architecture/ports.md",
         "docs/architecture/state.md",
         "docs/architecture/io.md",

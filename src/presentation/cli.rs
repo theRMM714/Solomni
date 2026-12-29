@@ -6,12 +6,12 @@
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
 use crate::units::business::system::api::System;
-use crate::units::business::tools::api::Op;
 use crate::units::business::transcript::api::{DecisionCard, DecisionWaiter, SessionEvent};
 use crate::units::business::turn::turn::api::Output;
 use crate::units::pure::registry_model::api::AgentMeta;
 use crate::units::pure::registry_model::api::ModelView;
 use crate::units::pure::registry_model::api::ProviderView;
+use solomni_cli::Op;
 
 /// 目的：命令的人读输出：交互 TUI 进转录区（否则会被下一帧擦掉），非交互保持 stdout。
 pub(crate) fn write_out(args: std::fmt::Arguments<'_>, newline: bool) {
@@ -433,8 +433,8 @@ pub(crate) use crate::units::business::terminal::api::{Editor, Key, Step};
 pub(crate) use flows::eof_stop;
 #[cfg(test)]
 pub(crate) use gate::{
-    SessionAsk, create_session_action, pick_agents, pick_option, spin_frames,
-    split_names, waiting_lines,
+    SessionAsk, create_session_action, pick_agents, pick_option, spin_frames, split_names,
+    waiting_lines,
 };
 #[cfg(test)]
 pub(crate) use width::{cols, cut, wrap};
@@ -465,7 +465,7 @@ pub(crate) fn filetools_tool_helper(raw: &[String]) -> Option<i32> {
 
 /// 目的：`solomni filetools …` 的根前轻量 CLI：按 filetools 单元的 commands 声明解析并调其 api，不取根、不装配核心。
 use crate::units::business::filetools::api;
-use crate::units::business::tools::api::{arg_fault_text, parse_op};
+use solomni_cli::parse;
 
 /// 目的：若 raw args 是 `filetools` 一级词，按其 commands 声明解析并执行；否则返回 None。
 pub(crate) fn filetools_cli_dispatch(raw: &[String]) -> Option<i32> {
@@ -509,10 +509,13 @@ pub(crate) fn filetools_cli_dispatch(raw: &[String]) -> Option<i32> {
         return Some(0);
     }
     let tail = &rest[used..];
-    let args = match parse_op(op, tail) {
+    let args = match parse(op, tail) {
         Ok(args) => args,
         Err(fault) => {
-            eprintln!("[用法] {}", arg_fault_text(&op.id, &op.schema, &fault));
+            eprintln!(
+                "[用法] {}",
+                solomni_cli::fault_text(&op.id, &op.schema, &fault)
+            );
             return Some(2);
         }
     };
@@ -611,10 +614,13 @@ pub(crate) fn work_cli_dispatch(raw: &[String]) -> Option<i32> {
     }
     let mut tail: Vec<&str> = rest_refs[used..].to_vec();
     tail.extend(home_args.iter().map(String::as_str));
-    let args = match parse_op(op, &tail) {
+    let args = match parse(op, &tail) {
         Ok(args) => args,
         Err(fault) => {
-            eprintln!("[用法] {}", arg_fault_text(&op.id, &op.schema, &fault));
+            eprintln!(
+                "[用法] {}",
+                solomni_cli::fault_text(&op.id, &op.schema, &fault)
+            );
             return Some(2);
         }
     };

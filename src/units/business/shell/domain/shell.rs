@@ -1,16 +1,16 @@
 //! 目的：执行类系统工具 `shell` 的纯规则：参数契约、命令长度、timeout 解析与回执说明的派生。
 //! 管：一次 shell 调用的入参到 `ShellCall` 的解析；命令过长 / timeout 越界的事实与文案；从回执说明（稳定码）与测量值派生结构化事实 `ShellFacts`。
 //! 不管：进程拉起、围栏安装、guest 执行与输出截断（在 kernel 的 ProcessRunner / vm 的 guest）；围栏派生在 domain/fence.rs。
-//! 联动：由 collab 的成员循环在派发 `shell` 前调用；声明在 各单元的 commands.yaml，经 tools::api 导出。
+//! 联动：由 agentloop 的成员循环在派发 `shell` 前调用；声明在 `shell/commands.yaml`，经 `shell::api` 导出。
 
 use crate::kernel::api::note::Note;
 use crate::kernel::api::note::codes as kcodes;
 use crate::units::business::i18n::api::{Lang, render};
-use crate::units::business::tools::domain::systool::arg_fault_text;
 use crate::units::pure::receipt::api as codes;
 use crate::units::pure::tool_names::api::SHELL;
 use serde::{Deserialize, Serialize};
 use solomni_cli::ToolSchema;
+use solomni_cli::fault_text;
 use std::time::Duration;
 
 /// 目的：单条 shell 命令的字符上限；超过就要求模型先把脚本写进沙箱再执行（命令不拼进命令行）。
@@ -43,7 +43,7 @@ pub fn parse(schema: &ToolSchema, args_json: &str) -> Result<ShellCall, String> 
         )
     })?;
     if let Err(fault) = schema.check_model(&args) {
-        return Err(arg_fault_text(SHELL, schema, &fault));
+        return Err(fault_text(SHELL, schema, &fault));
     }
     schema.apply_model_defaults(&mut args);
     let script = args

@@ -19,7 +19,7 @@ const AUTHORITY = "rules/conventions.md";
 /** 本文件：判据自己得写出被判的词。 */
 const SELF = "tests/gates/structure/terms.js";
 
-const TREES = ["src", "prompts", "systools", "modules", "docs", "rules", "tests"];
+const TREES = ["src", "prompts", "agents", "modules", "docs", "rules", "tests"];
 const SUFFIXES = [".rs", ".md", ".yaml", ".yml"];
 
 /** 目的：收集扫描面里的文本文件（相对路径，带 / 分隔）。 */

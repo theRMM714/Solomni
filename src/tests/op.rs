@@ -3,11 +3,11 @@
 //! 不管：命令怎么执行（各执行者自己的测试）、手册怎么排版（`src/tests/cli.rs`）。
 //! 联动：`各单元的 commands.yaml`、`src/units/business/tools/domain/op.rs`。
 
-use crate::units::business::tools::api::{
-    CommandBook, Executor, Op, OpBook, Phase, Runtime, ToolSchema, complete_op, op_usage, parse_op,
-};
 use crate::units::pure::registry_model::api::{Param, ParamType};
 use serde_json::json;
+use solomni_cli::{
+    CommandBook, Executor, Op, OpBook, Phase, Runtime, ToolSchema, complete, parse, usage,
+};
 use std::collections::BTreeMap;
 
 /// 目的：内置命令表投影成的 op 目录。
@@ -34,7 +34,7 @@ fn help_op() -> Op {
     help_book().find("help").expect("夹具里有 help").clone()
 }
 fn parsed(id: &str, words: &[&str]) -> serde_json::Value {
-    parse_op(&op(id), words).unwrap_or_else(|e| panic!("{id} {words:?} 解析失败：{e:?}"))
+    parse(&op(id), words).unwrap_or_else(|e| panic!("{id} {words:?} 解析失败：{e:?}"))
 }
 
 /// 目录：每条命令都投影成 op，名字与别名都能查到，执行者按声明落位。
@@ -71,19 +71,19 @@ fn every_command_projects_into_one_book() {
 #[test]
 fn usage_is_derived_from_the_declaration() {
     assert_eq!(
-        op_usage(&op("workspace")),
+        usage(&op("workspace")),
         "workspace [list|create|delete] [id] [--force] [--name <string>] [--root <string>]"
     );
-    assert_eq!(op_usage(&help_op()), "help [topic…] [--all]");
+    assert_eq!(usage(&help_op()), "help [topic…] [--all]");
     assert_eq!(
-        op_usage(&op("gc")),
+        usage(&op("gc")),
         "gc [--category <string>] [--guest <string>] [--module <string>]"
     );
     assert_eq!(
-        op_usage(&op("setup")),
+        usage(&op("setup")),
         "setup [path|unset|undo|status|fence|all]"
     );
-    assert_eq!(op_usage(&op("web")), "web [port]");
+    assert_eq!(usage(&op("web")), "web [port]");
 }
 
 /// R1 词法：`--name 值` 与 `--name=值` 等价；`--` 之后一律当位置参数。
@@ -101,7 +101,7 @@ fn flags_are_equivalent_in_all_three_spellings() {
 
     // `--` 终止旗语：后面的词即使长得像旗语也是位置参数。
     assert_eq!(
-        parse_op(&help_op(), &["--", "--weird"]).unwrap(),
+        parse(&help_op(), &["--", "--weird"]).unwrap(),
         json!({"topic": "--weird"})
     );
 }
@@ -111,7 +111,7 @@ fn flags_are_equivalent_in_all_three_spellings() {
 fn positionals_follow_declaration_order() {
     // rest 参数吃光剩下的词（`help a b` 是两个主题词）。
     assert_eq!(
-        parse_op(&help_op(), &["a", "b"]).unwrap(),
+        parse(&help_op(), &["a", "b"]).unwrap(),
         json!({"topic": "a b"})
     );
 }
@@ -120,42 +120,39 @@ fn positionals_follow_declaration_order() {
 #[test]
 fn booleans_are_presence_only() {
     let help = help_op();
-    assert_eq!(parse_op(&help, &[]).unwrap(), json!({}));
-    assert_eq!(parse_op(&help, &["--all"]).unwrap(), json!({"all": true}));
-    assert_eq!(
-        parse_op(&help, &["--no-all"]).unwrap(),
-        json!({"all": false})
-    );
+    assert_eq!(parse(&help, &[]).unwrap(), json!({}));
+    assert_eq!(parse(&help, &["--all"]).unwrap(), json!({"all": true}));
+    assert_eq!(parse(&help, &["--no-all"]).unwrap(), json!({"all": false}));
     assert!(matches!(
-        parse_op(&help, &["--all=yes"]),
-        Err(crate::units::business::tools::api::ArgFault::FlagNeedsValue(_))
+        parse(&help, &["--all=yes"]),
+        Err(solomni_cli::ArgFault::FlagNeedsValue(_))
     ));
 }
 
 /// R5 错误：缺值 / 未知 / 重复 / 类型不符 / 越界 / 枚举外与动作面共用同一套错误。
 #[test]
 fn faults_share_the_action_face_vocabulary() {
-    use crate::units::business::tools::api::ArgFault;
+    use solomni_cli::ArgFault;
     let help = help_op();
     let gc = op("gc");
     assert!(matches!(
-        parse_op(&gc, &["--category"]),
+        parse(&gc, &["--category"]),
         Err(ArgFault::FlagNeedsValue(f)) if f == "--category"
     ));
     assert!(matches!(
-        parse_op(&gc, &["--nope"]),
+        parse(&gc, &["--nope"]),
         Err(ArgFault::UnknownFlag(f)) if f == "--nope"
     ));
     assert!(matches!(
-        parse_op(&help, &["a", "--topic", "b"]),
+        parse(&help, &["a", "--topic", "b"]),
         Err(ArgFault::Duplicate(p)) if p == "topic"
     ));
     assert!(matches!(
-        parse_op(&op("rescan"), &["extra"]),
+        parse(&op("rescan"), &["extra"]),
         Err(ArgFault::ExtraOperand(w)) if w == "extra"
     ));
     assert!(matches!(
-        parse_op(&op("diagnose"), &[]),
+        parse(&op("diagnose"), &[]),
         Err(ArgFault::Missing { .. })
     ));
 }
@@ -163,14 +160,14 @@ fn faults_share_the_action_face_vocabulary() {
 /// R6 确认门槛：`--yes` 只对声明了 confirm 的命令收；其余命令里它是未知旗语，也不进参数表。
 #[test]
 fn yes_is_a_gate_not_a_parameter() {
-    use crate::units::business::tools::api::ArgFault;
+    use solomni_cli::ArgFault;
     assert_eq!(parsed("gc", &["--yes"]), json!({"yes": true}));
     assert!(matches!(
-        parse_op(&help_op(), &["--yes"]),
+        parse(&help_op(), &["--yes"]),
         Err(ArgFault::UnknownFlag(f)) if f == "--yes"
     ));
     assert!(matches!(
-        parse_op(&op("gc"), &["--yes=1"]),
+        parse(&op("gc"), &["--yes=1"]),
         Err(ArgFault::FlagNeedsValue(_))
     ));
     let gc = op("gc");
@@ -193,28 +190,25 @@ fn optional_value_flags_may_come_bare() {
         json!({"ensure": "toolchain"})
     );
     assert!(
-        op_usage(&op("provision")).contains("[--ensure[=<string>]]"),
+        usage(&op("provision")).contains("[--ensure[=<string>]]"),
         "{}",
-        op_usage(&op("provision"))
+        usage(&op("provision"))
     );
 }
 
 /// R8 短旗是闭集：只留 -h / -v（入口层摘走），其余单破折号一律当未知旗语；裸 `-` 是普通值。
 #[test]
 fn short_flags_are_a_closed_set() {
-    use crate::units::business::tools::api::ArgFault;
+    use solomni_cli::ArgFault;
     assert!(matches!(
-        parse_op(&help_op(), &["-a"]),
+        parse(&help_op(), &["-a"]),
         Err(ArgFault::UnknownFlag(f)) if f == "-a"
     ));
     assert!(matches!(
-        parse_op(&help_op(), &["-help"]),
+        parse(&help_op(), &["-help"]),
         Err(ArgFault::UnknownFlag(f)) if f == "-help"
     ));
-    assert_eq!(
-        parse_op(&help_op(), &["-"]).unwrap(),
-        json!({"topic": "-"})
-    );
+    assert_eq!(parse(&help_op(), &["-"]).unwrap(), json!({"topic": "-"}));
 }
 
 /// 缺省值：声明里写了 default 的，没给就补上（与模型侧调用同一条规则）。
@@ -267,7 +261,7 @@ fn defaults_are_filled_from_the_declaration() {
         brief: "缺省值夹具".to_string(),
         phase: Phase::Core,
         executor: Executor::Core,
-        boundary: crate::units::business::tools::api::Boundary::InProcess,
+        boundary: solomni_cli::Boundary::InProcess,
         confirm: false,
         cli: Vec::new(),
         tool: false,
@@ -281,11 +275,11 @@ fn defaults_are_filled_from_the_declaration() {
         json: None,
     };
     assert_eq!(
-        parse_op(&demo, &["s1"]).unwrap(),
+        parse(&demo, &["s1"]).unwrap(),
         json!({"session": "s1", "action": "log"})
     );
     assert_eq!(
-        parse_op(&demo, &["s1", "log", "5"]).unwrap(),
+        parse(&demo, &["s1", "log", "5"]).unwrap(),
         json!({"session": "s1", "action": "log", "rev": 5})
     );
 }
@@ -294,19 +288,16 @@ fn defaults_are_filled_from_the_declaration() {
 #[test]
 fn completion_comes_from_the_declaration() {
     let help = help_op();
-    let every = complete_op(&help, "--");
+    let every = complete(&help, "--");
     assert!(every.contains(&"--all".to_string()), "{every:?}");
     assert!(every.contains(&"--topic=".to_string()), "{every:?}");
-    assert_eq!(
-        complete_op(&op("gc"), "--c"),
-        vec!["--category=".to_string()]
-    );
-    let modes = complete_op(&op("setup"), "");
+    assert_eq!(complete(&op("gc"), "--c"), vec!["--category=".to_string()]);
+    let modes = complete(&op("setup"), "");
     assert!(modes.contains(&"path".to_string()), "{modes:?}");
     assert!(modes.contains(&"status".to_string()), "{modes:?}");
-    assert!(complete_op(&op("workspace"), "z").is_empty());
+    assert!(complete(&op("workspace"), "z").is_empty());
     // 布尔旗语也补出取反写法。
-    assert_eq!(complete_op(&help, "--no"), vec!["--no-all".to_string()]);
+    assert_eq!(complete(&help, "--no"), vec!["--no-all".to_string()]);
 }
 
 /// 自洽检查：位置序号冲突、rest 不在最后、枚举用在非字符串上都要报出来。
@@ -347,7 +338,7 @@ fn broken_declarations_are_reported() {
         brief: "自相矛盾的声明".to_string(),
         phase: Phase::Core,
         executor: Executor::Core,
-        boundary: crate::units::business::tools::api::Boundary::InProcess,
+        boundary: solomni_cli::Boundary::InProcess,
         confirm: false,
         cli: Vec::new(),
         tool: false,
@@ -403,7 +394,7 @@ fn required_named_flags_lose_their_brackets() {
         brief: "供应商".to_string(),
         phase: Phase::Core,
         executor: Executor::Core,
-        boundary: crate::units::business::tools::api::Boundary::InProcess,
+        boundary: solomni_cli::Boundary::InProcess,
         confirm: false,
         cli: Vec::new(),
         tool: false,
@@ -417,7 +408,7 @@ fn required_named_flags_lose_their_brackets() {
         json: None,
     };
     assert_eq!(
-        op_usage(&op),
+        usage(&op),
         "provider --api-key <string> [--force] [--note <string>]"
     );
 }
@@ -432,7 +423,7 @@ fn hyphenated_aliases_and_repeatable_array_flags_parse_from_one_declaration() {
         .expect("有 probe")
         .clone();
     assert_eq!(
-        parse_op(
+        parse(
             &probe,
             &["--ignore-case", "--glob", "*.rs", "--glob", "*.md"]
         )
@@ -440,11 +431,11 @@ fn hyphenated_aliases_and_repeatable_array_flags_parse_from_one_declaration() {
         json!({"ignore_case": true, "glob": ["*.rs", "*.md"]})
     );
     assert_eq!(
-        parse_op(&probe, &["--glob", "a b", "--no-ignore"]).unwrap(),
+        parse(&probe, &["--glob", "a b", "--no-ignore"]).unwrap(),
         json!({"glob": ["a b"], "no_ignore": true})
     );
     assert_eq!(
-        parse_op(&probe, &["--no-ignore-case"]).unwrap(),
+        parse(&probe, &["--no-ignore-case"]).unwrap(),
         json!({"ignore_case": false})
     );
 }

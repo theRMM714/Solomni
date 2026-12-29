@@ -33,7 +33,7 @@ fn copy_tree(src: &Path, dst: &Path) {
 /// 目的：隔离根——真二进制以 --root 启动需要的产品定义与一份空的设置（有设置就不再问首次授权）。
 fn fixture(name: &str) -> PathBuf {
     let root = scratch(name);
-    for dir in ["systools", "prompts", "locales", "modules"] {
+    for dir in ["agents", "prompts", "locales", "modules"] {
         copy_tree(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join(dir),
             &root.join(dir),

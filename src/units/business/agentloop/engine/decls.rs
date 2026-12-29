@@ -33,7 +33,7 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
         }
         decls
             .list
-            .push(crate::units::business::tools::api::llm_tool_decl(
+            .push(crate::units::business::agentloop::api::llm_tool_decl(
                 schema, name,
             ));
         taken.push(name.clone());
@@ -65,7 +65,7 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
                 .insert(format!("{}.{}", id, tool), (Some(id.clone()), tool.clone()));
             let decl = match mt.books.get(tool) {
                 Some(schema) => {
-                    crate::units::business::tools::api::llm_tool_decl(schema, &wire_name)
+                    crate::units::business::agentloop::api::llm_tool_decl(schema, &wire_name)
                 }
                 // 没声明参数：如实说明参数由工具自己解释（不编 schema）
                 None => crate::units::business::llm::api::ToolDecl {

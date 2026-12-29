@@ -41,7 +41,7 @@ sandbox: mechanism
 session_model: mechanism
 sessions: mechanism
 terminal: mechanism
-tools: mechanism
+shell: mechanism
 transcript: mechanism
 turn_state: mechanism
 versions: mechanism

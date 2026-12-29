@@ -118,17 +118,26 @@ pub(crate) fn prompt_env_shared_mode_follows_the_fact() {
 pub(crate) fn prompt_book_loads_from_yaml() {
     let p = test_prompts();
     // 机制册按**工具面条件**分发：每条非空；带会话工具时多注入编排说明。
-    assert!(p.core.mechanisms.len() >= 2, "机制册至少要覆盖基础与带会话工具两种面");
+    assert!(
+        p.core.mechanisms.len() >= 2,
+        "机制册至少要覆盖基础与带会话工具两种面"
+    );
     for m in &p.core.mechanisms {
-        assert!(!m.text.trim().is_empty(), "机制说明不能为空：{:?}", m.when.has_tool);
+        assert!(
+            !m.text.trim().is_empty(),
+            "机制说明不能为空：{:?}",
+            m.when.has_tool
+        );
     }
     assert!(p.core.mechanisms_for(&[]).contains("这个系统怎么运转"));
-    let with_sessions = p.core.mechanisms_for(&[
-        "create_session".to_string(),
-        "observe_session".to_string(),
-    ]);
+    let with_sessions = p
+        .core
+        .mechanisms_for(&["create_session".to_string(), "observe_session".to_string()]);
     assert!(with_sessions.contains("带会话工具时怎么运转"));
-    assert!(!with_sessions.contains("依赖某个会话类型"), "机制说明不该再有会话类型分支");
+    assert!(
+        !with_sessions.contains("依赖某个会话类型"),
+        "机制说明不该再有会话类型分支"
+    );
 }
 
 /// 目的：身份块的环境行要报告实际会用的 shell 与版本（占位符必须被填掉），不再写“可能是 5.1”。

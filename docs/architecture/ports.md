@@ -31,7 +31,7 @@
 | `Content` | `data/modules`（模块私有区）与 `data/runtimes` 的入站面：落点、私有区的确保存在、运行包根；清理解释不在这里 |
 | `ContentInstall` | 运行包的磁盘文件面：`slots` 扫 `<id>/<version>` 槽位；`lock_install` 跨进程锁；`stage` / `discard_stage` / `commit_stage` 暂存与原子换入；`remove_slot` 先改名再删 |
 | `ContentFs` | 内容盘的文件机制：目录/文件原语、树 sha256 与统计、归档解包、锁；只由 `content` 的 service 持有（写盘一律走 `kernel::api::fs`） |
-| `Assets` | 随包只读内容（`prompts/`、`systools/`）的入站面：按 `Doc` 读文本、枚举提示词册（按路径排序）；文档形态与解码不在这里 |
+| `Assets` | 随包只读内容（`prompts/`、`agents/`）的入站面：按 `Doc` 读文本、枚举提示词册（按路径排序）；文档形态与解码不在这里 |
 | `AssetFiles` | 随包内容的文件机制：按路径读全文、递归收 `.yaml`（不跟符号链接）；只由 `assets` 的 service 持有 |
 | `ModuleStateStore` | 模块与服务的启停覆盖落盘（`data/.home/modules.yaml`） |
 | `ModuleTrustStore` | 第三方模块的安装信任落盘（`data/.home/modules-trust.yaml`）：随包名单之外的模块按 id + 版本记录；只由 `modules` 的 service 持有 |
@@ -58,7 +58,6 @@
 | `ContentReader` | 上下文单元读当前工作树文件内容与整份指纹（`FileContent`：只读、越界校验、流式整份指纹、上限内正文） |
 | `HistoryStore` | 会话历史：顶层会话一个目录，子会话落在**父会话目录内部**（meta + 事件流水） |
 | `PromptSource` | 提示词册加载（`prompts/`） |
-| `SystoolsSource` | 工具总表与保留名表的加载（`systools/`） |
 | `ProxyHost` | 核心代理工具的外部动作（清单 / 建会话 / 转达 / 观察 / 消息倒查 / 生命周期） |
 | `ProcessRunner` | 外部进程执行（围栏安装、拉起、stdin 送参、超时/取消杀树、一次性 shell）；**kernel 共享机制端口** |
 | `SessionHost`（产出 `Session`） | 起一条**外部进程会话**（一次性子进程 / 常驻服务的按行协议）：给规格拿一个可收发、可杀、可判活的会话；**kernel 共享机制端口** |

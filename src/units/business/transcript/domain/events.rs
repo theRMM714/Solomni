@@ -231,7 +231,7 @@ pub struct ToolCallView {
     /// 目的：这次调用若是一次 shell，执行层当场算好的结构化事实（耗时 / 围栏准备 / 落点 / 退出码 / 状态 / 截断）；
     ///   实况卡片与会话回放都读它，不解析回执文本。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shell: Option<crate::units::business::tools::api::ShellFacts>,
+    pub shell: Option<crate::units::business::shell::api::ShellFacts>,
 }
 
 impl ToolCallView {

@@ -25,7 +25,6 @@ use crate::units::business::prompt::domain::prompt::Prompts;
 use crate::units::business::prompt::ports::PromptSource;
 use crate::units::business::runtime::service::Core;
 use crate::units::business::session_model::api::{HistoryView, SessionMeta};
-use crate::units::business::tools::ports::SystoolsSource;
 use crate::units::business::workspace::ports::WorkspaceStore;
 use crate::units::pure::registry_model::api::ModelEntry;
 use crate::units::pure::registry_model::api::Provider;

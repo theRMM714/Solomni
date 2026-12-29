@@ -134,7 +134,7 @@ impl Turn {
                     bench: &sb,
                     unavailable,
                     mode,
-                        decl: &meta.sandbox,
+                    decl: &meta.sandbox,
                     lease: &lease,
                     shell: self.shell_slot(&sb.session),
                     env: self.member_env(&modules, &sb, meta.facts.side, &host_plan, &meta.access),
@@ -423,5 +423,3 @@ pub fn replay_dialogue(
         compacted_line,
     )
 }
-
-
