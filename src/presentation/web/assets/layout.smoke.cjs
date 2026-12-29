@@ -36,5 +36,10 @@ if (/<header class="topbar">/.test(html)) failures.push('仍有横跨全宽的�
 const tabsRule = (css.match(/\.tabs\s*\{[^}]*\}/) || [''])[0];
 if (!/flex-direction:\s*column/.test(tabsRule)) failures.push('.tabs 不再是逐层纵排');
 if (!/\.tab-row\.sub\s*\{[^}]*padding-left/.test(css)) failures.push('缺子会话行的缩进规则');
+/* 侧栏拖拽边界默认不画线：视觉宽度 0、只留命中带；鼠标进入只变光标，键盘聚焦才有焦点底。 */
+const splitterRule = (css.match(/\.splitter-v\s*\{[^}]*\}/) || [''])[0];
+if (!/width:\s*0/.test(splitterRule)) failures.push('侧栏竖向分隔条仍占可见宽度');
+if (/\.splitter:hover/.test(css)) failures.push('分隔条 hover 仍绘制可见线');
+if (!/#sidebar-splitter:focus-visible::before/.test(css)) failures.push('侧栏分隔条缺键盘焦点提示');
 if (failures.length) { console.error('LAYOUT-SMOKE-FAIL', failures); process.exit(1); }
 console.log('LAYOUT-SMOKE-OK');

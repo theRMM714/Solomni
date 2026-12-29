@@ -477,16 +477,20 @@ body {
 .composer .btn-add svg { width: 20px; height: 20px; }
 .composer .btn-add:hover { color: var(--color-accent); }
 /* ---- 可拖拽分隔条（侧栏宽 / 输入区高 / 终端高） ----
- * 视觉 6px；::before 把命中带沿分隔方向扩到 22px（不占布局）；触摸按分隔条而不是滚页面。 */
+ * 静止时不画线：鼠标进入只改光标（col/row-resize），键盘聚焦才显示焦点底。
+ * 侧栏分隔条视觉宽度为 0（不占位），::before 的 16px 命中带盖在两侧边际；横向分隔条仍占 6px。 */
 .splitter { flex: none; position: relative; z-index: 1; background: transparent; touch-action: none; user-select: none; -webkit-user-select: none; }
-.splitter-v { width: 6px; cursor: col-resize; }
+.splitter-v { width: 0; cursor: col-resize; }
 .splitter-h { height: 6px; cursor: row-resize; }
 .splitter::before { content: ""; position: absolute; }
 .splitter-v::before { top: 0; bottom: 0; left: -8px; right: -8px; }
 .splitter-h::before { left: 0; right: 0; top: -8px; bottom: -8px; }
 /* 终端分隔条在终端头上方：下缘不压住关闭按钮所在的标题行。 */
 .terminal-splitter::before { bottom: 0; }
-.splitter:hover, .splitter:focus-visible { background: var(--color-accent-weak); outline: none; }
+.splitter:focus-visible { background: var(--color-accent-weak); outline: none; }
+/* 零宽的竖向分隔条靠命中带接焦点：只给键盘用户一条焦点底，不经意移动鼠标不出现线。 */
+#sidebar-splitter:focus-visible { background: transparent; }
+#sidebar-splitter:focus-visible::before { background: var(--color-accent-weak); }
 .sidebar.rail ~ .splitter-v { display: none; }
 @media (max-width: 899px) { .splitter-v { display: none; } }
 
