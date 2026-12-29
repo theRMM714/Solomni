@@ -67,7 +67,7 @@ cargo deny check
 | `T0 编译告警` | pass / quality-fail | — |
 | `T0 交叉静态检查` | pass / fail / env-skip / skip-platform | 可选：该 target 未安装，或本机缺该平台的 C 工具链 / SDK；CI 原生矩阵才是权威，--strict-env 不强制 |
 | `T0 依赖重复（cargo tree）` | pass / quality-fail / env-skip | cargo-tree 不可用（--strict-env 下算失败） |
-| `T0 供应链（audit/deny）` | pass / fail / env-skip | cargo-audit / cargo-deny 未安装或取不到 advisory 数据（--strict-env 下算失败） |
+| `T0 供应链（audit/deny）` | pass / fail / env-skip | cargo-audit / cargo-deny 未安装或取不到 advisory 数据（取数 90s/次、网络类失败重试一次；--strict-env 下算失败） |
 | `T0 项目外写` | pass / fail | — |
 
 > 9 项：4 项没有环境跳过出口（不过即硬失败），5 项在工具 / 环境不具备时可记 `env-skip`（不算通过）。
