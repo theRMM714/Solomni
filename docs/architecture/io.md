@@ -53,7 +53,7 @@
 - 回环请求入场先过准入（机制内部 `try_loopback`）：同时在飞到上限直接回 503（不排队，前端事件流按 3 秒重试），handler 见不到这次请求；端口按 `purpose` 登记，同一端口再绑时错误点名先占者。
 - 满则排队：最多 64 个等待者、最多等 60 秒、可按取消位退出；队满 / 超时 / owner 超预算都返回结构化 `LimitError`（资源、车道、owner、上限、当时 active / queued、原因），调用方把它变成自己的错误文案，不静默丢弃。
 - 拒绝事件带时刻与当时水位，`/api/state` 的 `admission` 快照给出三本账的 active / queued / peak / refused 与最近 64 条拒绝。
-- 五项配额来自 `settings.yaml` 的 `limits`（出站 / 后台出站 / 进程 / 单 owner 进程 / 回环，默认 8 / 2 / 8 / 4 / 16，`0` = 不限制）；启动时装一次，保存设置后热更新同一份，改小不抢占已在跑的（见 `REGISTRY_SPEC.md` 的「五、settings.yaml」）。
+- 五项配额来自 `settings.yaml` 的 `limits`（出站 / 后台出站 / 进程 / 单 owner 进程 / 回环，默认 8 / 2 / 8 / 4 / 16，`0` = 不限制）；启动时装一次，保存设置后热更新同一份，改小不抢占已在跑的（见 `rules/specs/registry.md` 的「五、settings.yaml」）。
 
 ## 五、明确不做
 - 不合并 ureq / reqwest 两套传输；不实现带宽整形、按域名限速与令牌桶。

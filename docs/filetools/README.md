@@ -2,7 +2,7 @@
 
 > 定位：产品侧的文件工具命令单元——`solomni filetools` 与 `filetools_*` 的 `commands.yaml` 声明及到纯功能库的调用适配。
 > 效力：规范｜核对：2026-12-27｜依据：`src/units/business/filetools/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 

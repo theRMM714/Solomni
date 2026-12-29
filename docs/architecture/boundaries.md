@@ -131,4 +131,4 @@
 - 端口画在哪：[ports.md](ports.md)
 - 状态与落盘契约：[state.md](state.md)
 - 注释契约：[comments.md](comments.md)
-- 测试层级与替身语义：[../../TESTING.md](../../TESTING.md)
+- 测试层级与替身语义：[../../TESTING.md](../../rules/testing.md)

@@ -57,10 +57,10 @@
 - `data/.home/` 下四份文件分开读写：`load` 逐份读，缺哪份就用哪份的默认；`save` 会同时写四份。
 - 设置状态与通道解析在 `src/units/business/catalog/registry/domain/providers.rs`（`AppSettings` / `SandboxSettings` / `Settings` 与 `resolve`）；沙箱设置只剩 `sandbox.machine.windows.write_acl` 的机器授权，执行环境与权限默认值都不在登记处。agent 与模型的值形态在 `pure` 的 `src/units/pure/registry_model/domain/agents.rs` 与 `src/units/pure/registry_model/domain/models.rs`，名单落地在 `src/units/business/catalog/registry/domain/picks.rs`；解析与写盘在 `src/units/business/catalog/registry/detail/yaml_settings.rs`。
 - yaml 非法（解析失败）= 装配失败并指出是哪一份。
-- 字段、默认值与拒收规则见 `REGISTRY_SPEC.md`。
+- 字段、默认值与拒收规则见 `rules/specs/registry.md`。
 
 ## 改动本单元时必须同步
-- `REGISTRY_SPEC.md` → 字段与拒收规则的唯一权威；`src/tests/registry.rs` → 用例。
+- `rules/specs/registry.md` → 字段与拒收规则的唯一权威；`src/tests/registry.rs` → 用例。
 - `各单元的 commands.yaml` + `src/units/business/runtime/service/action.rs` + `web` 的设置页 → 写方法三处同改。
 - `docs/permission/README.md` → 权限与围栏语义；密钥永不进入提示词 / 转录 / 日志 / 模块工作区。
 

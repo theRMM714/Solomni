@@ -27,7 +27,7 @@
 - 命令只经这些入口跑（透传口 `node dev.js run -- <命令…>`；宿主环境要显式 `node dev.js --ambient run -- <命令…>`，只给对照排查用）；要在终端直接敲 `cargo`，先按 `env.js` 注入环境——`CARGO_HOME`、`RUSTUP_HOME`、`TMPDIR` / `TMP` / `TEMP` 与 `PATH` 的清单见 [execution-ci.md](../testing/execution-ci.md) 的「本机开发回路」；不注入会用 PATH 上的系统工具链并把缓存、临时目录写到项目外（`AGENTS.md`）。
 
 ## 三、收口
-1. 按 `TESTING.md` 运行适用测试和质量检查：代码任务本地 `node run-tests.js` 全绿；纯叙述型文档任务用 `node run-tests.js --docs`，只代表文档审查 + 结构审查通过。失败则继续修复，不把 `env-skip`、`gap` 或 `blocked` 写成通过。
+1. 按 `rules/testing.md` 运行适用测试和质量检查：代码任务本地 `node run-tests.js` 全绿；纯叙述型文档任务用 `node run-tests.js --docs`，只代表文档审查 + 结构审查通过。失败则继续修复，不把 `env-skip`、`gap` 或 `blocked` 写成通过。
 2. 差异自查：`git status` 干净、无无关改动、无机器路径与用户信息、PR 只含本任务。
 3. 交用户确认（闸门 2）。
 4. 用户确认后缺口销账：`tests/gaps.yaml` 删已补条目，并按规则同步门户与现状描述；检查权威文档，删掉过期、临时和矛盾的说法。

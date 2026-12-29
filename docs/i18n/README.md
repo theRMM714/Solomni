@@ -39,7 +39,7 @@
 
 - 新增 / 删除码 → 码所在单元的 `ALL`（产品码 `src/units/pure/receipt/domain.rs`、内核机制码 `crates/kernel/src/kernel/contracts/note.rs`）、`locales/zh-CN.ftl`、生产调用方、`catalog_covers_every_code` 与 `structure/receipt-codes`。
 - 改渲染入口 → 内核的 `render` 槽（`crates/kernel/src/kernel/domain/render.rs`）与两处安装点（`main` / `guard`）。
-- 改语言协商 → `REGISTRY_SPEC.md` 的 `lang` 字段与设置页。
+- 改语言协商 → `rules/specs/registry.md` 的 `lang` 字段与设置页。
 
 ## 本目录
 

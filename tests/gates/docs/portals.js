@@ -17,7 +17,7 @@ function portals(root) {
       if (!fs.existsSync(path.resolve(dir, ref))) problems.push(label + " 引用的文档不存在：" + ref);
     }
   };
-  const portalFiles = ["README.md", "README_EN.md", "AGENTS.md", "ARCHITECTURE.md", "PRODUCT.md", "MODULE_SPEC.md", "SYSTOOL.md", "RUNTIME_SPEC.md", "REGISTRY_SPEC.md", "TESTING.md"];
+  const portalFiles = ["README.md", "README_EN.md", "AGENTS.md"];
   for (const p of portalFiles) {
     const abs = path.join(root, p);
     if (!fs.existsSync(abs)) { problems.push("缺门户文档：" + p); continue; }
@@ -34,6 +34,18 @@ function portals(root) {
       }
     };
     walkDocs(docsDir);
+  }
+  const rulesDir = path.join(root, "rules");
+  if (fs.existsSync(rulesDir)) {
+    const walkRules = (d) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) { walkRules(p); continue; }
+        if (!e.name.endsWith(".md")) continue;
+        checkDocLinks(p, rel(p));
+      }
+    };
+    walkRules(rulesDir);
   }
   return problems;
 }

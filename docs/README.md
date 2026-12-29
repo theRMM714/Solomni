@@ -62,7 +62,7 @@
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
-| 测试与质量的门户与细则总入口（门户是 `TESTING.md`、细则是 `docs/testing/`） | [TESTING.md](../TESTING.md)、[testing/README.md](testing/README.md) |
+| 测试与质量的门户与细则总入口（门户是 `rules/testing.md`、细则是 `docs/testing/`） | [TESTING.md](../rules/testing.md)、[testing/README.md](testing/README.md) |
 | 判断测试属于哪层、放哪、怎么判定 | [levels.md](testing/levels.md) |
 | 写或改替身（Stub / Fake / Mock / Spy / Fixture）、验收 Fake | [doubles.md](testing/doubles.md) |
 | 新增端口或替身、核对真实适配器覆盖范围（端口矩阵在 §三） | [doubles.md](testing/doubles.md) |

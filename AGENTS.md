@@ -46,17 +46,17 @@
 | --- | --- |
 | 项目概括和快速开始 | `README.md` |
 | 项目概括和快速开始（English） | `README_EN.md` |
-| 架构、分层、端口、状态与落盘、业务边界判据、IO 面与依赖地图、硬要求（R1–R20）、注释契约、Rust 规范 | `ARCHITECTURE.md`（细则在 `docs/architecture/`） |
-| 产品行为、运行流程与用户旅程 | `PRODUCT.md` |
-| 项目方向、承诺与判据 | `PHILOSOPHY.md` |
-| 模块开发或修改 | `MODULE_SPEC.md` |
+| 架构、分层、端口、状态与落盘、业务边界判据、IO 面与依赖地图、硬要求（R1–R20）、注释契约、Rust 规范 | `docs/architecture.md`（细则在 `docs/architecture/`） |
+| 产品行为、运行流程与用户旅程 | `docs/product.md` |
+| 项目方向、承诺与判据 | `docs/philosophy.md` |
+| 模块开发或修改 | `rules/specs/module.md` |
 | 模块产物的构建（创建前自动补编、目标环境、缓存、失败） | `docs/builds/README.md` |
 | 存储空间、缓存回收与虚拟根还原 | `docs/storage/README.md` |
-| 系统工具、角色、路径模型、回报与验收 | `SYSTOOL.md` |
-| 待实现的系统工具清单与方案 | `SYSTOOL.md` → `systool_gaps.yaml` |
-| 运行包开发或修改 | `RUNTIME_SPEC.md` |
-| providers、models、agents、settings 登记处 | `REGISTRY_SPEC.md` |
-| 任意测试、测试替身、质量门禁、缺口账或测试报告 | `TESTING.md` |
+| 系统工具、角色、路径模型、回报与验收 | `docs/systool.md` |
+| 待实现的系统工具清单与方案 | `docs/systool.md` → `systool_gaps.yaml` |
+| 运行包开发或修改 | `rules/specs/runtime.md` |
+| providers、models、agents、settings 登记处 | `rules/specs/registry.md` |
+| 任意测试、测试替身、质量门禁、缺口账或测试报告 | `rules/testing.md` |
 | 任务受理 / 开工 / 共同约定（单 / 多 agent 选择） | `rules/change.md` |
 | 请求分类 | `rules/triage.md` |
 | 咨询或审查（不改项目） | `rules/consult.md` |

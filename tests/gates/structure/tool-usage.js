@@ -17,7 +17,7 @@ const BASE_GENERIC_FLAGS = new Set(["--help", "--schema", "--json", "--all"]);
 const PROMPT_MARKER = /filetools/i;
 /** 这几处是内置工具契约、提示词与本地化文案的落点；开发 / 测试命令文档不在这里。 */
 const CONTRACT_PREFIXES = ["docs/tools/", "docs/session/", "docs/filetools/", "docs/prompt/", "docs/i18n/", "docs/receipt/"];
-const CONTRACT_FILES = new Set(["README.md", "README_EN.md", "PRODUCT.md", "SYSTOOL.md", "docs/conventions.md"]);
+const CONTRACT_FILES = new Set(["README.md", "README_EN.md", "docs/product.md", "docs/systool.md", "docs/conventions.md"]);
 
 function walk(root, dir, ext, out = []) {
   const abs = path.join(root, dir);

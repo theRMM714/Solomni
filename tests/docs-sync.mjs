@@ -219,7 +219,7 @@ function renderDependencyCross() {
 const TARGETS = [
   { file: "README.md", marker: "platform-status", source: "platform-status", lang: "zh" },
   { file: "README_EN.md", marker: "platform-status-en", source: "platform-status", lang: "en" },
-  { file: "PRODUCT.md", marker: "platform-status", source: "platform-status", lang: "zh" },
+  { file: "docs/product.md", marker: "platform-status", source: "platform-status", lang: "zh" },
   { file: "docs/vm/README.md", marker: "platform-status", source: "platform-status", lang: "zh" },
   { file: "docs/testing/levels.md", marker: "gate-steps", source: "gate-steps" },
   { file: "docs/testing/execution-ci.md", marker: "success-markers", source: "success-markers" },

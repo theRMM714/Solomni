@@ -4,8 +4,8 @@
 > 效力：规范｜核对：2026-12-28｜依据：`AGENTS.md`
 
 ## 适用与判据
-- 判断项目方向、承诺与取舍时以本文为准（`PHILOSOPHY.md`）。
-- 本文不写实现、不写现状、不记缺口（`PHILOSOPHY.md`）。
+- 判断项目方向、承诺与取舍时以本文为准（`docs/philosophy.md`）。
+- 本文不写实现、不写现状、不记缺口（`docs/philosophy.md`）。
 - 违反由评审判断（无机器判据）；文档结构另由 `node run-tests.js --docs` 判定（`tests/gates/docs/`）。
 
 ## 一、要建成的东西
@@ -44,7 +44,7 @@
 - 文档结构 → `node run-tests.js --docs` 的文档审查（`tests/gates/docs/`）。
 
 ## 路由
-- 当前能力：[README.md](README.md)
-- 产品行为：[PRODUCT.md](PRODUCT.md)
-- 代码规则：[ARCHITECTURE.md](ARCHITECTURE.md)
-- 模块契约：[MODULE_SPEC.md](MODULE_SPEC.md)
+- 当前能力：[README.md](../README.md)
+- 产品行为：[PRODUCT.md](product.md)
+- 代码规则：[ARCHITECTURE.md](architecture.md)
+- 模块契约：[MODULE_SPEC.md](../rules/specs/module.md)

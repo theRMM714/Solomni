@@ -61,12 +61,12 @@ function systools(root) {
     problems.push("缺 systools/：无法核对 systools 真相源表");
     return problems;
   }
-  const tablesDoc = ["SYSTOOL.md", "docs/tools/tools-and-roles.md"]
+  const tablesDoc = ["docs/systool.md", "docs/tools/tools-and-roles.md"]
     .map((f) => { const abs = path.join(root, f); return fs.existsSync(abs) ? fs.readFileSync(abs, "utf8") : ""; })
     .join("\n");
   for (const e of fs.readdirSync(systoolsDir)) {
     if (!e.endsWith(".yaml")) continue;
-    if (!tablesDoc.includes(e)) problems.push("systools/" + e + " 没被 SYSTOOL.md 或 docs/tools/tools-and-roles.md 提到（新增真相源表要进门户）");
+    if (!tablesDoc.includes(e)) problems.push("systools/" + e + " 没被 docs/systool.md 或 docs/tools/tools-and-roles.md 提到（新增真相源表要进门户）");
   }
   return problems;
 }

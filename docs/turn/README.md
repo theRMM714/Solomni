@@ -2,7 +2,7 @@
 
 > 定位：回合驱动的唯一实现——会话准入与派发闸、按需重建、一席事实的取用、回合推进、生成线程与 multi_node 编排、事件台与逐轮落盘手柄。
 > 效力：规范｜核对：2026-12-28｜依据：`src/units/business/turn/turn/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
 

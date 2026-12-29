@@ -10,7 +10,7 @@ Solomni is an **agent runtime environment (AgentOS) that runs on your own machin
 - **Plug a tool or workflow in through a contract.** A folder plus a `module.yaml` (capability summary + tool usage + tool declarations) is a module; its start command stays its own.
   Adaptation stays on the module's side — no SDK, no restructuring of this repository. **Outside the contract the two sides depend on nothing from each other**:
   take the product away and the module still runs; take the module away and the product keeps running.
-  People use it through the UI and agents through the contract, from one declaration (contract in [MODULE_SPEC.md](MODULE_SPEC.md)).
+  People use it through the UI and agents through the contract, from one declaration (contract in [MODULE_SPEC.md](rules/specs/module.md)).
 - **Several agents working on one job.** Every agent has its own sandbox (`trees/<tree>/<agent>/` on the workspace disk); for independent-worktree sessions it is also the **working copy** of the shared area;
   the shared area `work/` is the **main copy**. Independent-worktree sessions check out from `main` on the first `work_add`, stage changes with `work_add`, record them on the session branch with `work_commit` and publish with `work_push`; shared-worktree sessions write the shared tree directly and tool writes auto-commit to `main`.
   Pushes replay commits one by one with a file-level three-way comparison: a conflict pauses the whole push and names each path instead of silently overwriting; the working copy gets conflict markers and keeps the three original sides — merge by hand, `work_add` the conflict paths and push again; no automatic merge.
@@ -32,9 +32,9 @@ Solomni is an **agent runtime environment (AgentOS) that runs on your own machin
 
 ## What works today
 
-- **Two session types**: single agent / proxy (the whole decision goes to the core); a single-agent session can call the `multi_node` tool to spawn dependent node sub-sessions. See [PRODUCT.md](PRODUCT.md).
+- **Two session types**: single agent / proxy (the whole decision goes to the core); a single-agent session can call the `multi_node` tool to spawn dependent node sub-sessions. See [PRODUCT.md](docs/product.md).
 - **Modules are drop-in**: a folder with a valid `module.yaml` under `modules/` appears; remove it and it is gone — no registration, no build, no restart
-  (contract in [MODULE_SPEC.md](MODULE_SPEC.md)).
+  (contract in [MODULE_SPEC.md](rules/specs/module.md)).
 - **Sessions and history**: one directory per session (`data/session/<session>/`); append-only transcript and replay, context compaction, message anchors and fork,
   versioned shared area (`solomni work` and the product `work_*` tools), plus user-facing commit history viewing.
 - **Shell**: a one-shot `shell` for build / test / scripts (single, node and proxy sessions). Its grants are fixed: the private sandbox is read-write, base / project toolchains, module dirs and authorized host roots are read-only, and the network follows the session profile (offline never dials out). Call parameters carry no scope knob. For independent-worktree sessions the main copy stays outside the container (publish changes via `work_*`); the shared tree of a shared-worktree session is the writable working tree. Module secrets are never injected.
@@ -42,16 +42,16 @@ Solomni is an **agent runtime environment (AgentOS) that runs on your own machin
 - **Two isolation layers**: file I/O and every tool process / shell run behind the gate process (environment allowlist / process tree / timeout or cancel kills the whole tree)
   → platform fences (Windows AppContainer, Linux Landlock, macOS seatbelt); the vm tier adds the guest boundary; if a mechanism cannot be installed, the capability grade is reported honestly.
 - **Two execution tiers**: host tier (default) and vm tier (module tools run inside a guest). The vm tier is pluggable along host × engine × guest × channel × share.
-- Combination details and prerequisites: [docs/vm/README.md](docs/vm/README.md). Without `smbd` the Windows vm tier is unavailable (provision it; no copy fallback); copy is a development/emergency-only channel and never a user backend. When the vm tier is unavailable on Linux / Windows, the web UI and the CLI install the same manifest into the project's `.vm/`; runtime package contract in [RUNTIME_SPEC.md](RUNTIME_SPEC.md).
+- Combination details and prerequisites: [docs/vm/README.md](docs/vm/README.md). Without `smbd` the Windows vm tier is unavailable (provision it; no copy fallback); copy is a development/emergency-only channel and never a user backend. When the vm tier is unavailable on Linux / Windows, the web UI and the CLI install the same manifest into the project's `.vm/`; runtime package contract in [RUNTIME_SPEC.md](rules/specs/runtime.md).
 
 <!-- BEGIN:platform-status-en -->
 > Verified on real hardware: Linux, Windows; not verified: macOS (gaps in `tests/macos/gaps.yaml`).
 <!-- END:platform-status-en -->
 - **Registry**: four YAML files for providers / models / agents / settings, all under `data/.home/`, managed from the UI; channel keys live only in the local registry and in the core's outbound calls
-  (boundaries in [REGISTRY_SPEC.md](REGISTRY_SPEC.md)).
+  (boundaries in [REGISTRY_SPEC.md](rules/specs/registry.md)).
 - **Two interfaces**: the terminal transcript center (default) and the local web UI (`--web`, binds `127.0.0.1` only, port 3081 by default). The web session page has a status bar for context usage and shared-area commits.
 - **One decision channel**: core gates, tool-level confirmation and questions raised by the tool layer use the same card (message + options); it blocks, the option id is the contract,
-  and cards and answers are persisted with the session. Behaviour in [PRODUCT.md](PRODUCT.md) and [docs/session/session-model.md](docs/session/session-model.md).
+  and cards and answers are persisted with the session. Behaviour in [PRODUCT.md](docs/product.md) and [docs/session/session-model.md](docs/session/session-model.md).
 
 ## Install and run
 
@@ -158,7 +158,7 @@ to `data/.home/providers.yaml` and are never echoed back.
 ## Module contract
 
 A module is a folder plus a `module.yaml`, and it **depends on nothing in this project**; the core does not depend on the module's implementation either —
-both sides depend only on this contract (full fields and rules in [MODULE_SPEC.md](MODULE_SPEC.md)):
+both sides depend only on this contract (full fields and rules in [MODULE_SPEC.md](rules/specs/module.md)):
 
 ```yaml
 id: research                 # globally unique, = the folder name
@@ -211,23 +211,23 @@ Every unfinished item, how to fix it and its acceptance criteria have exactly on
 **Quality**: `node run-tests.js` is the single entry point — T0 (nine checks; step states and `env-skip` rules are
 maintained in the T0 generated section of [docs/testing/levels.md](docs/testing/levels.md); list them with `--list`) +
 unit + cross-platform integration + frontend smoke + end-to-end; the real-machine fence probes run on three CI
-platforms (see [TESTING.md](TESTING.md)).
+platforms (see [TESTING.md](rules/testing.md)).
 
 ## Document guide
 
 | I want to… | Read |
 | --- | --- |
 | See the overview and quick start | This file (Chinese: [README.md](README.md)) |
-| See what this project is meant to become (direction and commitments) | [PHILOSOPHY.md](PHILOSOPHY.md) |
-| Use the product / see user journeys and interfaces | [PRODUCT.md](PRODUCT.md) |
-| Write a module (YAML contract and module tools) | [MODULE_SPEC.md](MODULE_SPEC.md) |
-| System tools, roles and the path model (reports and acceptance too) | [SYSTOOL.md](SYSTOOL.md) |
+| See what this project is meant to become (direction and commitments) | [PHILOSOPHY.md](docs/philosophy.md) |
+| Use the product / see user journeys and interfaces | [PRODUCT.md](docs/product.md) |
+| Write a module (YAML contract and module tools) | [MODULE_SPEC.md](rules/specs/module.md) |
+| System tools, roles and the path model (reports and acceptance too) | [SYSTOOL.md](docs/systool.md) |
 | Unfinished items, how to fix them and acceptance criteria | [tests/gaps.yaml](tests/gaps.yaml) (global) and [tests/macos/gaps.yaml](tests/macos/gaps.yaml) (per platform) |
 | The planned core-proxy system tools | [systool_gaps.yaml](systool_gaps.yaml) (planned, not current capability) |
-| Build a runtime package (`package.yaml`) | [RUNTIME_SPEC.md](RUNTIME_SPEC.md) |
-| Manage providers / models / agents / settings (and key boundaries) | [REGISTRY_SPEC.md](REGISTRY_SPEC.md) |
-| Change code (layers, ports, logging, prompts, on-disk contracts) | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Write tests and acceptance (levels, doubles, gates, gaps, CI) | [TESTING.md](TESTING.md) |
+| Build a runtime package (`package.yaml`) | [RUNTIME_SPEC.md](rules/specs/runtime.md) |
+| Manage providers / models / agents / settings (and key boundaries) | [REGISTRY_SPEC.md](rules/specs/registry.md) |
+| Change code (layers, ports, logging, prompts, on-disk contracts) | [ARCHITECTURE.md](docs/architecture.md) |
+| Write tests and acceptance (levels, doubles, gates, gaps, CI) | [TESTING.md](rules/testing.md) |
 | Request intake, kickoff, PR and gates (single / multi-agent) | [AGENTS.md](AGENTS.md) under "Request intake" |
 | Documentation layers, terminology and references | [docs/conventions.md](docs/conventions.md) |
 | Full unit and cross-cutting index | [docs/README.md](docs/README.md) |

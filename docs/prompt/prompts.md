@@ -3,7 +3,7 @@
 > 本文是**提示词册结构与键清单的唯一权威**：每份文件里有什么键、每个键干什么。
 > 规则（谁写、占位符、缺键报错、什么不进册子）见本文「三、册子规则」；
 > "哪个会话类型用哪份提示词、拿哪些工具"见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「工具、会话类型与工具面」；
-> 模块自己的能力摘要（`brief`）与工具用法（`system`）见 [MODULE_SPEC.md](../../MODULE_SPEC.md)。
+> 模块自己的能力摘要（`brief`）与工具用法（`system`）见 [MODULE_SPEC.md](../../rules/specs/module.md)。
 
 册子按用途分三个目录：`shared/`（会话不变量与通用段）、`roles/`（按会话类型的身份段，当前是代理）、`ops/`（核心操作自带的段，由需求方连同工具 id 直接发一次请求）；目录只决定可读性，语义仍按**顶层键合并**。目录枚举与读盘归 `assets`（`prompts/` 的唯一主人），加载经 `PromptSource` 端口（`units/business/prompt/ports.rs`，实现在 `units/business/prompt/detail/yaml_prompts.rs`），
 `{{key}}` 渲染与"缺键即报错"在 `units/business/prompt/domain/prompt.rs`（纯逻辑，不读文件）。
