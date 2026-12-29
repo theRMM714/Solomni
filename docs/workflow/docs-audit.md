@@ -50,7 +50,7 @@
 
 ## 六、与编程工作流的衔接
 
-- 文档治理按「任务」分类，先方案后实施；任务受理、工作流选择与共同约定见 [AGENTS.md](../../AGENTS.md) 的「六、请求受理」，再按单 / 多 agent 选择读对应细则。
+- 文档治理按「任务」分类，先方案后实施；任务受理、工作流选择与共同约定见 [../../rules/change.md](../../rules/change.md)，再按单 / 多 agent 选择读对应细则。
 - 纯文档改动用 `node run-tests.js --docs` 收口，不跑三平台（`docs/testing/execution-ci.md`）。
 - 每阶段一个提交，PR 正文随阶段更新（`AGENTS.md`）。
 
@@ -62,6 +62,6 @@
 
 ## 路由
 
-- 任务受理与开工、Git 规则：[../../AGENTS.md](../../AGENTS.md) 的「六、请求受理」及「七、Git 与 CI」
+- 任务受理与开工、Git 规则：[../../rules/change.md](../../rules/change.md) 及 [../../rules/git.md](../../rules/git.md)
 - 文档分层、术语与引用：[../conventions.md](../conventions.md)
 - 模板与例外：[../templates/index.json](../templates/index.json)

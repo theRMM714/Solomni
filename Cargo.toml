@@ -105,6 +105,8 @@ libc = "0.2"
 # 与 structure/module-files 门禁同判据（门禁报错、此处编译期报错）。
 [lints.clippy]
 mod_module_files = "deny"
+# pub unsafe fn 必须带安全前置文档（本仓 pub unsafe fn 当前为 0；unsafe 块 SAFETY 论证的机器强制另见缺口）。
+missing_safety_doc = "warn"
 
 [[bin]]
 name = "solomni"

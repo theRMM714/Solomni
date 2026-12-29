@@ -18,6 +18,7 @@ const TRACKED_DIRS = [
   "crates",
   "tests",
   "docs",
+  "rules",
   "modules",
   "dependencies",
   "demo",
