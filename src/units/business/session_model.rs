@@ -4,5 +4,4 @@
 //! 联动：会话单元的装配与会话树、work 建工作、turn 的回合环境、runtime 的列表都经 `api.rs` 取事实；契约见 docs/session/session-model.md。
 
 pub mod api;
-pub mod detail;
 pub mod domain;

@@ -7,8 +7,6 @@ use super::doubles::module_of;
 use super::ops_with;
 use super::prelude::*;
 use crate::presentation::cli;
-use crate::units::business::session_model::api::SINGLE;
-
 /// 建会话在 CLI 上走**动作表**：同一份声明、同一处授权（未知形态在分发处被拒）。
 #[test]
 fn cli_session_creation_goes_through_the_action_table() {
@@ -22,7 +20,7 @@ fn cli_session_creation_goes_through_the_action_table() {
         &faces,
         cli::SessionAsk {
             name: Some("cli-1"),
-            kind: "single",
+            agent: None,
             agents: &picked,
             task: None,
             sandbox: "host".to_string(),
@@ -38,8 +36,8 @@ fn cli_session_creation_goes_through_the_action_table() {
             &faces,
             cli::SessionAsk {
                 name: None,
-                kind: "乱来",
-                agents: &picked,
+                agent: Some("乱来"),
+                agents: &[],
                 task: None,
                 sandbox: "host".to_string(),
                 workspace: None,
@@ -65,7 +63,7 @@ fn cli_can_create_a_session_without_a_worktree() {
         &faces,
         cli::SessionAsk {
             name: Some("cli-plain"),
-            kind: "single",
+            agent: None,
             agents: &picked,
             task: None,
             sandbox: "none".to_string(),
@@ -108,7 +106,7 @@ fn cli_session_creation_carries_the_external_root_through_the_action_table() {
         &faces,
         cli::SessionAsk {
             name: Some("cli-ext"),
-            kind: "single",
+            agent: None,
             agents: &picked,
             task: None,
             sandbox: "none".to_string(),
@@ -146,7 +144,7 @@ fn cli_takes_the_backend_derived_session_name() {
         &faces,
         cli::SessionAsk {
             name: None,
-            kind: "single",
+            agent: None,
             agents: &picked,
             task: None,
             sandbox: "host".to_string(),
@@ -157,8 +155,8 @@ fn cli_takes_the_backend_derived_session_name() {
     )
     .expect("建会话");
     let stamp = sid
-        .strip_prefix("single-")
-        .unwrap_or_else(|| panic!("缺省名该带预设 id：{sid}"));
+        .strip_prefix("甲-")
+        .unwrap_or_else(|| panic!("缺省名该带 agent 名：{sid}"));
     assert_eq!(stamp.len(), 13, "时间戳到分钟：{sid}");
     assert_eq!(&stamp[8..9], "-", "形如 YYYYMMDD-HHMM：{sid}");
     assert!(
@@ -180,12 +178,12 @@ fn split_names_accepts_commas_and_whitespace() {
 }
 
 #[test]
-fn pick_agents_guides_on_empty_registry_and_names_the_unknown() {
+fn pick_agents_names_the_unknown_with_builtin_options() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
-    assert_eq!(
-        cli::pick_agents(&faces, &["甲".to_string()]).unwrap_err(),
-        cli::NO_AGENTS,
-        "空登记处给引导（文案是 CLI 自己的说法）"
+    let err = cli::pick_agents(&faces, &["甲".to_string()]).unwrap_err();
+    assert!(
+        err.contains("无此 agent：甲") && err.contains("standard") && err.contains("proxy"),
+        "内置预设也在可选项里：{err}"
     );
 
     faces
@@ -200,7 +198,7 @@ fn pick_agents_guides_on_empty_registry_and_names_the_unknown() {
 
     let err = cli::pick_agents(&faces, &["乙".to_string()]).unwrap_err();
     assert!(
-        err.contains("无此 agent：乙") && err.contains("甲"),
+        err.contains("无此 agent：乙") && err.contains("甲") && err.contains("standard"),
         "报错要列出可选项：{}",
         err
     );
@@ -272,7 +270,7 @@ fn eof_answers_a_pending_card_by_stopping_instead_of_hanging() {
     let sid = "cli-eof-1";
     faces
         .session_ops
-        .create_work(work(sid, SINGLE, &["a"]))
+        .create_work(work(sid, "single", &["a"]))
         .expect("建会话");
     let door = {
         let s = sid.to_string();

@@ -17,17 +17,17 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// 目的：创建工作的全部用户决定（会话类型 + 参与的 agent；模型按 agent 指定）。
+/// 目的：创建工作的全部用户决定（参与的 agent 与工具面；模型按 agent 指定）。
 #[derive(Debug, Clone)]
 pub struct SessionSpec {
     pub name: String,
-    /// 目的：会话类型名（表里的预设，如 单机 / 会议 / 代理；创建时解析成 `ServiceSpec` 落盘）。
-    pub kind: String,
+    /// 目的：按名字选定的持久 agent（内置预设或用户 agent）；None = 用内联临时 agent。
+    pub agent: Option<String>,
+    /// 目的：工具面快照覆盖（fork 继承原会话时用）；None = 按 agent 预设或标准基座解析。
+    pub tools: Option<Vec<String>>,
     pub agents: Vec<AgentMeta>,
-    /// 目的：协作：本次需求（必填）。
+    /// 目的：本次需求（必填时由调用方约束）。
     pub task: Option<String>,
-    /// 目的：保留：委托核心代拟名单（协作且未给 agent 时）。
-    pub delegate: bool,
     /// 目的：执行环境（用户在创建向导里选的策略与参数；创建时必填，没有全局默认）。
     /// 约束：承载不了就由 create_work 如实拒绝；子会话整段沿用父会话的这份声明。
     pub sandbox: crate::units::business::sandbox::api::SandboxDecl,
@@ -181,8 +181,8 @@ pub struct PermissionSharedView {
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SessionConfig {
     pub sid: String,
-    /// 目的：会话类型名（声明里的，如「单机」「会议」）。
-    pub kind: String,
+    /// 目的：根 agent 名（界面展示用；会话不再有类型）。
+    pub agent: String,
     /// 目的：会话已经开过（流水里有内容）= agent 名单与形态冻结。
     pub started: bool,
     pub agents: Vec<ConfigAgent>,
@@ -243,12 +243,8 @@ pub struct ContinueView {
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SessionView {
     pub sid: String,
-    /// 目的：会话类型名（落盘声明里的那个标签）。
-    pub kind: String,
-    /// 目的：这条会话有没有流程（有流程就不接受自由发言，由机制推进）。
-    pub flows: bool,
-    /// 目的：决定权是不是整块交给核心（没有名单、没有需求：界面叫代理式）。
-    pub auto: bool,
+    /// 目的：根 agent 名（界面展示用；会话不再有类型）。
+    pub agent: String,
     pub done: bool,
     /// 目的：这条会话记的执行环境策略 id（`host` / `vm` / 其它已登记策略）：打开时据此提示"环境已变"。
     pub sandbox: String,
@@ -461,25 +457,6 @@ pub(crate) use crate::units::business::session_ops::service::guest_job::{
     check_stable_roots, stable_roots,
 };
 
-/// 目的：建代理会话要落进 `meta` 的那几项——工作名、授予时刻、执行环境声明与外部工作区。
-pub(crate) struct ProxySeed<'a> {
-    /// 目的：新会话的工作名，也是它在会话目录里的落盘名。
-    pub(crate) name: &'a str,
-    /// 目的：会话类型名（要在类型表里；解析成落盘声明）。
-    pub(crate) kind: &'a str,
-    /// 目的：授予的秒级时间戳，写进 `meta.delegation`。
-    pub(crate) granted_at: i64,
-    /// 目的：用户选的执行环境；子会话永远继承父会话这一份声明。
-    pub(crate) sandbox: crate::units::business::sandbox::api::SandboxDecl,
-    /// 目的：创建时选的权限档位；`None` = 默认离线档，代理不另外默认联网。
-    pub(crate) profile: Option<crate::units::pure::permission::api::ProfileId>,
-    /// 目的：创建时选的**约定文档名单**（工作根下的相对路径）；`None` = 用登记处 `context_docs` 默认。
-    /// 约束：代理会话也吃这一格——人在向导里选了代理形制时同样要能定名单，不能让控件成为空壳。
-    pub(crate) docs: Option<&'a [String]>,
-    /// 目的：本会话是否使用独立工作树（创建时确定）。
-    pub(crate) worktree: bool,
-}
-
 /// 目的：生成收尾消息锚点的执行面：在生成收尾线程上执行，不占核心命令队列。
 pub trait AnchorOps: Send + Sync {
     /// 目的：给顶层独立工作树会话记本轮消息锚点；不适用的会话跳过，失败只记日志。
@@ -615,9 +592,6 @@ pub trait SessionOps: Send + Sync {
     ) -> Result<Vec<crate::units::pure::exec_model::api::FixStep>, String>;
     /// 目的：按策略起补齐作业（`ids` 为空 = 现在缺的那些）。
     fn fix_start(&self, policy: &str, ids: Vec<String>) -> Result<(), String>;
-    /// 目的：会话类型表给界面看的那份（选类型时的名字与说明、要不要名单与需求）。
-    /// 约束：按 systools/profiles.yaml 的声明顺序；界面渲染它，不自己复制类型知识。
-    fn session_types(&self) -> Result<Vec<SessionTypeView>, String>;
     /// 目的：工作区清单（含挂在下面的会话树）：界面据此让人"加入已有工作区"，
     ///   也据此说明删工作区会回收什么（还有树时删不掉）。
     fn workspaces(&self) -> Result<Vec<WorkspaceView>, String>;
@@ -632,27 +606,6 @@ pub trait SessionOps: Send + Sync {
     fn ambient_workspace(&self, raw: &std::path::Path) -> Result<PathBuf, String>;
     /// 目的：工作区共享区的本机落点路径（终端默认目录用）：外部根或产品内 work/，由 workspace 单元解析。
     fn workspace_shared_root(&self, workspace: &str) -> Result<PathBuf, String>;
-}
-
-/// 目的：一个会话类型在界面上的样子（新建向导的逐个选项）。
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct SessionTypeView {
-    /// 目的：类型 id（提交与命令用它）。
-    pub kind: String,
-    /// 目的：显示名（界面按它渲染）。
-    pub name: String,
-    /// 目的：一句说明（这个类型与别的有什么区别）。
-    pub hint: String,
-    /// 目的：有没有流程（有 = 由流程推进，名单可以先空着让核心拟）。
-    pub flows: bool,
-    /// 目的：要不要选 agent 名单（代理式不要：决定权整块交给核心）。
-    pub roster: bool,
-    /// 目的：要不要写本次需求（代理式不要：目标由核心自己拆）。
-    pub needs_task: bool,
-    /// 目的：这个类型的流程至少要几个 agent（选名单的地方按它凑人；没有流程就是 0）。
-    pub min_agents: usize,
-    /// 目的：agent 能不能建这个类型（false = 只给人用；核心代理的 `create_session` 看不见它）。
-    pub agent_visible: bool,
 }
 
 /// 目的：本单元拥有的 命令声明（`commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。

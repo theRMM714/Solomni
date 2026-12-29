@@ -177,7 +177,11 @@ pub(crate) fn run_prepared<H: TurnHost>(
         let is_proxy = host
             .core({
                 let p = parent.clone();
-                move |turn| Ok(turn.session_spec(&p).is_some_and(|s| s.is_proxy_spec()))
+                move |turn| {
+                    Ok(turn
+                        .session_spec(&p)
+                        .is_some_and(|s| s.tools.iter().any(|t| t == "observe_session")))
+                }
             })
             .unwrap_or(false);
         if is_proxy {

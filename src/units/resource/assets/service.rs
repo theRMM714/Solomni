@@ -28,7 +28,11 @@ impl AssetsService {
 
 impl Assets for AssetsService {
     fn read(&self, doc: Doc) -> Result<String, String> {
-        self.fs.read(&self.paths.systools().join(doc.file_name()))
+        let dir = match doc {
+            Doc::Presets => self.paths.agents(),
+            Doc::Names => self.paths.systools(),
+        };
+        self.fs.read(&dir.join(doc.file_name()))
     }
 
     fn prompt_docs(&self) -> Result<Vec<PromptDoc>, String> {

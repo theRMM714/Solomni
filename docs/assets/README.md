@@ -7,9 +7,9 @@
 ## 管什么 / 不管什么
 
 - 管：**落点**——`prompts/`、`systools/`、`locales/` 三处的拼法（只经 `layout` 的介质名，别处不另拼）。
-- 管：**固定文档清单**——`systools/` 下可读的 `names.yaml` / `profiles.yaml`（`Doc` 一个变体一份），文件名只在这里出现。
+- 管：**固定文档清单**——`agents/presets.yaml`（`Doc::Presets`），`systools/` 目录已删除。
 - 管：**读法**——按文档读全文（`read`）；提示词册递归收 `.yaml`、按路径排序、逐份读出（`prompt_docs`）。装配必须确定：同一份代码在任何机器上装配出同一册子。
-- 不管：**文档形态与解码**——`profiles.yaml` 的 `Profiles` 与校验规则归 `session_model`，提示词册的合并与渲染归 `prompt`；统一命令目录由 `tools` 编译期读入，不经过本单元。资源单元不依赖任何业务 DTO。
+- 不管：**文档形态与解码**——`agents/presets.yaml` 的 `AgentPresets` 与校验规则归 `catalog/registry`，提示词册的合并与渲染归 `prompt`；统一命令目录由各单元的 `commands.yaml` 编译期读入，不经过本单元。资源单元不依赖任何业务 DTO。
 - 不管：**`commands.yaml`**——它由 `tools` 的 `include_str!` 编译期编入（命令、工具与动作共用一份目录），不是运行期盘 IO，因此不在 `Doc` 里。
 - 不管：**`locales/` 的运行期读取**——文案在编译期由 `kernel` 的 `include_str!` 编进来；本单元只给落点，免得别处另拼。
 - 不管：**`bin/` 与 `modules/`**——前者由 `layout` 给、后者是模块源码（归 `content` 的私有区与之分离）。
@@ -24,7 +24,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`（`layout` 的介质名）
-- 谁在用我：`prompt`（提示词册）、`tools`（保留名）、`session_model`（会话类型表）、`entry`（组合根装配）
+- 谁在用我：`prompt`（提示词册）、`catalog/registry`（内置预设）、`entry`（组合根装配）
 
 ## 一、盘上有什么
 
@@ -35,7 +35,6 @@
 | --- | --- | --- | --- |
 | 提示词册 | `prompts/`（递归 `.yaml`） | `prompt`（合并成 `Prompts`） | 否 |
 | 名字表 | `systools/names.yaml` | `tools`（保留名） | 否 |
-| 会话类型表 | `systools/profiles.yaml` | `session_model`（`Profiles` + 校验） | 否 |
 | 命令表 | `各单元的 commands.yaml` | `tools`（编译期 `include_str!`） | 否 |
 | 界面语言 | `locales/<tag>.ftl` | `kernel`（编译期 `include_str!`） | 否 |
 
@@ -43,14 +42,12 @@
 
 ## 二、为什么 `systools/` 要收口到一个单元
 
-- `systools/` 的目录与文档清单归本单元：业务只问文档文本，不自己拼目录名；两份声明（`names.yaml` / `profiles.yaml`）都由 `session_model` 读（`src/units/business/session_model/detail/yaml_decls.rs`）。
-- 错误文案由消费方补语义（"会话类型表读不了"），文件名从 `Doc::label()` 取，不在文案里手写路径。
+- `agents/` 的目录与文档清单归本单元：业务只问文档文本，不自己拼目录名；`presets.yaml` 由 `catalog/registry` 读（`src/units/business/catalog/registry/detail/yaml_presets.rs`）。
 
 ## 改动本单元时必须同步
 
 - 新增 / 改动落点或文档 → 本页「一、盘上有什么」的表格与 [state.md](../architecture/state.md) 的盘面契约。
 - 改动端口形状（`AssetFiles`）→ [rules/testing/doubles.md](../../rules/testing/doubles.md) 的端口矩阵。
-- 改动装配输入 → [docs/tools/README.md](../tools/README.md)（工具总表与保留名）、[docs/session/README.md](../session/README.md)（会话类型表）、[docs/prompt/README.md](../prompt/README.md)（提示词册）。
 - 盘面布局改动的唯一权威是 `src/units/pure/layout/domain.rs`；本页不重复常量。
 
 ## 本目录

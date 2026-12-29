@@ -11,7 +11,7 @@ use crate::units::business::catalog::registry::ports::SettingsStore;
 use crate::units::business::catalog::secrets::api::{SecretOps, SecretOwner};
 use crate::units::business::llm::api::{Channel, Llm, ProbeOutcome, ShapeReport};
 use crate::units::pure::registry_model::api as agents;
-use crate::units::pure::registry_model::api::AgentView;
+use crate::units::pure::registry_model::api::{AgentPresets, AgentView};
 use crate::units::pure::registry_model::api::{
     ModelDraft, ModelEntry, ModelView, Provider, ProviderView, ToolMode, validate_thinking_catalog,
 };
@@ -65,6 +65,8 @@ pub struct RegistryService {
     /// **状态**：登记处的内存形态。私有——别的单元只经 `Registry` 读。
     settings: Settings,
     store: Arc<dyn SettingsStore + Send + Sync>,
+    /// 内置 agent 预设（随包只读资源）：标准与代理；用户 agent 继承它的基座工具面。
+    presets: AgentPresets,
     /// 通道探测（原生工具调用 / 发送形状）与模型发现：**调 llm 的用例面**，不持它的端口（R12）。
     llm: Arc<dyn Llm + Send + Sync>,
     log: Arc<dyn Log + Send + Sync>,
@@ -96,6 +98,7 @@ impl RegistryService {
         store: Arc<dyn SettingsStore + Send + Sync>,
         llm: Arc<dyn Llm + Send + Sync>,
         log: Arc<dyn Log + Send + Sync>,
+        presets: AgentPresets,
     ) -> Result<RegistryService, String> {
         let settings = store.load()?;
         providers::validate_compact_percents(&settings.app)
@@ -110,9 +113,11 @@ impl RegistryService {
             .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
         providers::validate_thinking(&settings.models, &settings.app.thinking)
             .map_err(|e| format!("登记处配置非法：{}", e))?;
+        presets.validate()?;
         Ok(RegistryService {
             settings,
             store,
+            presets,
             llm,
             log,
             secrets: None,
@@ -229,11 +234,41 @@ impl Registry for RegistryService {
     }
 
     fn agent_views(&self) -> Vec<AgentView> {
-        agents::views(&self.settings.agents)
+        let mut out = self.presets.views();
+        for mut view in agents::views(&self.settings.agents) {
+            view.tools = self.presets.base_tools();
+            view.builtin = false;
+            out.push(view);
+        }
+        out
     }
 
     fn pick_agents(&self, names: &[String]) -> Result<Vec<AgentView>, String> {
-        agents::pick(&self.settings.agents, names)
+        let all = self.agent_views();
+        if names.is_empty() {
+            return Err("没有点名任何 agent".to_string());
+        }
+        let mut out = Vec::new();
+        for name in names {
+            match all.iter().find(|a| &a.name == name) {
+                Some(a) => out.push(a.clone()),
+                None => {
+                    return Err(format!(
+                        "无此 agent：{}（现有：{}）",
+                        name,
+                        all.iter()
+                            .map(|a| a.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(" · ")
+                    ));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn base_agent_tools(&self) -> Vec<String> {
+        self.presets.base_tools()
     }
 
     fn app(&self) -> &AppSettings {
@@ -256,13 +291,6 @@ impl Registry for RegistryService {
         Ok(channel)
     }
 
-    fn core_channel(&self) -> Result<Channel, String> {
-        let mut channel = self.settings.core_channel()?;
-        let provider = self.settings.provider_of(None)?;
-        channel.api_key = self.provider_key(&provider)?;
-        Ok(channel)
-    }
-
     fn channel(&self, model: Option<&str>) -> Result<Channel, String> {
         let mut channel = self.settings.effective_channel(model)?;
         let provider = self.settings.provider_of(model)?;
@@ -275,7 +303,7 @@ impl Registry for RegistryService {
     }
 
     fn has_agent(&self, name: &str) -> bool {
-        self.settings.agents.contains_key(name)
+        self.settings.agents.contains_key(name) || self.presets.get(name).is_some()
     }
 
     fn tool_mode(&self, model: Option<&str>) -> ToolMode {
@@ -444,6 +472,12 @@ impl Registry for RegistryService {
         roster: &Roster,
     ) -> Result<(), String> {
         agents::validate_name(name)?;
+        if let Some(p) = self.presets.get(name) {
+            return Err(format!(
+                "内置 agent 预设不可修改：{}（{}；请换一个名字）",
+                p.id, p.name
+            ));
+        }
         for id in module_ids {
             if !roster.modules.iter().any(|m| &m.manifest.id == id) {
                 return Err(format!("无此模块：{}", id));
@@ -469,6 +503,12 @@ impl Registry for RegistryService {
     }
 
     fn agent_remove(&mut self, name: &str) -> Result<bool, String> {
+        if let Some(p) = self.presets.get(name) {
+            return Err(format!(
+                "内置 agent 预设不可删除：{}（{}）",
+                p.id, p.name
+            ));
+        }
         let removed = self.settings.agents.remove(name).is_some();
         if removed {
             self.save("registry::agent_remove")?;

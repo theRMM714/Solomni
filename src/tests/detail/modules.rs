@@ -559,7 +559,6 @@ fn runtime_package_meta(
         usage_totals: Default::default(),
         name: name.to_string(),
         spec: crate::tests::builders::seeded_spec("single"),
-        delegate: false,
         modules: modules.iter().map(|s| s.to_string()).collect(),
         task: None,
         ts: 1,
@@ -575,7 +574,6 @@ fn runtime_package_meta(
         workspace: crate::tests::builders::versioned_workspace(),
         parent: None,
         node: None,
-        delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
     }

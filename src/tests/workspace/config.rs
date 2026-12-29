@@ -5,8 +5,6 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::SINGLE;
-
 #[test]
 pub(crate) fn session_config_reports_tier_missing_and_runtimes_dir() {
     let hist = Arc::new(InMemoryHistory::new());
@@ -14,7 +12,7 @@ pub(crate) fn session_config_reports_tier_missing_and_runtimes_dir() {
     seed_session(
         &hist,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &["a"], Some("m"))],
         TargetSpec {
             side: Side::Guest,
@@ -33,7 +31,7 @@ pub(crate) fn session_config_reports_tier_missing_and_runtimes_dir() {
     );
     let cfg = core.session_config("w").unwrap();
     assert_eq!(cfg.sid, "w");
-    assert_eq!(cfg.kind, SINGLE);
+    assert_eq!(cfg.agent, "a");
     assert!(!cfg.started, "没有内容的会话 = 还没开过");
     assert_eq!(cfg.sandbox.policy, "vm");
     assert_eq!(cfg.agents[0].model, "m");

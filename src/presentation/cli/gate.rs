@@ -405,6 +405,7 @@ fn act_interactive_with(
 pub(crate) const NO_AGENTS: &str = "登记处还没有 agent：请先到 Web 界面「设置 → agent 管理」建一个";
 
 /// 目的：把用户输入的名字串切成名字列表（逗号 / 中文逗号 / 空白分隔）。 这是**传输侧**的解析（argv 怎么分隔是 CLI 的事），不是业务规则。
+#[cfg(test)]
 pub(crate) fn split_names(arg: &str) -> Vec<String> {
     arg.split(|c: char| c == ',' || c == '，' || c.is_whitespace())
         .map(str::trim)
@@ -445,13 +446,14 @@ pub(super) fn pick_guest(
     }
 }
 
-/// 目的：一次建会话要交给动作表的决定（CLI 的交互结果 → `create_session` 的参数）。
-/// 约束：`name` 只在用户点名时给（缺省名归后端：预设 id + 本地到分钟）；`kind` 必填；
+/// 目的：一次建会话要交给动作表的决定（CLI 的交互结果 → `session_create` 的参数）。
+/// 约束：`name` 只在用户点名时给（缺省名归后端）；`agent` 与 `agents` 二选一；
 ///   `workspace`（加入已有工作区的 id）与 `root`（新建工作区的外部根）互斥：复用给 id，新建给 root；
 ///   两者都 None = 新建/复用产品内默认工作区。
 pub(crate) struct SessionAsk<'a> {
     pub(crate) name: Option<&'a str>,
-    pub(crate) kind: &'a str,
+    /// 目的：按名字选一个已存/内置 agent；None = 用内联 agents。
+    pub(crate) agent: Option<&'a str>,
     pub(crate) agents: &'a [AgentMeta],
     pub(crate) task: Option<&'a str>,
     pub(crate) sandbox: String,
@@ -465,9 +467,12 @@ pub(crate) struct SessionAsk<'a> {
 
 /// 目的：建会话走**动作表**——与 Web / agent 同一份声明、同一处授权，CLI 只把用户的选择变成参数。
 pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Result<String, String> {
+    if let Some(agent) = ask.agent {
+        let _ = pick_agents(faces, &[agent.to_string()])?;
+    }
     let SessionAsk {
         name,
-        kind,
+        agent,
         agents,
         task,
         sandbox,
@@ -487,7 +492,6 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
             })
         })
         .collect();
-    // 形状只由会话类型定：参数表里只有 kind，没有现拼流程的位置。
     // 执行环境按声明对象给（策略 id + 参数 + 定版）：CLI 不拼平铺字段，与 Web / 代理走同一个形状。
     let mut decl = crate::units::business::sandbox::api::SandboxDecl::of(&sandbox);
     // 无沙箱要一行人话确认：命令行上 --no-sandbox / --sandbox none 本身就是这个确认。
@@ -512,10 +516,13 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
         }
     }
     let mut args = serde_json::json!({
-        "agents": agents,
-        "kind": kind,
         "sandbox": decl,
     });
+    if let Some(a) = agent {
+        args["agent"] = serde_json::json!(a);
+    } else {
+        args["agents"] = serde_json::json!(agents);
+    }
     // 没点名就不带 name：缺省名归后端（同一处派生，Web / 代理建子会话也走它）。
     if let Some(n) = name.map(str::trim).filter(|n| !n.is_empty()) {
         args["name"] = serde_json::json!(n);
@@ -537,7 +544,7 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
         }
     }
     match faces.commands.execute(CommandCall {
-        id: "create_session".to_string(),
+        id: "session_create".to_string(),
         args,
         caller: Caller::User,
         out: Output::Final,
@@ -735,14 +742,13 @@ mod tests {
     #[test]
     fn interrupt_skips_a_card_while_eof_stops_it() {
         use crate::tests::doubles::{module_of, work};
-        use crate::units::business::session_model::api::SINGLE;
         use crate::units::business::turn_state::api::SlotWake;
 
         let (handle, faces) = crate::tests::ops_with(vec![module_of("a")], Vec::new());
         let sid = "cli-ctrl-c-1";
         faces
             .session_ops
-            .create_work(work(sid, SINGLE, &["a"]))
+            .create_work(work(sid, "single", &["a"]))
             .expect("建会话");
         let door = {
             let s = sid.to_string();

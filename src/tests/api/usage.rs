@@ -11,7 +11,6 @@ use super::super::single_work;
 use crate::presentation::faces::Faces;
 use crate::units::business::llm::api::TokenUsage;
 use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult, Handle};
-use crate::units::business::session_model::api::SINGLE;
 use crate::units::business::transcript::api::{Content, LineView};
 use crate::units::business::turn::turn::api::{Events, Output};
 use std::collections::VecDeque;
@@ -635,7 +634,7 @@ fn context_doc_injection_and_reply_lines_do_not_collide() {
     let faces = Faces::from_handle(&_handle);
     let sid = faces
         .session_ops
-        .create_work(work("default", SINGLE, &["a"]))
+        .create_work(work("default", "single", &["a"]))
         .expect("建会话")
         .0
         .sid;

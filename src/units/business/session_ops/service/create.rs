@@ -10,7 +10,8 @@ use crate::units::business::conversation::session::api::{
 };
 use crate::units::business::vm::api::GuestStop;
 
-use super::place::{Discard, Place, Rollback};
+use super::place::{Discard, Rollback};
+use crate::units::business::session_ops::domain::merge_into_one;
 
 impl SessionOpsService {
     /// 目的：工作名的缺省与唯一化（命名策略在 `session`；这里只提供"存在吗"）。
@@ -91,6 +92,42 @@ impl SessionOpsService {
         self.commit_work(turn, registry, probe.as_ref(), prepared)
     }
 
+    /// 目的：按载荷选 agent 与工具面：`agent` 取已存/内置预设并带它的工具面；内联 agent 用标准基座工具面。
+    /// 约束：一次会话只接受一个 agent；持久 agent 与内联 agents 只能二选一。
+    fn resolve_agent_and_tools(
+        &self,
+        registry: &dyn Registry,
+        spec: &SessionSpec,
+    ) -> Result<(AgentMeta, Vec<String>), String> {
+        let (agent, default_tools) = match (&spec.agent, spec.agents.as_slice()) {
+            (Some(name), []) => {
+                let view = registry
+                    .pick_agents(std::slice::from_ref(name))?
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| format!("agent {} 不在登记处", name))?;
+                (
+                    AgentMeta::normalized(
+                        view.name,
+                        view.modules,
+                        view.model,
+                        view.chara,
+                        view.builtin,
+                    ),
+                    view.tools,
+                )
+            }
+            (None, [agent]) => (agent.clone(), registry.base_agent_tools()),
+            (Some(_), _) => return Err("agent 与内联 agents 只能二选一".to_string()),
+            (None, []) => return Err("至少要选一个 agent".to_string()),
+            (None, many) => (
+                merge_into_one(many, &spec.name),
+                registry.base_agent_tools(),
+            ),
+        };
+        Ok((agent, spec.tools.clone().unwrap_or(default_tools)))
+    }
+
     /// 目的：把名单里每个 agent 的通道解析成**确定值**（核心默认或显式模型），失败带具体原因。
     /// 约束：建工作/起 guest 之前调用——没有可用模型就不该留下任何会话或工作区。
     fn resolve_channels(
@@ -121,17 +158,10 @@ impl SessionOpsService {
     ) -> Result<(PreparedSession, Option<GuestBoot>), String> {
         let host: &dyn HostProbe = probe.as_ref();
         validate_work_name(&spec.name)?;
-        // 选中的会话类型在这里**解析成声明**：后面所有分岔只看声明（流程 / 段与角色），不看名字。
-        // 会话形状只由类型表定：没有这个类型就建不出来（没有现拼流程的旁路）。
-        let decl = self.decls.spec_of(&spec.kind).ok_or_else(|| {
-            format!(
-                "会话类型表里没有「{}」这个类型（systools/profiles.yaml）",
-                spec.kind
-            )
-        })?;
-        if spec.delegate && !decl.auto {
-            return Err("代拟名单已随旧协作流程删除：请直接给出 agent 名单".to_string());
-        }
+        let mut spec = spec;
+        let (agent, tools) = self.resolve_agent_and_tools(registry, &spec)?;
+        spec.agents = vec![agent];
+        let session_spec = ServiceSpec::with_tools(tools);
         // 执行环境属于**主会话**：子会话整段沿用父会话的声明与事实（父会话的事实在建它时已经验过），
         // 自己给的那份不生效——代理可能照着工具契约随手填一个，不能让它换掉整棵子树的执行环境。
         let parent_meta = match parent {
@@ -181,56 +211,8 @@ impl SessionOpsService {
                 Arc::clone(&self.log),
             )
         });
-        // **代理形态**（第三人形态）：没有名单、没有需求——用户选这一形态就是**授予全权**。
-        // 它不是一个 agent 工作，装配与其余形态没有共同点，所以在这里就地分岔、不往下走。
-        if decl.auto {
-            if !spec.agents.is_empty() || spec.task.is_some() {
-                return Err(
-                    "代理类型不接受 agent 名单或本次需求：决定权是整块交给核心的".to_string(),
-                );
-            }
-            if parent.is_some() {
-                return Err("子工作不能建成代理类型：代理不能往里套代理".to_string());
-            }
-            // 代理会话跑在核心默认模型上：没有它就不建（工作区都还没有，失败什么都不留）。
-            registry
-                .core_channel()
-                .map_err(|e| format!("代理会话没有可用模型通道：{}", e))?;
-            let (sid, facts) = self.create_proxy_with_facts(
-                turn,
-                registry,
-                host,
-                place,
-                ProxySeed {
-                    name: &spec.name,
-                    kind: &spec.kind,
-                    granted_at: crate::kernel::api::procs::unix_seconds(),
-                    sandbox: sandbox_decl.clone(),
-                    // 代理不特殊：用的仍是这次解析出来的执行环境（创建必选，没有缺省项）。
-                    profile: spec.permission,
-                    docs: spec.context_docs.as_deref(),
-                    worktree,
-                },
-            )?;
-            if let Some(r) = rollback.take() {
-                r.disarm();
-            }
-            return Ok((
-                PreparedSession::Ready(SessionOpened {
-                    sid,
-                    agents: Vec::new(),
-                    facts,
-                }),
-                None,
-            ));
-        }
         if spec.agents.is_empty() {
             return Err("至少要有一个 agent".to_string());
-        }
-        // **单模式的组合语义**：点名了多个 agent = 模块并成一个**临时组合**（去重、保序；模型取核心默认）。
-        let mut spec = spec;
-        if spec.agents.len() > 1 {
-            spec.agents = vec![merge_into_one(&spec.agents, &spec.name)];
         }
         let roster = self.modules.roster();
         let reserved = self.systools.reserved_agents();
@@ -249,11 +231,6 @@ impl SessionOpsService {
                 }
                 registry.resolve(mid)?;
             }
-        }
-        // 类型约束（模块可以为空，上面只校验真实存在与归属不冲突）
-        if spec.agents.len() != 1 {
-            // 代理式会话在函数开头就返回了（它没有 agent 名单）。
-            return Err("会话只接受一个 agent（模块数不限）".to_string());
         }
         // 工作根：顶层会话就是自己；子会话沿父链走到顶（整棵树只有一个 work/）。
         let root = match parent {
@@ -307,8 +284,7 @@ impl SessionOpsService {
             usage_totals: Default::default(),
             context_docs: docs,
             name: name.clone(),
-            spec: decl,
-            delegate: false,
+            spec: session_spec,
             modules: module_ids.clone(),
             task: spec.task.clone(),
             ts: crate::kernel::api::procs::unix_seconds(),
@@ -316,7 +292,6 @@ impl SessionOpsService {
             // 编排归属（代理建的子工作 = Some(父)）；节点子会话由 spawn_sub_session 另建。
             parent: parent.map(|s| s.to_string()),
             node: None,
-            delegation: None,
             // 环境属于主会话：子会话整段沿用父会话的声明与事实（策略 / 参数 / 定版）；
             // 顶层来自**用户在创建向导里的选择**（必填，没有全局默认）。承载不了由下面如实拒绝。
             sandbox: sandbox_decl.clone(),
@@ -520,11 +495,7 @@ impl SessionOpsService {
         probe: &dyn HostProbe,
         prepared: PreparedSession,
     ) -> Result<SessionOpened, String> {
-        let pending = match prepared {
-            // 代理形态在准备段里就建完了：这里原样交回。
-            PreparedSession::Ready(opened) => return Ok(opened),
-            PreparedSession::Pending(p) => p,
-        };
+        let PreparedSession::Pending(pending) = prepared;
         let PendingSession {
             meta,
             metas,
@@ -641,7 +612,8 @@ impl SessionOpsService {
 
     /// 目的：创建失败（guest 起不来 / 落盘失败）时撤销准备段占下的东西：名字占位 + 这次建出来的空工作区目录。
     pub(crate) fn abort_work(&mut self, turn: &mut Turn, prepared: PreparedSession) {
-        if let PreparedSession::Pending(p) = prepared {
+        let PreparedSession::Pending(p) = prepared;
+        {
             turn.unmark_starting(&p.name);
             if let Some(d) = &p.discard {
                 for w in d.run(self.workspace.as_ref()) {
@@ -673,10 +645,6 @@ impl SessionOpsService {
             return Ok(None);
         };
         if self.vm.guest_leases().iter().any(|l| l == &lease) {
-            return Ok(None);
-        }
-        // 代拟名单还没确认：沙箱/模块都还不知道，等第一次真正生成前再起（见 guest_scope / spawn）。
-        if scope_meta.agents.is_empty() && scope_meta.delegate {
             return Ok(None);
         }
         let roster = self.modules.roster();
@@ -738,166 +706,7 @@ impl SessionOpsService {
     }
 }
 
-impl SessionOpsService {
-    /// 目的：建一个**代理会话**的真身（`mode="proxy"` + 全权委托）：核心在这里跟用户对话，用代理工具代他决定。
-    ///  没有 agent、没有模块工具；这一回合的工具面是 `proxy`（六项代理工具 + 只读核实）。
-    /// 返回：（会话引用, **开场事实**）——事实交给 api 层发布到事件台（核心不持有事件台）。
-    ///  `side` 是用户在向导里选的档位：它既是这条会话自己的工作区档位，也是它**建子工作时的默认档位**
-    ///  （`proxy_create` 取 `pmeta.facts.side`）。承载不了就如实拒绝，不偷偷降级。
-    pub(crate) fn create_proxy_with_facts(
-        &mut self,
-        turn: &mut Turn,
-        registry: &dyn Registry,
-        probe: &dyn HostProbe,
-        place: Place,
-        seed: ProxySeed<'_>,
-    ) -> Result<(String, Vec<SessionEvent>), String> {
-        let ProxySeed {
-            name,
-            kind,
-            granted_at,
-            sandbox,
-            profile,
-            docs,
-            worktree,
-        } = seed;
-        validate_work_name(name)?;
-        if turn.holds(name) || self.history.load(name).is_ok() {
-            return Err(format!("工作名已存在：{}", name));
-        }
-        // 执行环境的事实在这里求一次：承载判定与落盘都用它，策略实现由注册表给。
-        self.policies.check(&sandbox)?;
-        let facts = self.policies.facts(&sandbox)?;
-        if let Some(why) = self.policies.machine_refusal(&facts.policy) {
-            return Err(why);
-        }
-        let target = sandbox.target(&facts);
-        // 与其余形态同一把尺子：虚拟机档的承载不成立就不建（用户环境问题，不是选型问题）。
-        if let Some(why) = self.policies.refusal(&sandbox, &target) {
-            return Err(why);
-        }
-        // 先解析核心通道：没有模型就不建（工作区都还没有，失败什么都不留）。
-        registry.core_channel()?;
-        // 形状取类型表里那一份（段、角色、流程）；工具面由开放配置决定。
-        let spec = self.decls.spec_of(kind).ok_or_else(|| {
-            format!(
-                "会话类型表里没有「{}」这个类型（systools/profiles.yaml）",
-                kind
-            )
-        })?;
-        // 名单与形态无关：用户在向导里选了代理形制也照样算数（与普通会话同一把尺子、同样落成具体名单）。
-        let doc_list = match docs {
-            Some(list) => {
-                crate::units::business::catalog::registry::api::validate_context_list(list)
-                    .map_err(|e| format!("创建被拒：{}", e))?;
-                list.to_vec()
-            }
-            None => registry.app_settings().context_docs,
-        };
-        let mut meta = SessionMeta {
-            multi_nodes: None,
-            usage_totals: Default::default(),
-            context_docs: doc_list,
-            name: name.to_string(),
-            spec,
-            delegate: false,
-            modules: Vec::new(),
-            task: None,
-            ts: crate::kernel::api::procs::unix_seconds(),
-            agents: Vec::new(),
-            sandbox: sandbox.clone(),
-            facts,
-            access: Default::default(),
-            permission: crate::units::pure::permission::api::PermissionOverride {
-                ceiling: profile.map(|p| crate::units::pure::permission::api::PermissionLayer {
-                    profile: Some(p),
-                }),
-                narrowing: None,
-            },
-            parent: None,
-            node: None,
-            delegation: Some(Delegation { granted_at }),
-            thinking: None,
-            workspace: place.decl.clone(),
-            worktree,
-            run: RunState::Active,
-        };
-        // 代理会话与普通会话同一把尺子：生效档为联网时，所选策略必须声明具备出站能力。
-        let effective = turn.permissions_for(&meta)?;
-        ensure_online_allowed(&self.policies, &meta.sandbox, effective.profile)?;
-        meta.access = self
-            .policies
-            .access(&meta.sandbox, &meta.facts, &effective)?;
-        // 代理会话自己就是一整棵树（没有子会话）：树名 = 工作名。
-        let first_tree = self
-            .workspace
-            .trees(&place.decl.id)
-            .map(|t| t.is_empty())
-            .unwrap_or(false);
-        self.workspace
-            .ensure_layout(&place.decl.id, name, &[PROXY_PRIVATE_DIR.to_string()])?;
-        if first_tree
-            && place.top.root.is_some()
-            && let Some(policy) = self.bench_policies.get(
-                crate::units::business::workbench::api::policy_for_worktree(meta.worktree),
-            )
-            && let Err(e) = policy.import_root(name, crate::kernel::api::procs::unix_seconds())
-        {
-            self.log.warn(
-                "session_ops::create_proxy",
-                &format!("工作区初始导入失败：{}", e),
-            );
-        }
-        // 树目录与工作区都是这次建出来的一半成品：装配或落盘失败就撤干净，别留一个空树占着工作区。
-        let done = (|| -> Result<(Session, Vec<SessionEvent>), String> {
-            let mut session = turn.build_proxy(&meta, registry, probe)?;
-            let mut events = Vec::new();
-            // 约定文档先落历史头部，再记授予——注入行要排在会话最前面。
-            events.extend(inject_context_docs(
-                self.workspace.as_ref(),
-                self.log.as_ref(),
-                &mut session,
-                &meta,
-            ));
-            // 授予事实既是 meta 的 `delegation`（可重建），也留一条**可回放记录**：
-            // 打开这条会话的人应当看得见"决定权是整块交出去的"，而不是只能去读 meta。
-            events.extend(
-                session.note_notice("[授予] 用户选定了代理形态——决定权整块交给核心（全权）。"),
-            );
-            Ok((Session::Single(session), events))
-        })();
-        let (session, mut events) = match done {
-            Ok(v) => v,
-            Err(e) => {
-                let d = Discard {
-                    workspace: place.decl.id.clone(),
-                    tree: name.to_string(),
-                    agents: vec![PROXY_PRIVATE_DIR.to_string()],
-                    created: place.created,
-                };
-                for w in d.run(self.workspace.as_ref()) {
-                    self.log.warn("session_ops::create_proxy", &w);
-                }
-                return Err(e);
-            }
-        };
-        if let Err(e) = self.history.create(&meta) {
-            let d = Discard {
-                workspace: place.decl.id.clone(),
-                tree: name.to_string(),
-                agents: vec![PROXY_PRIVATE_DIR.to_string()],
-                created: place.created,
-            };
-            for w in d.run(self.workspace.as_ref()) {
-                self.log.warn("session_ops::create_proxy", &w);
-            }
-            return Err(e);
-        }
-        turn.put(name.to_string(), session);
-        self.record_events(name, &mut events);
-        Ok((name.to_string(), events))
-    }
-}
+
 
 /// 目的：按 `meta.context_docs` 把约定文档读出来注入会话历史头部，返回要落盘与外送的行事件。
 /// 约束：文件不在就跳过（用户删了就是没有，不该因此让建会话失败）；解不出 UTF-8 的按二进制跳过；

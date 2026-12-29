@@ -144,7 +144,6 @@ fn history_merge_is_the_transcript_plus_the_bus_tail_without_repeats() {
 #[test]
 fn history_merge_counts_transcript_lines_not_whole_event_groups() {
     use crate::units::business::runtime::api::Handle;
-    use crate::units::business::session_model::api::PROXY;
     use crate::units::business::session_ops::api::SessionSpec;
     use crate::units::pure::exec_model::api::Side;
 
@@ -159,10 +158,16 @@ fn history_merge_counts_transcript_lines_not_whole_event_groups() {
         context_docs: Some(vec!["AGENTS.md".to_string()]),
         worktree: true,
         name: "w-merge-lines".to_string(),
-        kind: PROXY.to_string(),
-        agents: Vec::new(),
+        agent: None,
+        tools: None,
+        agents: vec![crate::units::pure::registry_model::api::AgentMeta {
+            name: "a".to_string(),
+            transient: true,
+            modules: Vec::new(),
+            model: None,
+            chara: String::new(),
+        }],
         task: None,
-        delegate: false,
         permission: None,
         sandbox: super::super::builders::decl_of(Side::Host, None),
         workspace: None,
@@ -188,8 +193,8 @@ fn history_merge_counts_transcript_lines_not_whole_event_groups() {
     }
     assert_eq!(
         line_ids,
-        vec![0, 1],
-        "约定文档行与授予行经过盘上 + 尾巴合流后只能各出现一次：{line_ids:?}"
+        vec![0],
+        "约定文档行经过盘上 + 尾巴合流后只能出现一次：{line_ids:?}"
     );
 }
 

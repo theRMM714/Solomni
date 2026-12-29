@@ -85,7 +85,7 @@ async function activateFlow() {
 }
 
 function applyActivation(s, v) {
-  s.kind = v.kind || s.kind;
+  s.agent = v.agent || s.agent;
   s.run = v.run || s.run || 'active';
   s.running = !!v.running;
   s.running_known = true;

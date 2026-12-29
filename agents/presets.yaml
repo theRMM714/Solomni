@@ -1,0 +1,15 @@
+# 内置 agent 预设（随包只读）：标准与代理。
+# id = CLI / 落盘用；tools = 该预设的工具面；base = 用户 agent 继承的内置预设。
+# 内置预设不可改、不可删；用户 agent 写在 data/.home/agents.yaml。
+base: standard
+presets:
+  - id: standard
+    name: 标准
+    note: 标准工作 agent（默认）。
+    tools: [shell, multi_node, filetools_read, filetools_list, filetools_grep, filetools_diff, filetools_write, filetools_edit, filetools_patch, filetools_delete, filetools_move, tool_search, tool_help, tool_call]
+
+  - id: proxy
+    name: 代理
+    note: 带会话工具的核心代理。
+    chara: 你是这条工作的核心代理：可以创建、观察、转达与控制子会话，把决定权用在推进工作上。
+    tools: [shell, catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session, multi_node, filetools_read, filetools_list, filetools_grep, filetools_diff, filetools_write, filetools_edit, filetools_patch, filetools_delete, filetools_move, tool_search, tool_help, tool_call]

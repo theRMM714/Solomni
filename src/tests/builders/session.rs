@@ -108,7 +108,6 @@ pub(crate) fn member_with_tools(
         tools: Some(MemberTools {
             face: crate::units::business::agentloop::api::ToolFace {
                 mode: crate::units::pure::registry_model::api::ToolMode::Envelope,
-                kind: "single".to_string(),
                 modules,
                 bench: test_sandbox("m0", &[]),
                 tools_this_turn: test_prompts()
@@ -168,12 +167,21 @@ pub(crate) fn agent_meta(name: &str, modules: &[&str], model: Option<&str>) -> A
     }
 }
 
-/// 目的：按会话类型表造一份落盘声明（夹具与产品同一条路：会议类型自带流程、代理类型坐核心席）。
-/// 参数：`kind` = 会话类型 id；表里没有就退回一个没有流程的单 agent 声明。
+/// 目的：造一份落盘工具面：`proxy` 夹具带会话工具，其余用标准基座（普通 agent 会话）。
 pub(crate) fn seeded_spec(kind: &str) -> ServiceSpec {
-    crate::tests::doubles::test_decls()
-        .spec_of(kind)
-        .unwrap_or_else(|| ServiceSpec::plain(kind, kind))
+    if kind == "proxy" {
+        use crate::units::business::proxy::domain::proxy::{CATALOG, CONTROL, CREATE, MESSAGES, OBSERVE, SEND};
+        ServiceSpec::with_tools(vec![
+            CATALOG.to_string(),
+            CREATE.to_string(),
+            SEND.to_string(),
+            OBSERVE.to_string(),
+            CONTROL.to_string(),
+            MESSAGES.to_string(),
+        ])
+    } else {
+        ServiceSpec::default()
+    }
 }
 
 /// 目的：直接把一份 meta 放进内存历史（模拟"重启后从盘上读回该会话"）。
@@ -191,7 +199,6 @@ pub(crate) fn seed_session(
         usage_totals: Default::default(),
         name: name.to_string(),
         spec: seeded_spec(kind),
-        delegate: false,
         modules: agents.iter().flat_map(|a| a.modules.clone()).collect(),
         task: None,
         ts: 1,
@@ -202,7 +209,6 @@ pub(crate) fn seed_session(
         permission: Default::default(),
         parent: None,
         node: None,
-        delegation: None,
         thinking: None,
         run: RunState::Active,
         worktree: true,

@@ -5,8 +5,6 @@
 
 use super::builders::*;
 use super::prelude::*;
-use crate::units::business::session_model::api::SINGLE;
-
 #[test]
 pub(crate) fn settings_resolves_model_to_channel() {
     let mut s = Settings::default();
@@ -196,10 +194,19 @@ pub(crate) fn agent_crud_and_work_with_agents() {
         "  严谨的资料整理者  ",
     )
     .unwrap();
-    assert_eq!(core.registry().agent_views().len(), 1);
-    assert_eq!(core.registry().agent_views()[0].modules.len(), 2);
+    let views = core.registry().agent_views();
+    assert!(
+        views.iter().any(|v| v.name == "standard" && v.builtin),
+        "内置 standard 预设在列表里"
+    );
+    assert!(
+        views.iter().any(|v| v.name == "proxy" && v.builtin),
+        "内置 proxy 预设在列表里"
+    );
+    let user = views.iter().find(|v| v.name == "调研").expect("用户 agent");
+    assert_eq!(user.modules.len(), 2);
     assert_eq!(
-        core.registry().agent_views()[0].chara,
+        user.chara,
         "严谨的资料整理者",
         "人设随登记处保存，首尾空白去掉"
     );
@@ -209,7 +216,8 @@ pub(crate) fn agent_crud_and_work_with_agents() {
         context_docs: None,
         worktree: true,
         name: "w".to_string(),
-        kind: SINGLE.to_string(),
+        agent: None,
+        tools: None,
         agents: vec![AgentMeta {
             name: "调研".to_string(),
             transient: false,
@@ -218,7 +226,6 @@ pub(crate) fn agent_crud_and_work_with_agents() {
             chara: "严谨的资料整理者".to_string(),
         }],
         task: None,
-        delegate: false,
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
@@ -235,7 +242,12 @@ pub(crate) fn agent_crud_and_work_with_agents() {
     );
 
     assert!(core.registry_mut().agent_remove("调研").unwrap());
-    assert!(core.registry().agent_views().is_empty());
+    let views = core.registry().agent_views();
+    assert!(!views.iter().any(|v| v.name == "调研"));
+    assert!(
+        views.iter().all(|v| v.builtin),
+        "移除用户 agent 后只剩内置预设：{views:?}"
+    );
 }
 
 // ---------- 模块清单（内存来源） ----------

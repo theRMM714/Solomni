@@ -85,28 +85,10 @@ impl Core {
         } else {
             Vec::new()
         };
-        // 能建哪些会话类型只看类型表：只把 `agent_visible` 的给模型（别的名字当作不存在）。
-        let kinds = if scope.covers_types() {
-            self.session_ops
-                .session_types()
-                .into_iter()
-                .filter(|t| t.agent_visible)
-                .map(|t| d::KindFact {
-                    id: t.kind,
-                    name: t.name,
-                    hint: t.hint,
-                    needs_task: t.needs_task,
-                    auto: !t.roster,
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
         Ok(d::Catalog {
             agents,
             modules,
             models,
-            kinds,
         })
     }
 
@@ -200,14 +182,6 @@ impl Core {
         })
     }
 
-    /// 目的：一个会话的声明：落盘 meta 是唯一真相；取不到（无此会话）就是 None。
-    pub(crate) fn session_spec(
-        &self,
-        sid: &str,
-    ) -> Option<crate::units::business::session_model::api::ServiceSpec> {
-        self.lifecycle.history_open(sid).ok().map(|(m, _)| m.spec)
-    }
-
     /// 目的：代理工具：控制里的**归档与恢复**（只做运行态的状态转移，不启动也不停止生成——
     ///  停止 / 继续要 JobRegistry 与唤醒，只有句柄拿得到，见 `ProxyBridge::control`）。
     ///  可回放记录也由句柄那一侧写（它才推得到事件台）。
@@ -263,10 +237,10 @@ impl Core {
         })
     }
 
-    /// 目的：测试专用：造一条代理父会话（不经动作表），档位取缺省。
+    /// 目的：测试专用：造一条带代理工具的普通 agent 会话（根 agent 为内置 `proxy`）。
     #[cfg(test)]
-    pub fn create_proxy(&mut self, name: &str, granted_at: i64) -> Result<String, String> {
-        self.create_proxy_with_profile(name, granted_at, None)
+    pub fn create_proxy(&mut self, name: &str, _granted_at: i64) -> Result<String, String> {
+        self.create_proxy_with_profile(name, _granted_at, None)
     }
 
     /// 目的：测试专用：造一条代理父会话并指定授权档位（要验档位与策略能力冲突时用）。
@@ -274,31 +248,23 @@ impl Core {
     pub fn create_proxy_with_profile(
         &mut self,
         name: &str,
-        granted_at: i64,
+        _granted_at: i64,
         profile: Option<crate::units::pure::permission::api::ProfileId>,
     ) -> Result<String, String> {
-        let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
-        let place = self
-            .session_ops
-            .open_place(name, true, None, &sandbox, self.probe.as_ref())?;
-        self.session_ops
-            .create_proxy_with_facts(
-                &mut self.turn,
-                self.registry.as_ref(),
-                self.probe.as_ref(),
-                place,
-                crate::units::business::session_ops::api::ProxySeed {
-                    name,
-                    kind: crate::units::business::session_model::api::PROXY,
-                    granted_at,
-                    sandbox,
-                    profile,
-                    // 核心自建的代理子工作没有那一屏选择：名单取登记处默认（与 agent 名单同一口径）。
-                    docs: None,
-                    worktree: true,
-                },
-            )
-            .map(|(sid, _)| sid)
+        let spec = crate::units::business::session_ops::api::SessionSpec {
+            name: name.to_string(),
+            agent: Some("proxy".to_string()),
+            tools: None,
+            agents: Vec::new(),
+            task: None,
+            sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
+            permission: profile,
+            workspace: None,
+            root: None,
+            worktree: true,
+            context_docs: None,
+        };
+        self.create_work(spec).map(|o| o.sid)
     }
 }
 
@@ -432,7 +398,7 @@ impl crate::units::business::proxy::api::ProxyHost for ProxyBridge {
         let caller = crate::units::business::runtime::api::Caller::Role {
             role: "proxy".to_string(),
             work: spec.parent.clone().unwrap_or_default(),
-            agent: SPEAKER.to_string(),
+            agent: "proxy".to_string(),
         };
         handle.create_session_call(&caller, spec)
     }
@@ -472,7 +438,7 @@ impl crate::units::business::proxy::api::ProxyHost for ProxyBridge {
         let caller = crate::units::business::runtime::api::Caller::Role {
             role: "proxy".to_string(),
             work: session.to_string(),
-            agent: SPEAKER.to_string(),
+            agent: "proxy".to_string(),
         };
         let state = handle.control_session_call(&caller, session, action, reason)?;
         Ok(d::ControlState {
@@ -522,18 +488,8 @@ impl Handle {
             Some(tools) => tools.face.allowed.clone(),
             None => Vec::new(),
         };
-        let granted = {
-            let sid = sid.to_string();
-            self.call(move |core| {
-                Ok(core
-                    .lifecycle
-                    .history_open(&sid)?
-                    .0
-                    .delegation
-                    .map(|d| d.granted_at))
-            })?
-        };
-        let grant = granted.map(|_| dp::Grant {
+        // 这一席的工具面里带代理工具，本身就说明它是带会话工具的代理 agent；授权按这套工具面给。
+        let grant = Some(dp::Grant {
             tools: face,
             ..Default::default()
         });

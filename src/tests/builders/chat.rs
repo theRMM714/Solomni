@@ -259,7 +259,6 @@ pub(crate) fn native_member(
         tools: Some(MemberTools {
             face: crate::units::business::agentloop::api::ToolFace {
                 mode: crate::units::pure::registry_model::api::ToolMode::Standard,
-                kind: "single".to_string(),
                 modules,
                 bench: sb.clone(),
                 tools_this_turn: test_prompts()
@@ -380,6 +379,5 @@ pub(crate) fn native_core(
         crate::tests::doubles::test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        crate::tests::doubles::test_decls(),
     )
 }

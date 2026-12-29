@@ -3,7 +3,6 @@
 //! 不管：词法与参数校验（已由 `Op` 派生）、业务规则（各单元）、终端渲染（`commands` / `flows` 继续负责）。
 //! 联动：`shell` 在 `Op` 校验后按 id 查表；`commands` / `flows` 提供具体实现；契约在 `solomni-cli`。
 
-use super::flows::{proxy_flow, single_flow};
 use super::shell;
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::CliActionHost;
@@ -16,8 +15,6 @@ use solomni_cli::{HandlerRegistry, Outcome};
 pub(crate) struct CliContext {
     pub(super) faces: Faces,
     pub(super) opts: shell::Opts,
-    /// 目的：组合根构造并注入的固定 handler 表（会话流里递归输入仍查同一份）。
-    pub(super) handlers: &'static CoreRegistry,
 }
 
 impl crate::units::business::runtime::api::CliActionHost for CliContext {
@@ -94,25 +91,6 @@ impl crate::units::business::runtime::api::CliCommandHost for CliContext {
 
 pub(crate) type CoreRegistry = HandlerRegistry<CliContext, dyn System>;
 
-/// 目的：会话流命令的 UI handler（单 agent / 协作 / 代理）——交互全在终端，组合根把它们绑进注册表。
-pub(crate) fn single_handler(
-    ctx: &CliContext,
-    system: &(dyn System + 'static),
-    _op: &Op,
-    args: &Value,
-) -> Outcome {
-    single_flow(&ctx.faces, system, args, &ctx.opts, ctx.handlers)
-}
-
-pub(crate) fn proxy_handler(
-    ctx: &CliContext,
-    system: &(dyn System + 'static),
-    _op: &Op,
-    _args: &Value,
-) -> Outcome {
-    proxy_flow(&ctx.faces, system, None, &ctx.opts, ctx.handlers)
-}
-
 /// 目的：模块清单命令（Ui executor）的呈现 handler：列表渲染用 view 的同一份文本。
 pub(crate) fn modules_handler(
     ctx: &CliContext,
@@ -163,29 +141,6 @@ pub(crate) fn exit_handler(
     } else {
         Outcome::Done(0)
     }
-}
-
-/// 目的：`create_session --mode` 的 TUI 交互快捷入口：按 mode 转对应会话流；没有 mode 时按普通动作执行。
-pub(crate) fn create_session_handler(
-    ctx: &CliContext,
-    system: &(dyn System + 'static),
-    op: &Op,
-    args: &Value,
-) -> Outcome {
-    if let Some(mode) = args.get("mode").and_then(Value::as_str) {
-        return match mode {
-            "single" => single_flow(&ctx.faces, system, args, &ctx.opts, ctx.handlers),
-            "proxy" => proxy_flow(&ctx.faces, system, None, &ctx.opts, ctx.handlers),
-            other => {
-                ctx.emit_line(&format!(
-                    "[用法] --mode 只认 single / proxy（收到 {}）",
-                    other
-                ));
-                Outcome::Done(2)
-            }
-        };
-    }
-    crate::units::business::runtime::api::cli_action_handler(ctx, op, args)
 }
 
 /// 目的：filetools 命令的终端 handler：统一 schema 已校验参数，这里只把结果按文本或 JSON 交回终端。

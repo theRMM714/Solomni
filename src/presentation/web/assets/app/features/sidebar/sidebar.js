@@ -415,7 +415,7 @@ function branch(parent, into, by, accept) {
       const recorded = (h.sandbox && h.sandbox.policy) || '';
       const liveView = state.views.get(h.name);
       // 归属由外层的「工作区」段表达，行里只留类型与不可用原因（子会话沿树继承，不重复标）。
-      mode.textContent = app.typeLabel(h.kind) +
+      mode.textContent = app.typeLabel(h.agent) +
         (liveView && liveView.sandbox_ready === false ? '·执行环境不可用' + (recorded ? '（' + recorded + '）' : '') : '') +
         (h.workspace_missing ? '·工作区不存在' : '');
       const pencil = ui.iconButton({ icon: 'pencil', label: '会话操作', tip: '', cls: 'hpen' });
@@ -472,7 +472,7 @@ function archivedRow(it) {
   const name = doc.createElement('span');
   name.className = 'hname'; name.textContent = it.name;
   const mode = doc.createElement('span'); mode.className = 'hmode';
-  mode.textContent = '·已归档 ' + app.typeLabel(it.kind);
+  mode.textContent = '·已归档 ' + app.typeLabel(it.agent);
   const pencil = ui.iconButton({ icon: 'pencil', label: '会话操作', tip: '', cls: 'hpen' });
   pencil.onclick = (e) => { e.stopPropagation(); ui.menu(pencil, historyMenu(it)); };
   row.appendChild(lampDot('archived'));
@@ -539,7 +539,7 @@ async function openHistory(name) {
   try {
     const r = await api('GET', '/api/history/' + encodeURIComponent(name));
     const s = {
-      sid: name, kind: (r.meta && r.meta.kind) || '', title: name,
+      sid: name, agent: (r.meta && r.meta.agents && r.meta.agents[0] && r.meta.agents[0].name) || '', title: name,
       parent: (r.meta && r.meta.parent) || null,
       // 历史回放同样按工作台能力位画行内动作（回档/恢复留档）：视图由 /api/state 给。
       capabilities: sessionCapabilities(state.views && state.views.get(name)),

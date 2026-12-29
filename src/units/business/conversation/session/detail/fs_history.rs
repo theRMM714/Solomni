@@ -118,9 +118,11 @@ impl FsHistory {
             .unwrap_or(false);
         Some(HistoryView {
             name: meta.name,
-            kind: meta.spec.kind.clone(),
-            flows: false,
-            auto: meta.spec.is_proxy_spec(),
+            agent: meta
+                .agents
+                .first()
+                .map(|a| a.name.clone())
+                .unwrap_or_default(),
             ts: meta.ts,
             done,
             // 执行环境来自 meta 的 sandbox 段：列表视图据此提示"环境已变"，不拦打开。

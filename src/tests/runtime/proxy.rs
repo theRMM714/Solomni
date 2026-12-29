@@ -9,7 +9,7 @@ use crate::tests::builders::decl_of;
 
 use crate::units::business::proxy::api as d;
 use crate::units::business::proxy::api::ProxyTools;
-use crate::units::business::session_model::api::{PROXY, SINGLE};
+
 
 fn rig() -> (Arc<FakeProxyHost>, ProxyTools) {
     let host = Arc::new(FakeProxyHost::new());
@@ -69,7 +69,7 @@ pub(crate) fn without_a_grant_nothing_reaches_the_host() {
         (d::CATALOG, r#"{"scope":"all"}"#),
         (
             d::CREATE,
-            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r1"}"#,
+            r#"{"agents":[{"name":"x","modules":["m1"]}],"task":"做事","request_id":"r1"}"#,
         ),
         (
             d::SEND,
@@ -109,7 +109,7 @@ pub(crate) fn grant_scope_expiry_and_bounds_are_enforced() {
     let out = tools.call(
         &c,
         d::CREATE,
-        r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r1"}"#,
+        r#"{"agents":[{"name":"x","modules":["m1"]}],"task":"做事","request_id":"r1"}"#,
     );
     assert!(
         !out.ok && out.output.contains("不包含这个工具"),
@@ -135,7 +135,7 @@ pub(crate) fn grant_scope_expiry_and_bounds_are_enforced() {
     let out = tools.call(
         &model_scoped,
         d::CREATE,
-        r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"],"model":"other"}],"task":"做事","request_id":"r2"}"#,
+        r#"{"agents":[{"name":"x","modules":["m1"],"model":"other"}],"task":"做事","request_id":"r2"}"#,
     );
     assert!(
         !out.ok && out.output.contains("不覆盖这个模型"),
@@ -166,7 +166,7 @@ pub(crate) fn grant_scope_expiry_and_bounds_are_enforced() {
 pub(crate) fn create_session_validates_then_creates_once() {
     let (host, mut tools) = rig();
     let c = ctx(Some(full_grant()));
-    let args = r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"],"model":"gpt"}],"task":"做事","request_id":"r1"}"#;
+    let args = r#"{"agents":[{"name":"x","modules":["m1"],"model":"gpt"}],"task":"做事","request_id":"r1"}"#;
     let out = tools.call(&c, d::CREATE, args);
     assert!(out.ok, "{}", out.output);
     assert!(out.output.contains("work-r1"), "{}", out.output);
@@ -182,28 +182,28 @@ pub(crate) fn create_session_validates_then_creates_once() {
 
     for (bad, why) in [
         (
-            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["nope"]}],"task":"做事","request_id":"b1"}"#,
+            r#"{"agents":[{"name":"x","modules":["nope"]}],"task":"做事","request_id":"b1"}"#,
             "无此模块",
         ),
         (
-            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"nope"}],"task":"做事","request_id":"b5"}"#,
-            "不在登记处",
+            r#"{"agents":[{"ref":"nope"}],"task":"做事","request_id":"b5"}"#,
+            "不接受 ref",
         ),
         (
-            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"a/b","modules":["m1"]}],"task":"做事","request_id":"b6"}"#,
+            r#"{"agents":[{"name":"a/b","modules":["m1"]}],"task":"做事","request_id":"b6"}"#,
             "名字不合法",
         ),
         (
-            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"],"extra":1}],"task":"做事","request_id":"b7"}"#,
+            r#"{"agents":[{"name":"x","modules":["m1"],"extra":1}],"task":"做事","request_id":"b7"}"#,
             "不认识的键",
         ),
         (
-            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"]}],"request_id":"b8"}"#,
+            r#"{"agents":[{"name":"x","modules":["m1"]}],"request_id":"b8"}"#,
             "task",
         ),
         (
-            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"]}],"task":"做事","request_id":"b10","permission":"full"}"#,
-            "未知权限档位",
+            r#"{"agents":[{"name":"x","modules":["m1"]}],"task":"做事","request_id":"b10","permission":"full"}"#,
+            "没有参数 permission",
         ),
     ] {
         let out = tools.call(&c, d::CREATE, bad);
@@ -222,7 +222,7 @@ pub(crate) fn create_session_validates_then_creates_once() {
     let out = tools.call(
         &c,
         d::CREATE,
-        r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r9"}"#,
+        r#"{"agents":[{"name":"x","modules":["m1"]}],"task":"做事","request_id":"r9"}"#,
     );
     assert!(!out.ok && out.output.contains("磁盘满"), "{}", out.output);
     assert_eq!(host.created().len(), 1);
@@ -230,7 +230,7 @@ pub(crate) fn create_session_validates_then_creates_once() {
     let out = tools.call(
         &c,
         d::CREATE,
-        r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r9"}"#,
+        r#"{"agents":[{"name":"x","modules":["m1"]}],"task":"做事","request_id":"r9"}"#,
     );
     assert!(out.ok, "失败不记账，重放要再试：{}", out.output);
     assert_eq!(host.created().len(), 2);
@@ -410,8 +410,11 @@ pub(crate) fn the_proxy_session_runs_a_turn_through_the_generic_loop() {
     faces.turn.say(&sid, "开始", Output::Final).expect("跑一轮");
 
     let (meta, events) = faces.history.open(&sid).expect("打开代理会话");
-    assert_eq!(meta.spec.kind, PROXY);
-    assert!(meta.delegation.is_some(), "代理会话带全权委托");
+    assert_eq!(meta.agents[0].name, "proxy");
+    assert!(
+        meta.spec.tools.iter().any(|t| t == "create_session"),
+        "代理 agent 的工具面带会话工具"
+    );
     let text = serde_json::to_string(&events).expect("转录");
     assert!(
         text.contains("catalog_agents"),
@@ -518,7 +521,8 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
         .call(|core| {
             let spec = d::NewSession {
                 context_docs: None,
-                kind: SINGLE.to_string(),
+                agent: None,
+                tools: None,
                 agents: vec![AgentMeta {
                     name: "c1".to_string(),
                     transient: true,
@@ -592,12 +596,12 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
         .expect("问身份")
         .expect("代理会话在表里");
     assert!(
-        identity.contains("你是核心代理"),
-        "代理提示词段没进去：{}",
+        identity.contains("你是这条工作的核心代理"),
+        "代理预设人设没进去：{}",
         identity
     );
     assert!(
-        !identity.contains("派完活就让出回合"),
+        !identity.contains("带会话工具时怎么运转"),
         "机制说明是回合事实，随工具清单一同注入（L1），不该进身份块（L0）：{}",
         identity
     );
@@ -623,17 +627,17 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
     assert!(plain.contains("w-role-plain"), "{}", plain);
     assert!(!plain.contains("工具调用约定："), "{}", plain);
     assert!(
-        !plain.contains("你是核心代理"),
-        "普通会话不该有代理席：{}",
+        !plain.contains("核心代理"),
+        "普通会话不该有代理预设人设：{}",
         plain
     );
     // 机制说明进入稳定前缀的「工具使用说明」块，两份身份块里都不该有它；
     // 按会话类别取哪一份由 MemberTools::tool_usage_block 判，另有面级用例覆盖。
-    assert!(!plain.contains("单 agent 工作"), "{}", plain);
-    assert!(!plain.contains("派完活就让出回合"), "{}", plain);
+    assert!(!plain.contains("这个系统怎么运转"), "{}", plain);
+    assert!(!plain.contains("带会话工具时怎么运转"), "{}", plain);
 }
 
-/// 目的：用户入口的第三人形态：`create_work(PROXY)` 建出**代理会话**——
+/// 目的：用户入口的第三人形态：`create_work("proxy")` 建出**代理会话**——
 ///   没有名单、带全权委托、运行态正常；名单 / 需求与形态不符时整条拒绝、不留半成品。
 #[test]
 pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
@@ -642,10 +646,10 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
         context_docs: None,
         worktree: true,
         name: "w-user-proxy".to_string(),
-        kind: PROXY.to_string(),
+        agent: Some("proxy".to_string()),
+        tools: None,
         agents: Vec::new(),
         task: None,
-        delegate: false,
         permission: None,
         sandbox: decl_of(Side::Host, None),
         workspace: None,
@@ -655,11 +659,14 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
         .session_ops
         .create_work(spec.clone())
         .expect("建代理会话");
-    assert!(opened.agents.is_empty(), "代理会话没有名单");
+    assert_eq!(opened.agents, vec!["proxy".to_string()], "代理就是普通 agent");
     let (meta, _) = faces.history.open(&opened.sid).expect("落盘");
-    assert_eq!(meta.spec.kind, PROXY);
-    assert!(meta.delegation.is_some(), "选代理形态 = 授予全权");
-    assert!(meta.agents.is_empty() && meta.parent.is_none());
+    assert_eq!(meta.agents[0].name, "proxy");
+    assert!(
+        meta.spec.tools.iter().any(|t| t == "create_session"),
+        "选代理预设 = 带会话工具面"
+    );
+    assert!(meta.parent.is_none());
     assert_eq!(meta.run, RunState::Active);
     // 代理会话在表里、身份是 proxy 面（与 create_proxy 同一条装配）。
     let identity = handle
@@ -669,7 +676,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
         })
         .expect("问身份")
         .expect("代理会话在表里");
-    assert!(identity.contains("你是核心代理"), "{}", identity);
+    assert!(identity.contains("你是这条工作的核心代理"), "{}", identity);
     // 读模型：形态与运行态都如实给出（前端据此渲染代理会话、标出暂停 / 关闭）。
     let views = faces
         .session_ops
@@ -679,11 +686,11 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
         .iter()
         .find(|v| v.sid == opened.sid)
         .expect("代理会话在列表里");
-    assert_eq!(v.kind, PROXY);
+    assert_eq!(v.agent, "proxy");
     assert_eq!(v.run, "active");
     assert!(!v.can_update_task, "代理会话没有本次需求");
 
-    // 与形态不符的载荷：整条拒绝，不留半成品。
+    // 已存 agent 与内联临时 agent 只能二选一：混给就整条拒绝，不留半成品。
     let mut bad = spec.clone();
     bad.name = "w-user-proxy-2".to_string();
     bad.agents = vec![crate::units::pure::registry_model::api::AgentMeta {
@@ -698,7 +705,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
             .session_ops
             .create_work(bad)
             .unwrap_err()
-            .contains("不接受 agent 名单")
+            .contains("只能二选一")
     );
     assert!(
         faces.history.open("w-user-proxy-2").is_err(),
@@ -743,10 +750,9 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     use crate::units::business::turn::turn::api::Output;
     use crate::units::business::vm::api::{VmTools, vm_policy};
     let shell = r#"{"type":"tool","name":"shell","args":{"command":"echo hi"}}"#;
-    let gateway: Arc<dyn ChatGateway + Send + Sync> = Arc::new(gw(
-        BTreeMap::new(),
-        vec![shell.to_string(), "好".to_string()],
-    ));
+    let mut member = BTreeMap::new();
+    member.insert("proxy".to_string(), vec![shell.to_string(), "好".to_string()]);
+    let gateway: Arc<dyn ChatGateway + Send + Sync> = Arc::new(gw(member, vec![]));
     let llm = test_llm(
         Arc::clone(&gateway),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
@@ -793,7 +799,6 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
         test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
     );
     let handle = Handle::spawn(core).expect("起核心线程");
     let faces = Faces::from_handle(&handle);
@@ -802,10 +807,10 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
         context_docs: None,
         worktree: true,
         name: "w-proxy-vm-shell".to_string(),
-        kind: PROXY.to_string(),
+        agent: Some("proxy".to_string()),
+        tools: None,
         agents: Vec::new(),
         task: None,
-        delegate: false,
         permission: None,
         sandbox: decl_of(Side::Guest, Some(&guest)),
         workspace: None,
@@ -865,10 +870,10 @@ pub(crate) fn proxy_session_exposes_context_usage() {
         context_docs: None,
         worktree: true,
         name: "w-proxy-ctx".to_string(),
-        kind: PROXY.to_string(),
+        agent: Some("proxy".to_string()),
+        tools: None,
         agents: Vec::new(),
         task: None,
-        delegate: false,
         permission: None,
         sandbox: decl_of(Side::Host, None),
         workspace: None,
@@ -915,7 +920,8 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
             move |core| {
                 let spec = d::NewSession {
                     context_docs: None,
-                    kind: SINGLE.to_string(),
+                    agent: None,
+                    tools: None,
                     agents: vec![AgentMeta {
                         name: "a".to_string(),
                         transient: true,
@@ -967,8 +973,9 @@ pub(crate) fn ai_created_child_inherits_root_context_docs() {
             let proxy = proxy.clone();
             move |core| {
                 let spec = d::NewSession {
-                    context_docs: Some(vec!["IGNORED.md".to_string()]),
-                    kind: SINGLE.to_string(),
+                    context_docs: None,
+                    agent: None,
+                    tools: None,
                     agents: vec![AgentMeta {
                         name: "a".to_string(),
                         transient: true,
@@ -1051,10 +1058,10 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reac
         context_docs: None,
         worktree: false,
         name: "w-online".to_string(),
-        kind: PROXY.to_string(),
+        agent: Some("proxy".to_string()),
+        tools: None,
         agents: Vec::new(),
         task: None,
-        delegate: false,
         permission: Some(ProfileId::Online),
         sandbox: crate::tests::builders::none_decl(),
         workspace: None,

@@ -17,7 +17,6 @@ use crate::units::business::prompt::api::Prompt;
 use crate::units::business::residents::api::ResidentOps;
 use crate::units::business::sandbox::api::Executor;
 use crate::units::business::sandbox::api::SandboxPolicies;
-use crate::units::business::session_model::api::SessionDecls;
 use crate::units::business::session_model::api::{SessionId, UsageTotals};
 use crate::units::business::tools::api::Tools;
 use crate::units::business::turn_state::api::History;
@@ -73,8 +72,6 @@ pub struct Turn {
     pub(crate) modules: Arc<dyn Modules + Send + Sync>,
     /// 目的：包管理面：重建会话时按档位取库根与基础包根。
     pub(crate) packages: Arc<dyn Packages + Send + Sync>,
-    /// 目的：会话形状的声明表（组合根注入）：装配一席的工具面与授权策略按它取当前段的声明。
-    pub(crate) decls: Arc<SessionDecls>,
 }
 
 /// 目的：`Turn` 的构造与取用。
@@ -101,7 +98,6 @@ impl Turn {
         history: Arc<dyn History + Send + Sync>,
         modules: Arc<dyn Modules + Send + Sync>,
         packages: Arc<dyn Packages + Send + Sync>,
-        decls: Arc<SessionDecls>,
     ) -> Turn {
         Turn {
             state: TurnState::new(),
@@ -123,7 +119,6 @@ impl Turn {
             history,
             modules,
             packages,
-            decls,
         }
     }
 

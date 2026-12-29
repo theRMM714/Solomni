@@ -5,7 +5,6 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::SINGLE;
 /// 目的：**改形态不必重建会话**：会话里存的是**参数**（`SessionParams`），身份块每次调用现渲染。
 ///   判据：同一个会话（没被重建）在建好之后，把登记处里的形态探测成 native——
 ///   下一回合的请求已经换了一套调用约定，而对话（此前说过的话）一条没丢。
@@ -24,7 +23,7 @@ pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
         Arc::clone(&hist),
         Arc::clone(&io),
     );
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -546,7 +545,8 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
             context_docs: None,
             worktree: true,
             name: "w".to_string(),
-            kind: SINGLE.to_string(),
+            agent: None,
+        tools: None,
             agents: vec![AgentMeta {
                 name: "a".to_string(),
                 transient: true,
@@ -555,7 +555,6 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
                 chara: String::new(),
             }],
             task: None,
-            delegate: false,
             permission: None,
             sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
             workspace: None,
@@ -712,7 +711,6 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     .map(|s| s.to_string())
     .collect();
     let face = assemble(FaceInput {
-        kind: "single",
         workspace_name: Some(sb.work_name.as_str()),
         mode_tools: &open,
         injected_tools: &[],
@@ -732,7 +730,6 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
         {
             let f = &mut tools.face;
             f.mode = mode;
-            f.kind = "single".to_string();
             f.allowed = face.allowed.clone();
             f.declared = declared_for(
                 mode,
@@ -805,7 +802,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             leaks
         );
         assert!(
-            usage.contains(tools.prompt.mechanism("single").trim()),
+            usage.contains(tools.prompt.mechanism(&tools.face.allowed).trim()),
             "{:?} 的使用说明块没有机制说明",
             mode
         );
@@ -851,33 +848,31 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     use crate::units::business::catalog::modules::api::ModuleManifest;
     use crate::units::business::residents::api::NoResidents;
     use crate::units::business::sandbox::api::GuestOs;
-    use crate::units::business::session_model::api::PROXY;
     use crate::units::pure::registry_model::api::ToolMode;
 
     struct Seat {
         label: String,
-        kind: String,
-        /// 这个类型是不是"整块交给核心代理"（身份用代理身份提示词段，不用 agent 身份）。
-        seat_system: bool,
+        tools: Vec<String>,
     }
-    let decls = test_decls();
-    // 座次由**真声明**派生：产品表改了，矩阵自动跟着变（不在这里另写一份类型表）。
-    let mut seats: Vec<Seat> = Vec::new();
-    for kind in [SINGLE, PROXY] {
-        let spec = decls.spec_of(kind).expect("产品自带的会话类型");
-        seats.push(Seat {
-            label: kind.to_string(),
-            kind: kind.to_string(),
-            seat_system: spec.auto,
-        });
-    }
-    assert!(
-        seats.len() >= 2,
-        "矩阵至少要覆盖单机 / 代理：{:?}",
-        seats.len()
-    );
-
     let product = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    // 座次由**内置预设**派生：产品表改了矩阵自动跟着变（不在这里另写一份工具面）。
+    let presets = crate::units::business::catalog::registry::detail::yaml_presets::YamlPresets::new(
+        assets_at(&product),
+    )
+    .load()
+    .expect("内置 agent 预设必须合法");
+    let seats = vec![
+        Seat {
+            label: "standard".to_string(),
+            tools: presets.base_tools(),
+        },
+        Seat {
+            label: "proxy".to_string(),
+            tools: presets.get("proxy").map(|p| p.tools.clone()).unwrap_or_default(),
+        },
+    ];
+    assert!(seats.len() >= 2, "矩阵至少要覆盖标准与代理两种工具面");
+
     // 模块取**产品自带的那一个**（真清单：能力摘要 + 工具用法 + 参数契约），不另造假的说明文本。
     let manifest_text =
         std::fs::read_to_string(product.join("modules").join("render").join("module.yaml"))
@@ -898,12 +893,6 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
         crate::units::business::versions::api::versioned_policy(Arc::clone(&work.versions));
     let plain = crate::units::business::versions::api::shared_policy(Arc::clone(&work.versions));
     let params = serde_json::Value::Null;
-    let open: Vec<String> = crate::presentation::cli::catalog::command_book()
-        .expect("命令簿可构建")
-        .toolbook()
-        .keys()
-        .cloned()
-        .collect();
     let mut cells = 0usize;
 
     for seat in &seats {
@@ -931,9 +920,8 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             Arc::clone(&versioned)
                         };
                         let face = assemble(FaceInput {
-                            kind: &seat.kind,
                             workspace_name: Some(sb.work_name.as_str()),
-                            mode_tools: &open,
+                            mode_tools: &seat.tools,
                             injected_tools: &[],
                             modules: &modules,
                             commands: crate::presentation::cli::catalog::command_book()
@@ -968,9 +956,6 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         p.tools_this_turn = face.allowed.clone();
                         if vm {
                             p.guest = Some(GuestOs::Linux);
-                        }
-                        if seat.seat_system {
-                            p.seat_system = Some(Segment::ProxySystem);
                         }
                         let identity = p.identity(&prompt, mode);
                         // ④ 环境块按**事实**说共享区：直写档不能说成只读主副本。
@@ -1024,7 +1009,6 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         {
                             let f = &mut tools.face;
                             f.mode = mode;
-                            f.kind = seat.kind.clone();
                             f.allowed = face.allowed.clone();
                             f.declared = declared_for(
                                 mode,
@@ -1097,7 +1081,6 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
     ];
     let injected = ["set_settings".to_string(), "ghost_injected".to_string()];
     let face = assemble(FaceInput {
-        kind: "single",
         workspace_name: None,
         mode_tools: &mode,
         injected_tools: &injected,
@@ -1122,7 +1105,6 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
     );
     let none: Vec<String> = Vec::new();
     let empty = assemble(FaceInput {
-        kind: "single",
         workspace_name: None,
         mode_tools: &none,
         injected_tools: &[],

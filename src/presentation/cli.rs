@@ -433,7 +433,7 @@ pub(crate) use crate::units::business::terminal::api::{Editor, Key, Step};
 pub(crate) use flows::eof_stop;
 #[cfg(test)]
 pub(crate) use gate::{
-    NO_AGENTS, SessionAsk, create_session_action, pick_agents, pick_option, spin_frames,
+    SessionAsk, create_session_action, pick_agents, pick_option, spin_frames,
     split_names, waiting_lines,
 };
 #[cfg(test)]

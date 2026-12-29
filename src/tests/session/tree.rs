@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{PROXY, SINGLE};
+
 use crate::units::business::transcript::api::Content;
 
 /// 目的：上下文「继续」只在后端判定有断点时出现——单 agent 末条是用户才有，末条是 AI 没有。
@@ -15,7 +15,7 @@ pub(crate) fn continue_hint_is_derived_from_the_session_state() {
     seed_session(
         &hist,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &["a"], None)],
         Default::default(),
     );
@@ -65,7 +65,7 @@ pub(crate) fn stopped_session_offers_enable_instead_of_continue() {
     seed_session(
         &hist,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &["a"], None)],
         Default::default(),
     );
@@ -123,7 +123,7 @@ pub(crate) fn archive_hides_dispatch_and_restore_brings_it_back() {
     seed_session(
         &hist,
         "w",
-        SINGLE,
+        "single",
         vec![agent_meta("a", &["a"], None)],
         Default::default(),
     );
@@ -366,7 +366,7 @@ pub(crate) fn creation_writes_the_chosen_profile_into_the_root_ceiling() {
         Arc::new(MemoryFiles::new()),
         true,
     );
-    let mut spec = work("wv", SINGLE, &["a"]);
+    let mut spec = work("wv", "single", &["a"]);
     spec.permission = Some(ProfileId::Online);
     let sid = core.create_work(spec).unwrap().sid;
     let (meta, _) = core.lifecycle.history_open(&sid).unwrap();
@@ -394,7 +394,7 @@ pub(crate) fn creation_rejects_online_profile_when_the_policy_cannot_reach_netwo
         Arc::new(MemoryFiles::new()),
         false,
     );
-    let mut spec = work("wv-off", SINGLE, &["a"]);
+    let mut spec = work("wv-off", "single", &["a"]);
     spec.worktree = false;
     spec.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
@@ -425,7 +425,7 @@ pub(crate) fn edit_rejects_online_profile_when_the_policy_cannot_reach_network()
         Arc::new(MemoryFiles::new()),
         false,
     );
-    let mut base = work("wv-edit-off", SINGLE, &["a"]);
+    let mut base = work("wv-edit-off", "single", &["a"]);
     base.worktree = false;
     base.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
@@ -506,7 +506,6 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
             usage_totals: Default::default(),
             name: name.to_string(),
             spec: crate::tests::builders::seeded_spec(kind),
-            delegate: false,
             modules: Vec::new(),
             task: None,
             ts: 1,
@@ -521,21 +520,20 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
             },
             parent: parent.map(|p| p.to_string()),
             node: None,
-            delegation: None,
             thinking: None,
             run: RunState::Active,
             worktree: true,
             workspace: versioned_workspace(),
         }
     };
-    let proxy = meta("proxy-root", None, Side::Guest, PROXY);
+    let proxy = meta("proxy-root", None, Side::Guest, "proxy");
     assert_eq!(
         guest_lease(&proxy),
         Some("proxy-root".to_string()),
         "代理根虚拟机档也共用顶层那台（租约 = 自身工作名）"
     );
-    let solo = meta("single", None, Side::Guest, SINGLE);
+    let solo = meta("single", None, Side::Guest, "single");
     assert_eq!(guest_lease(&solo), Some("single".to_string()));
-    let host = meta("host", None, Side::Host, SINGLE);
+    let host = meta("host", None, Side::Host, "single");
     assert_eq!(guest_lease(&host), None, "本机档没有 guest");
 }

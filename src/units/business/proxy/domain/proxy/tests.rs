@@ -4,8 +4,6 @@
 //! 联动：与 `src/units/business/proxy/domain/proxy.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
 
 use super::*;
-use crate::units::business::session_model::api::SINGLE;
-
 fn facts() -> Catalog {
     Catalog {
         agents: vec![crate::units::pure::registry_model::api::AgentView {
@@ -14,6 +12,8 @@ fn facts() -> Catalog {
             model: Some("gpt".to_string()),
             note: String::new(),
             chara: "已存人设".to_string(),
+            tools: Vec::new(),
+            builtin: false,
         }],
         modules: vec![
             ModuleFact {
@@ -30,23 +30,6 @@ fn facts() -> Catalog {
             name: "GPT".to_string(),
             tools: "native".to_string(),
         }],
-        // 只有这两个类型对 agent 可见（proxy 之类不在候选里）。
-        kinds: vec![
-            KindFact {
-                id: "single".to_string(),
-                name: "单机".to_string(),
-                hint: String::new(),
-                needs_task: false,
-                auto: false,
-            },
-            KindFact {
-                id: "collab".to_string(),
-                name: "会议".to_string(),
-                hint: String::new(),
-                needs_task: true,
-                auto: false,
-            },
-        ],
     }
 }
 
@@ -56,14 +39,12 @@ fn facts() -> Catalog {
 fn resolve_new_session_checks_against_the_catalog() {
     let c = facts();
     let ok: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "single",
         "agents": [{"name": "a", "modules": ["m1"], "model": "gpt"}],
         "task": "做事",
         "request_id": "r1"
     }))
     .unwrap();
     let spec = resolve_new_session(&ok, &c).expect("合法声明");
-    assert_eq!(spec.kind, SINGLE);
     assert_eq!(spec.agents[0].modules, vec!["m1".to_string()]);
     assert!(spec.agents[0].transient);
     assert_eq!(spec.task, "做事");
@@ -71,7 +52,6 @@ fn resolve_new_session_checks_against_the_catalog() {
 
     // 临时项可以带人设；这是核心代理建子会话时唯一能传人设的地方。
     let with_chara: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "single",
         "agents": [{"name": "带人设", "modules": ["m1"], "chara": " 严谨的整理者 "}],
         "task": "做事",
         "request_id": "r0c"
@@ -82,7 +62,6 @@ fn resolve_new_session_checks_against_the_catalog() {
 
     // modules 可以省略：零模块 agent 经 shell / CLI 读写文件。
     let no_modules: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "single",
         "agents": [{"name": "纯写作", "model": "gpt"}],
         "task": "写一篇稿",
         "request_id": "r0"
@@ -92,7 +71,6 @@ fn resolve_new_session_checks_against_the_catalog() {
     assert!(spec.agents[0].modules.is_empty(), "缺省 modules = 空");
 
     let unknown_module: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "single",
         "agents": [{"name": "a", "modules": ["nope"]}],
         "task": "做事",
         "request_id": "r2"
@@ -104,7 +82,6 @@ fn resolve_new_session_checks_against_the_catalog() {
 
     // 模型名（display name）不是 id：如实拒绝，并列出在册 id。
     let model_name: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "single",
         "agents": [{"name": "a", "modules": ["m1"], "model": "GPT"}],
         "task": "做事",
         "request_id": "r2b"
@@ -115,7 +92,6 @@ fn resolve_new_session_checks_against_the_catalog() {
     assert!(err.contains("gpt"), "失败要把在册模型 id 列回去：{}", err);
 
     let empty_task: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "single",
         "agents": [{"name": "a", "modules": ["m1"]}],
         "task": "   ",
         "request_id": "r2c"
@@ -129,7 +105,6 @@ fn resolve_new_session_checks_against_the_catalog() {
 
     // 身份项不接受任务字段（任务是会话级的 task）。
     let extra: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "single",
         "agents": [{"ref": "a", "objective": "做事"}],
         "task": "做事",
         "request_id": "r2d"
@@ -138,11 +113,10 @@ fn resolve_new_session_checks_against_the_catalog() {
     assert!(
         resolve_new_session(&extra, &c)
             .unwrap_err()
-            .contains("不认识的键")
+            .contains("不接受 ref")
     );
 
     let dup: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "collab",
         "agents": [
             {"name": "a", "modules": ["m1"]},
             {"name": "b", "modules": ["m1"]}
@@ -160,61 +134,51 @@ fn resolve_new_session_checks_against_the_catalog() {
             .all(|a| a.modules == vec!["m1".to_string()])
     );
 
-    // 复用登记处的 agent：模块与模型取它自己的，核心不代拟。
+    // 不接受持久 agent：agent 的 create_session 只能内联临时 agent。
     let reuse: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "single",
         "agents": [{"ref": "a"}],
         "task": "做事",
         "request_id": "r5"
     }))
     .unwrap();
-    let spec = resolve_new_session(&reuse, &c).expect("复用项");
-    assert!(!spec.agents[0].transient);
-    assert_eq!(spec.agents[0].model.as_deref(), Some("gpt"));
-    assert_eq!(spec.agents[0].chara, "已存人设", "复用项的人设取登记处事实");
-
-    let missing: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "single",
-        "agents": [{"ref": "nope"}],
-        "task": "做事",
-        "request_id": "r6"
-    }))
-    .unwrap();
     assert!(
-        resolve_new_session(&missing, &c)
+        resolve_new_session(&reuse, &c)
             .unwrap_err()
-            .contains("不在登记处")
+            .contains("不接受 ref")
     );
 }
 
-/// 会话形状只由类型表定：kind 必填，且只能是对 agent 可见的那些；现拼流程那条路已经不存在。
+/// agent 只能内联临时 agent：持久 ref 与权限/环境/工作区字段都在入口拒绝。
 #[test]
-fn resolve_new_session_only_accepts_visible_types() {
+fn agent_create_session_only_accepts_inline_agents() {
     let c = facts();
-    let missing: CreateArgs = serde_json::from_value(serde_json::json!({
-        "flows": ["discuss"],
-        "agents": [{"ref": "a"}],
-        "task": "先讨论",
+    let inline: CreateArgs = serde_json::from_value(serde_json::json!({
+        "agents": [{"name": "a", "modules": ["m1"]}],
+        "task": "做事",
         "request_id": "r7"
     }))
     .unwrap();
-    assert!(
-        resolve_new_session(&missing, &c)
-            .unwrap_err()
-            .contains("kind 不能为空"),
-        "没有 kind 就没有形状（临时拼装已删）"
-    );
-
-    let unknown: CreateArgs = serde_json::from_value(serde_json::json!({
-        "kind": "proxy",
+    let spec = resolve_new_session(&inline, &c).expect("内联临时 agent 合法");
+    assert_eq!(spec.agent, None);
+    assert!(spec.sandbox.is_none() && spec.permission.is_none());
+    let refs: CreateArgs = serde_json::from_value(serde_json::json!({
         "agents": [{"ref": "a"}],
-        "task": "做事",
+        "task": "先讨论",
         "request_id": "r8"
     }))
     .unwrap();
-    let err = resolve_new_session(&unknown, &c).unwrap_err();
-    assert!(err.contains("没有这个会话类型"), "{}", err);
-    assert!(err.contains("single"), "拒绝时列出能建的那些：{}", err);
+    assert!(
+        resolve_new_session(&refs, &c)
+            .unwrap_err()
+            .contains("不接受 ref")
+    );
+    let extra: Result<CreateArgs, _> = serde_json::from_value(serde_json::json!({
+        "sandbox": {"policy": "none"},
+        "agents": [{"name": "a"}],
+        "task": "做事",
+        "request_id": "r9"
+    }));
+    assert!(extra.is_err(), "权限 / 环境 / 工作区字段不在参数结构里，直接拒绝");
 }
 /// 授权是硬条件：没授权 / 越范围 / 超期 / 模型或会话不在授权内都拒绝。
 #[test]

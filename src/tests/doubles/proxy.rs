@@ -43,6 +43,8 @@ impl FakeProxyHost {
                 model: Some("gpt".to_string()),
                 note: "已存".to_string(),
                 chara: "人设".to_string(),
+                tools: Vec::new(),
+                builtin: false,
             }],
             modules: vec![
                 dproxy::ModuleFact {
@@ -65,23 +67,6 @@ impl FakeProxyHost {
                     id: "other".to_string(),
                     name: "Other".to_string(),
                     tools: "envelope".to_string(),
-                },
-            ],
-            // agent 能建的会话类型：只列进候选的（不在表里的名字当作不存在）。
-            kinds: vec![
-                dproxy::KindFact {
-                    id: "single".to_string(),
-                    name: "单机".to_string(),
-                    hint: String::new(),
-                    needs_task: false,
-                    auto: false,
-                },
-                dproxy::KindFact {
-                    id: "collab".to_string(),
-                    name: "会议".to_string(),
-                    hint: String::new(),
-                    needs_task: true,
-                    auto: false,
                 },
             ],
         }

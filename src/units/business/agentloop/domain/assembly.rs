@@ -53,8 +53,6 @@ pub struct MemberSpec<'a> {
     pub unavailable: BTreeMap<String, Vec<String>>,
     /// 目的：工具形态（原生 / 信封）。
     pub mode: ToolMode,
-    /// 目的：会话类型 id（mechanism 提示词的键）。
-    pub kind: &'a str,
     /// 目的：这一会话的执行环境声明（策略 id + 不透明参数）：装配时据此开一个执行面。
     pub decl: &'a crate::units::business::sandbox::api::SandboxDecl,
     /// 目的：这一席的执行租约（虚拟机档 = 共享 guest 的租约；本机档为空串）。
@@ -126,22 +124,6 @@ pub struct RebuildSpec<'a> {
     pub usage: Option<ContextUsage>,
 }
 
-/// 目的：装配一条代理会话所需的全部事实（参数、席事实、通道、预算与模型）。
-pub struct ProxySpec<'a> {
-    /// 目的：会话参数（身份是代理提示词 `proxy`）。
-    pub params: SessionParams,
-    /// 目的：这一席的工具面事实。
-    pub member: MemberSpec<'a>,
-    /// 目的：解析好的核心通道。
-    pub channel: Channel,
-    /// 目的：上下文预算三元组（窗口、压缩阈值百分比、保留百分比）。
-    pub context: (u64, u8, u8),
-    /// 目的：本会话的模型（None = 核心默认）。
-    pub model: Option<String>,
-    /// 目的：约定文档名单（从工作根 meta 取；顺序即注入顺序）。
-    pub context_docs: Vec<String>,
-}
-
 /// 目的：按这一会话的执行环境声明开一个执行面（本机 / 虚拟机都由策略给）；开不出来时给一个"什么都不跑"的句柄。
 /// 约束：开不出来不打断整场会话——每次调用都会如实回执理由；决策在策略里，这里只搬运。
 fn open_exec(
@@ -169,7 +151,6 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
     // 工作台策略按**工作区**取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
     let bench_policy = ports.bench_policies.get(spec.policy);
     let seat = assemble_face(FaceInput {
-        kind: spec.kind,
         workspace_name: Some(sb.work_name.as_str()).filter(|n| !n.is_empty()),
         mode_tools: spec.mode_tools,
         injected_tools: spec.injected_tools,
@@ -209,7 +190,6 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             allowed,
             declared,
             catalog,
-            kind: seat.kind,
             notes: seat.notes,
         },
         llm: Arc::clone(&ports.llm),
@@ -302,24 +282,6 @@ pub fn rebuild_single(ports: &SessionPorts, spec: RebuildSpec<'_>) -> AgentSessi
     s.set_context_docs(spec.context_docs);
     s.set_docs(spec.docs);
     s.set_last_usage(spec.usage);
-    s
-}
-
-/// 目的：装配一条代理会话（核心身份、私有沙箱、core 通道）的整场装配。
-pub fn proxy_session(ports: &SessionPorts, spec: ProxySpec<'_>) -> AgentSession {
-    let id = spec.params.agent.clone();
-    let chat = ports.llm.core_channel(&spec.channel);
-    let tools = member_tools(ports, &spec.member);
-    let mut s = AgentSession::new(
-        &id,
-        spec.params,
-        chat,
-        Some(tools),
-        ports.prompt.text(Segment::CompactPrompt).to_string(),
-    );
-    apply_knobs(&mut s, spec.context, spec.model, &ports.compact);
-    // 名单在建场与重建时装一次：之后盘上怎么改都由回合边界按它收敛（见 docs/session/session-model.md 二）。
-    s.set_context_docs(spec.context_docs);
     s
 }
 

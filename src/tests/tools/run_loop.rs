@@ -6,8 +6,6 @@
 use super::super::builders::*;
 use super::super::prelude::*;
 use crate::units::business::agentloop::api::{Planned, run_batch};
-use crate::units::business::session_model::api::SINGLE;
-
 #[test]
 pub(crate) fn tool_loop_rejects_undeclared_tool() {
     let runner = Arc::new(RecordingRunner {
@@ -100,7 +98,7 @@ pub(crate) fn envelope_mode_native_calls_become_a_failed_tool_line() {
         raw: "先确认一下：".to_string(),
     };
     let mut core = core_with_io_gateway(vec![module_of("a")], gateway, Arc::clone(&io));
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,

@@ -21,7 +21,7 @@
 | `src/units/business/turn/turn/service/bus.rs` | 事件发布台本体：入箱与裁剪（上限一万条、保留五千条）、重置快照水印、按序号取批与历史合流的实时尾巴；结构不出单元，只经 `EventFeed`（读）与 `Events`（写）两端 |
 | `src/units/business/turn/turn/service/admit.rs` | 会话准入：`admit`（落盘 + 进在世表）、`ensure_session`（不在世就重建再放入）、`dispatch_gate`（终态会话拒绝派发）、`resume_subtree`（把停掉的子树拉回运行态） |
 | `src/units/business/turn/turn/service/facts.rs` | 一席事实的取用：`sandboxes`（把每席计划交 `workspace::api::seat_benches`）/ `permissions_for`（`session_model::api::permissions`）/ `shared_scope_for`（`workspace::api::scope_from`）/ `workspace_decl_chain` / `access_for_agent` / `member_env`（`sandbox::api::member_env`）/ `member_face` 的取数与转调、`context_budget` 的窗口与阈值，以及 `build_single` 取完事实后交 `agentloop` 装配；只经各单元 `api` 取，不持端口 |
-| `src/units/business/turn/turn/service/rebuild.rs` | 从落盘重建会话：`workspace_binding_of`（外部根复检）、`rebuild_session`（single / proxy 两种会话）、`replay_dialogue`（转录还原与压缩边界）、`build_proxy`（代理会话装配）与 `PROXY_PRIVATE_DIR` / `SPEAKER` |
+| `src/units/business/turn/turn/service/rebuild.rs` | 从落盘重建会话：`workspace_binding_of`（外部根复检）、`rebuild_session`（agent 会话）、`replay_dialogue`（转录还原与压缩边界） |
 | `src/units/business/turn/turn/service/turn.rs` | 单 agent 回合的收发：`refresh_tool_mode`（形态变了先提示）、`prepare_single` / `prepare_node`（生成前准备与节点派发准备）、`single_say` / `continue_flow`、放取会话（`take_single`）、交回时按落盘运行态作废裁决队（`void_gates_of` / `void_gates_in_subtree`）、`compact_plan` 与 `note_system` |
 | `src/units/business/turn/turn/service/history.rs` | 事件收编与逐轮落盘手柄：`record_events`（收编 + 定稿事件落盘）、`persister`（取增量落盘手柄）、`set_subtree_run`（停止 / 继续时整棵子树的运行态）、`dispatch_target` 与 `notice_row`；落盘实现在 `conversation::session` |
 | `src/units/business/turn/turn/service/model.rs` | 一次模型调用的通道参数与思考片段：`llm_opts` / `llm_opts_for` / `thinking_fragment_for`（流式开关、预算、按登记处解析思考档）；建会话与回合推进共用这一份判据 |

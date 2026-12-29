@@ -150,10 +150,6 @@ impl SessionOps for Handle {
         self.call(move |core| core.fix_start(&policy, ids))
     }
 
-    fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
-        self.call(|core| Ok(core.session_types()))
-    }
-
     fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
         self.call(|core| core.workspaces())
     }

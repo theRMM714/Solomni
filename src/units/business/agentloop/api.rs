@@ -12,7 +12,7 @@ pub use crate::units::business::agentloop::domain::assemble::{
 pub use crate::units::business::agentloop::domain::assembly::member_face;
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::assembly::{
-    MemberEnvParts, MemberSpec, ProxySpec, RebuildSpec, SingleSpec, proxy_session, rebuild_single,
+    MemberEnvParts, MemberSpec, RebuildSpec, SingleSpec, rebuild_single,
     single_session,
 };
 #[allow(unused_imports)]

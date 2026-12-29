@@ -94,7 +94,6 @@ impl Core {
         probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
         residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync>,
         secrets: Arc<dyn crate::units::business::catalog::secrets::api::SecretOps + Send + Sync>,
-        decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     ) -> Core {
         let compact = Arc::new(CompactRuntime::new(Arc::clone(&llm)));
         // 回合状态收在 turn_state：它只认入站面与压缩工厂，不认 runtime 的端口（`mechanism` 不得依赖 `usecase`）。
@@ -116,7 +115,6 @@ impl Core {
             Arc::clone(&history),
             Arc::clone(&modules),
             Arc::clone(&packages),
-            Arc::clone(&decls),
         );
         // work 用例面与 runtime 共享同一批入站面（Arc 克隆，不新建实现）。
         let session_ops = SessionOpsService::new(
@@ -133,7 +131,6 @@ impl Core {
             Arc::clone(&tools),
             Arc::clone(&systools),
             Arc::clone(&log),
-            Arc::clone(&decls),
         );
         let anchor_ops = session_ops.anchor_ops();
         let work_ops = session_ops.work_ops();
@@ -491,7 +488,10 @@ impl Core {
             .unwrap_or_default();
         // 对账素材：这一席会收进提示词的静态文本 + 它装的模块说明。
         // 模块文本按模块进册子（每个模块各写各的 brief/system），所以按模块逐条给，标签带上模块 id。
-        let mut texts = self.prompt.audit_texts(&meta.spec.kind);
+        let mut audit_tools = mode_tools.clone();
+        audit_tools.extend(policy_tools.iter().cloned());
+        audit_tools.extend(injected_tools.iter().cloned());
+        let mut texts = self.prompt.audit_texts(&audit_tools);
         for m in &modules {
             texts.push((
                 format!("模块 {} 的能力摘要", m.manifest.id),
@@ -504,7 +504,6 @@ impl Core {
         }
         Ok(crate::units::business::agentloop::api::explain(
             crate::units::business::agentloop::api::ExplainInput {
-                kind: &meta.spec.kind,
                 agent: &name,
                 mode_tools: &mode_tools,
                 policy_tools: &policy_tools,
@@ -683,11 +682,6 @@ impl Core {
     pub fn unavailable_modules_now(&self) -> BTreeMap<String, Vec<String>> {
         self.session_ops
             .unavailable_modules_now(self.probe.as_ref())
-    }
-
-    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn session_types(&self) -> Vec<crate::units::business::session_ops::api::SessionTypeView> {
-        self.session_ops.session_types()
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。

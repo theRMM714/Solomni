@@ -10,7 +10,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `src/units/business/agentloop.rs` | 单元根：声明 `api` / `domain` / `engine` 三个入口 |
-| `src/units/business/agentloop/api.rs` | 入站面：重导出会话对象与回合事实、面装配与整场装配（含 `SessionPorts` 与 single / proxy 入口）、工具面解释与消息回灌 |
+| `src/units/business/agentloop/api.rs` | 入站面：重导出会话对象与回合事实、面装配与整场装配（含 `SessionPorts` 与 standard / rebuild 入口）、工具面解释与消息回灌 |
 | `src/units/business/agentloop/domain.rs` | 定义入口：声明 `assemble` / `assembly` / `explain` / `member_tools` / `policy` / `ports` / `reply` / `session` 八个概念子模块 |
 | `src/units/business/agentloop/domain/session.rs` | 单 agent 会话运行时：上下文、行 id、回合与回复簿记、压缩、约定文档上下文（名单 / 账本 / 回执） |
 | `src/units/business/agentloop/domain/session/context_docs.rs` | 约定文档上下文：名单与账本两份事实、`DocAction` 收敛判据、头部注入行与变化 / 删除回执 |
@@ -19,7 +19,7 @@
 | `src/units/business/agentloop/domain/assemble.rs` | 工具面的唯一装配机：按固定事实合成 `SeatFace`（工具 id 集、执行者与回合钩子） |
 | `src/units/business/agentloop/domain/explain.rs` | 工具面的解释（纯函数，不碰 IO、不执行）：列出各来源工具、每个 id 的授权判定与理由、孤儿 id 与面外点名，供 `session explain` 与人读诊断 |
 | `src/units/business/agentloop/domain/policy.rs` | 授权端口：`Policy::decide` 与默认实现 `DefaultPolicy`、`ToolRequest` 与裁决词汇；职责与「在不在场」分开 |
-| `src/units/business/agentloop/domain/assembly.rs` | 一席的整场装配：装配参数对象、工具面活对象（只在本单元内构造与持有）、执行句柄与 single / rebuild / proxy 三个在世形态入口 |
+| `src/units/business/agentloop/domain/assembly.rs` | 一席的整场装配：装配参数对象、工具面活对象（只在本单元内构造与持有）、执行句柄与 single / rebuild / assemble 入口 |
 | `src/units/business/agentloop/domain/ports.rs` | 装配一席的端口参数对象 `SessionPorts`（llm / 日志 / 提示词册 / 工具总表 / 工具执行 / 执行环境策略表 / 常驻服务 / 工作台策略表 / 上下文判定 / 压缩通道）；与装配机同单元，否则 `mechanism` 内成环 |
 | `src/units/business/agentloop/domain/reply.rs` | 消息回灌：一次模型回复与工具结果 → 发给模型的消息序列（实时与重建的唯一来源） |
 | `src/units/business/agentloop/engine.rs` | 引擎门面：声明 `decls` / `driver` / `feedback` / `io` / `round` / `tools` 六个子模块 |

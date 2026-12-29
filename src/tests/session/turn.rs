@@ -5,8 +5,6 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::SINGLE;
-
 /// 目的：设置是流式的**上限**：设置关掉时，调用方要流式也拿不到（全局通用）。
 #[test]
 pub(crate) fn streaming_setting_is_the_ceiling_for_every_call() {
@@ -27,7 +25,7 @@ pub(crate) fn core_direct_seeds_system_prompt() {
         vec!["{\"type\":\"say\",\"text\":\"你好\"}".to_string()],
     );
     let mut core = core_with(vec![module_of("a")], gw(member, vec!["[]".into()]));
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     // 回归：单 agent 会话的身份块带能力摘要与工具用法（由会话参数现渲染，不进对话列表）。
     let identity = core.single_identity(&sid).expect("身份块");
     assert!(identity.contains("能力：a 的能力"), "{}", identity);
@@ -77,11 +75,12 @@ pub(crate) fn single_mode_accepts_multi_module_agent_and_converses() {
         gw(member, vec!["[]".into()]),
     );
     let sid = core
-        .create_work(work("w", SINGLE, &["a", "b"]))
+        .create_work(work("w", "single", &["a", "b"]))
         .unwrap()
         .sid;
     let meta = core.lifecycle.history_open("w").unwrap().0;
-    assert_eq!(meta.spec.kind, SINGLE);
+    assert!(meta.spec.tools.iter().any(|t| t == "shell"));
+    assert!(!meta.spec.tools.iter().any(|t| t == "create_session"));
     assert_eq!(meta.agents.len(), 1);
     assert_eq!(
         meta.agents[0].modules,
@@ -182,7 +181,7 @@ pub(crate) fn core_files_view_carries_lists_and_real_roots() {
         Arc::clone(&ws),
     );
     let sid = core
-        .create_work(work("default", SINGLE, &["a"]))
+        .create_work(work("default", "single", &["a"]))
         .unwrap()
         .sid;
     ws.seed("default", "work", "投喂.txt");
@@ -253,7 +252,7 @@ pub(crate) fn core_direct_tool_flow_injects_result_into_history() {
         gw(member, vec!["[]".into()]),
         Arc::clone(&runner),
     );
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,

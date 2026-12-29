@@ -96,6 +96,7 @@ impl ChatGateway for DemoGateway {
         )]))
     }
 
+    #[cfg(test)]
     fn core_channel(&self, _channel: &Channel) -> BoxedChat {
         // 核心通道的演示回话：一条普通文本回复（旧的协作核心操作信封已随协作流程删除）。
         Box::new(FakeChat::new(vec![

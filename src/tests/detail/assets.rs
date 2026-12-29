@@ -13,9 +13,9 @@ use std::path::PathBuf;
 fn every_document_has_a_name_and_a_label() {
     let install = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let assets = AssetsService::new(&install, Box::new(FsAssetFs));
-    for doc in [Doc::Names, Doc::Profiles] {
+    for doc in [Doc::Names, Doc::Presets] {
         assert!(doc.file_name().ends_with(".yaml"));
-        assert!(doc.label().starts_with("systools/"));
+        assert!(doc.label().starts_with("systools/") || doc.label().starts_with("agents/"));
         assert!(
             install.join(doc.label()).is_file(),
             "盘上要有固定文档 {}",

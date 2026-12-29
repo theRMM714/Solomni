@@ -1,7 +1,7 @@
-# 工具、会话类型与工具面
+# 工具、agent 与工具面
 
-> 定位：工具面、会话类型与机制提示、授权判定与 multi_node 节点子会话的唯一权威。
-> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/agentloop/domain/assemble.rs`、`systools/profiles.yaml`、`prompts/shared/mechanisms.yaml`
+> 定位：工具面、agent 配置与机制提示、授权判定与 multi_node 节点子会话的唯一权威。
+> 效力：规范｜核对：2026-12-29｜依据：`src/units/business/agentloop/domain/assemble.rs`、`agents/presets.yaml`、`prompts/shared/mechanisms.yaml`
 
 ## 适用与判据
 - 工具面的来源、会话类型与机制提示、越权判定与节点子会话以本文为准（`docs/tools/tools-and-roles.md`）。
@@ -23,26 +23,31 @@
 - **`filetools` 是独立工具，不是 tools 单元的系统工具**：其命令在 `src/units/business/filetools/commands.yaml` 声明（`tool: true`、`boundary: fenced_process`），单机 / 代理会话的 `Profile.tools` 都含 `filetools_*`，不占系统工具保留名；根前 CLI `solomni filetools` 用同一份声明。`grep` 的默认过滤属于该入口自己的契约，不是工作区 `.workignore` 的检索面。
 - 参数不合法 → **如实拒绝并落工具行**。
 
-### 会话类型与机制提示
+### 内置预设、用户 agent 与机制提示
 
 ```yaml
-profiles:
-  - id: single
-    name: 单机
-    auto: false
-    agent_visible: true
+# agents/presets.yaml（随包只读）
+base: standard
+presets:
+  - id: standard
+    name: 标准
+    note: 标准工作 agent（默认）。
     tools: [...]
+  - id: proxy
+    name: 代理
+    note: 带会话工具的核心代理。
+    tools: [..., create_session, catalog_agents, ...]
 ```
 
-- 会话身份只有 `systools/profiles.yaml` 的会话类型（`single` / `proxy`）：`id` / `name` / `hint` / `auto` / `agent_visible` / `tools`。
-- 创建会话时解析成 `ServiceSpec` 快照：`kind` / `name` / `auto` / `tools` / `injected_tools`；`auto` 决定走代理身份提示词（`prompts/roles/proxy.yaml`），`tools` 是核心固定工具组，创建后整场不变。
-- 机制说明按 `ServiceSpec.kind` 选择 `prompts/shared/mechanisms.yaml` 的 `kinds`（当前 `single` / `proxy`）；没有独立的 `role` 字段。
+- 内置预设只有 `standard` / `proxy`：只读、不可改、不可删，不写入用户 `agents.yaml`；用户 agent 仍写在 `data/.home/agents.yaml`，工具面继承基座预设 `standard`。
+- 创建会话时选择已存/内置 agent（`agent` 字段）或内联临时 agent（`agents` 字段，恰好 1 个，标准预设 + 任意模块）；解析成 `ServiceSpec` 快照（`tools` / `injected_tools`）落进 `meta.yaml`。人类 `session create` 与 agent `create_session` 是同一用例的两种声明表面；后者只接受内联临时 agent，权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话。
+- 机制说明按工具面事实选择 `prompts/shared/mechanisms.yaml` 的 `when.has_tool`（带会话工具时给带会话工具的说明）；代码不按预设名分支。
 
 ## 二、可用工具面（创建时合成）
 
 ```text
 本会话工具面 = dedupe(
-  Profile.tools                     # 创建时快照为 ServiceSpec.tools，整场不变
+  agent 工具面                      # 内置预设或用户 agent 继承的 standard；创建时快照为 ServiceSpec.tools，整场不变
   ∪ 工作台策略 tools()              # 独立工作树：work 全组；共享工作树：空
   ∪ 该 agent 的模块工具             # 已装模块的 <模块>.<工具> 与常驻服务的静态声明操作
   ∪ ServiceSpec.injected_tools      # 创建者注入（multi_node 节点子会话：submit_report）
@@ -52,34 +57,34 @@ profiles:
 
 | 层 | 提供什么 | 判据 |
 | --- | --- | --- |
-| 会话类型固定工具组 | `Profile.tools`，创建时写成 `ServiceSpec.tools` 快照（改表不影响已建会话）：`single` 为 `shell` / `multi_node` + `tool_search` / `tool_help` / `tool_call`；`proxy` 为 `shell` / `catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session` / `multi_node` + 三个元工具。`submit_report` 不在固定工具组里，由 `multi_node` 为节点子会话注入 | `systools/profiles.yaml` 与 `src/units/business/session_model/domain/profile.rs` |
+| agent 工具面 | 内置预设（`standard` / `proxy`）或用户 agent 继承的 `standard`，创建时写成 `ServiceSpec.tools` 快照（改预设不影响已建会话）：`standard` 为 `shell` / `multi_node` / `filetools_*` + `tool_search` / `tool_help` / `tool_call`；`proxy` 额外带 `catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`。`submit_report` 不在固定工具组里，由 `multi_node` 为节点子会话注入 | `agents/presets.yaml` 与 `src/units/business/session_model/domain/spec.rs` |
 | 工作台策略工具 | `VersionedPolicy::tools()`：只读版本组（`work_status` / `work_log` / `work_show` / `work_diff`）+ 写版本组（`work_add` / `work_commit` / `work_push` / `work_push_squash` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`）；`SharedPolicy` 不给。用户动作 `work_history_targets` / `work_history_page` / `work_history_squash` 不在策略工具组里，agent 不能作为工具调用，shell 的受控 work 端点也拒绝历史重建 | `src/units/business/versions/service/policies.rs` |
 | 模块工具 | 该 agent 已装模块的 `<模块>.<工具>`，以及该模块的常驻服务操作 `<模块>.<服务>.<操作>`（`ServiceDecl.operations` 的静态声明） | `module.yaml` 与 `src/units/business/agentloop/domain/assemble.rs` 的 `service_ops_of` / `serviced_tools` |
 | 创建者注入 | `ServiceSpec.injected_tools`：`multi_node` 建节点子会话时注入 `submit_report` | `src/units/business/turn/turn/service/multi.rs` |
 
 - **工具面只回答“有没有这个工具”**：不按就绪状态筛。`ServiceView.operations` 来自 `ServiceDecl.operations` 的静态声明（`src/units/business/residents/service.rs` 的 `services`），服务未就绪（stopped / disabled / failed）也照样在面里，调用失败由回执说明。
-- **工具面在创建时确定、整场不变**：没有换席，也不按回合重算；换一个会话类型就换一份 `Profile.tools`，那是创建时事实而不是授权收窄。
+- **工具面在创建时确定、整场不变**：没有换席，也不按回合重算；换一个 agent 就换一份 agent 工具面，那是创建时事实而不是授权收窄。
 - **装配不做解析**：面里只有 id，执行时按 id 找实现（元工具 / 回报 / `shell` / 模块 / 核心自有工具），找不到如实回执。
 - **能力面与声明面分开**：`ToolFace.allowed` 是能力面（授权、拒绝回执、工具卡、`tool_call` 网关与 CLI 工具门读它，整场不变）；`ToolFace.declared` 只按 `ToolMode` 从能力面投影（`declared_for`：standard = 5 个核心工具 `shell` / `submit_report` / `tool_search` / `tool_help` / `tool_call`，按能力面存在才声明；shell-only = 仅 `shell`；envelope = 空），只进请求体的独立 `tools[]` 字段。换模式只重投影 declared，不改 allowed（`src/tests/tools/face.rs`）。
 - **为什么 `shell` 可以在面里**：独立工作树里围栏恒为「私有沙箱 rw + 模块目录只读」，版本化工作区的主副本永不进容器；共享工作树里私有沙箱就是共享工作树、shell 靠围栏 confine 在其中读写（`src/units/business/sandbox/domain/fence.rs`）。
 - **注入口径（唯一）**：**总表不进提示词**。稳定前缀依次是 `messages[0]` 身份（身份 / 环境 / 纯提示词模块）、`messages[1]` 工具卡（按 `ToolFace.allowed` 分组，由能力面与 `commands.yaml` / `module.yaml` 派生 `id — 一句话摘要`；shell-only 形态同样由目录派生）、`messages[2]` 工具使用说明（`mechanism` + 按 `ToolMode` 取一条 `tool_calling_*`）；之后才是对话与本回合提示。参数 schema 由独立 `tools[]`（`declared` 投影）或 `tool_help` 给（查用法入口 `--help` / `--schema`），模块 `system` 也从 `tool_help` 按需取；历史尾部不再追加任何派生块。细则见 [prompts.md](../prompt/prompts.md) 的「稳定前缀」。
 - **回执预算（唯一）**：所有工具回执（`shell` / 模块工具 / 元工具 / 核心操作等）送回模型前受两级预算。第一级是单条静态上限 16k 字符（开头约 1/4、结尾约 3/4）。第二级按本批剩余上下文收紧：`ResultBudget` 取 `min(16k, (窗口 - 已用 - reserve) × 4 × 50% / 本批调用数)`，`reserve = min(2000 token, 窗口 / 10)`；算出的每条上限低于 1000 字符即视为上下文枯竭，整批预检失败、任何工具都不执行。实现唯一在 `src/units/pure/exec_model/domain/budget.rs`；截断加 `result.truncated` 与 `result.truncated.context` 两条 `Note`。
 - **装配只有一处**：`src/units/business/agentloop/domain/assemble.rs` 按上述会话事实与模块 / 服务表投影工具；工作台策略只接执行者与回合钩子，提示词与原生声明都读同一份 `SeatFace`。
-- **multi_node 是普通工具**：由会话类型固定工具组带进面；调用时为每个节点建普通单机子会话并注入 `submit_report`，按 `deps` 解锁，全部完成后通知主会话。它不是一个会话类型，也不改变本会话的工具面。
+- **multi_node 是普通工具**：由 agent 工具面带进面；调用时为每个节点建普通子会话并注入 `submit_report`，按 `deps` 解锁，全部完成后通知主会话。它不是一个 agent 预设，也不改变本会话的工具面。
 
 ## 三、越权校验
 
 - **工具面固定，授权只看放行面**：
     - 面里的 id 才可能执行；不在能力面里的调用在派发前被如实拒绝（未知工具 / 这一席没有工具），不产生副作用、不当表态。
     - 执行前 `Policy::decide` 只回答“在不在这一回合的放行面”：默认 `DefaultPolicy` 在放行面里就 `Allow`，否则 `Deny` 并列出能调的 id（`src/units/business/agentloop/domain/policy.rs`）。
-    - 默认策略没有按会话类型的额外授权规则。
-    - 代码里没有“哪个角色能调哪个工具”的固定名单；要换一组工具，改该会话类型的 `Profile.tools`（创建时快照）或模块。
+    - 默认策略没有按 agent 预设或会话类型的额外授权规则。
+    - 代码里没有“哪个角色能调哪个工具”的固定名单；要换一组工具，改该 agent 的工具面（创建时快照）或模块。
 - **授权请求的形状**：`ToolRequest` 只有 `tool` 与 `allowed`；`Policy::decide` 返回 `Allow` 或 `Deny`（理由进回执）。
 - **拒绝的消息带上下文**：放行面拒绝列出这一刻能调的 id（`policy.rs` 的 `verdict_of` / `granted_note`）。
 - **引擎每次调用都过一遍授权**：`src/units/business/agentloop/engine/tools.rs` 的 `run_branch` 先按能力面判在场（`face_has`），再问 `Policy`，然后才进入元工具 / 回报 / `shell` / 模块 / 核心自有工具等分派分支；`tool_search` / `tool_help` 只读，`tool_call` 展开成真实工具后走同一条路径。授权拒绝不产生副作用、不当表态。
 - **原生模式与信封模式走同一个校验点**；两者**互斥但等价**——等价性一破，回放就与实时不一致。
 - 越权调用 → **如实拒绝 + 落工具行**（用户要能看到“它越权了”）。
-- **系统工具总表自洽**：`SystemTools::problems()` 检查 id 非空且无空白。`src/tests/detail/prompt.rs` 锁住机制册的 `kinds` 都来自已声明的会话类型。
+- 工具声明的自洽由命令簿的 `problems()` 检查 id 非空且无空白；`src/tests/detail/prompt.rs` 锁住机制册只按已声明的 `when.has_tool` 过滤。
 - 结构审计只比文件与文档结构，不解析这些声明；改工具表要跑全量入口（或至少 `src/tests/detail/` 的用例）。
 - 可解释性的约束见「九、工具面解释」。
 
@@ -88,11 +93,11 @@ profiles:
 - **唯一命令目录是参数契约的唯一真相**：`各单元的 commands.yaml` 声明产品命令、动作、系统工具与编排命令；`tool: true` 的条目投影 `ToolBook`，`cli` 路径投影 CLI，脚本与交互流按资源分组解析。模块工具与常驻服务操作动态并入同一目录，不另建第二套清单。
 - **执行一处**：`CommandOps::execute`（`src/units/business/runtime/service/action.rs`）完成参数校验 → 分发 → 审计；不再按 `Caller` 身份拒绝，也不存在 `HUMAN_ACTIONS` 名单或 `human` 参数标记。
 - **多个适配器**：CLI / TUI 把词表解析成 `CommandCall`；Web 用 `GET /api/commands` 与 `POST /api/commands/{id}`；Agent 工具循环按该会话的固定工具面调用，经 `CommandHandler` 在核心线程执行同一个 `CommandCall`。
-- **工具面不靠全局开放清单**：哪些命令进入某会话的 Agent 工具面只看该会话的 `Profile.tools` 快照、工作台策略 `tools()`、该 agent 的模块工具与 `ServiceSpec.injected_tools`。登记处、密钥、安装与系统维护等动作不在任何 `Profile.tools` 或模块工具表里，因此不进 Agent 工具面；人仍可调用。
+- **工具面不靠全局开放清单**：哪些命令进入某会话的 Agent 工具面只看该会话的 agent 工具面快照、工作台策略 `tools()`、该 agent 的模块工具与 `ServiceSpec.injected_tools`。登记处、密钥、安装与系统维护等动作不在任何 agent 工具面或模块工具表里，因此不进 Agent 工具面；人仍可调用。
 - **结果形态**：`CommandResult` 保留 `Done(payload)` / `Advanced(事件头)` / `Replayed(events)`；审计分账（呈现侧进运行日志，模型侧进可回放转录工具行）。
-- **登记处与密钥动作**：登记处、密钥与设置类动作在统一命令目录里；`api_key` 只进登记处。它们不在任何 `Profile.tools` 或模块工具表里，因此不进 Agent 工具面，人仍可调用。
+- **登记处与密钥动作**：登记处、密钥与设置类动作在统一命令目录里；`api_key` 只进登记处。它们不在任何 agent 工具面或模块工具表里，因此不进 Agent 工具面，人仍可调用。
 - **版本工具**：版本控制的一级资源是独立 `solomni work`（子命令与参数见对应 `commands.yaml` 及派生 `--help`）；产品内的 `work_*` 作为工具存在，快照 / 克隆类子命令是独立 work CLI，不在工具面。用户历史工作树清单、分页与重建是 Web 动作，不在 agent 白名单。`work_*` 是否进入某会话的工具面由工作台策略 `tools()` 决定（独立工作树有整组，共享工作树没有），处理器由工作台策略 `plan` 挂载。
-- **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；当前不在任何 `Profile.tools` 里，因此不进 Agent 工具面；人经呈现层或 CLI 可调用。guest 诊断只读诊断虚拟机档 guest；请求记录读最近真实请求结构；工具面解释重算工具面报告；常驻服务控制管理常驻服务生命周期。
+- **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；当前不在任何 agent 工具面里，因此不进 Agent 工具面；人经呈现层或 CLI 可调用。guest 诊断只读诊断虚拟机档 guest；请求记录读最近真实请求结构；工具面解释重算工具面报告；常驻服务控制管理常驻服务生命周期。
 - **模块工具与常驻服务操作**：静态模块工具与常驻服务的静态声明操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经呈现层或 CLI 调用，Agent 经该会话工具面调用，共用 `Executor` 与围栏。
 - **读取与视图**：会话列表 / 配置 / 文件清单 / 历史仍是读接口，事实只有事件台一条来路；命令目录只承载行为契约。
 
@@ -141,27 +146,27 @@ profiles:
 - **二进制内容由模块工具或用户投喂产出**：`solomni filetools` 的文本命令只处理 UTF-8 文本，不是二进制通道；产出后的暂存、提交与发布走版本工具（契约见对应 `commands.yaml`）。
 - **用户也能引用**：输入框里用 `@` 挑文件，按共享区 / 私有沙箱两种范围引用（语法以 `src/units/business/prompt/domain/refs.rs` 与提示词为准）；核心按本环境的写法渲染成绝对路径之后才进转录与上下文；引用别人的私有沙箱时如实说明无权读取，且不泄漏对方的真实路径。
 
-## 八、提示词按会话类型与模块分配
+## 八、提示词按工具面事实与模块分配
 
 ```text
 prompts/
   shared/  agent.yaml（agent 身份）、mechanisms.yaml（按会话类型 id 的机制说明）、tools.yaml（工具约定）、texts.yaml（文案兜底）
-  roles/   proxy.yaml（代理会话的身份提示词）
+  roles/   已删除：代理身份来自内置预设的 chara
 ```
 
 - 每份文件里具体有哪些键、每个键干什么：[prompts.md](../prompt/prompts.md)。
-- **两种会话类型**：`single` 走 `prompts/shared/agent.yaml` 的 agent 身份段，`proxy` 走 `prompts/roles/proxy.yaml`（`ServiceSpec.auto` / `is_proxy_spec` 决定代理身份，不靠另一个角色字段）。
-- **机制说明按 kind 匹配**：`prompts/shared/mechanisms.yaml` 的 `kinds` 对上 `ServiceSpec.kind`（`CoreTexts::mechanisms_for`）才注入；只为讲形态与边界，不写工具名。
+- **所有 agent 走同一份身份段**：`prompts/shared/agent.yaml`；内置 `proxy` 预设只通过 `chara` 提供代理身份，不另设身份提示词或分支。
+- **机制说明按工具面事实匹配**：`prompts/shared/mechanisms.yaml` 的 `when.has_tool` 对上这一回合的工具面（`CoreTexts::mechanisms_for`）才注入；只为讲形态与边界，不写工具名。
 - **身份必须可派生**：每回合从会话 meta 与 `SessionParams` 现渲染；`seat_system` 决定是否用代理身份段。`TurnRun`（`src/units/business/agentloop/domain/session/prompt.rs`）只有 `identity`。
-- **节点子会话同样是 `single`**：没有专属类型或角色；差别只是 `ServiceSpec.injected_tools` 多出 `submit_report`，工具面因此多一个工具。
+- **节点子会话同样是普通 agent 会话**：没有专属类型或角色；差别只是 `ServiceSpec.injected_tools` 多出 `submit_report`，工具面因此多一个工具。
 - **普通单机会话没有回报工具**：没有 `submit_report` 的消费者；那是 `multi_node` 为节点子会话注入、并由节点收尾读取的工具（见六）。
 
 ## 九、工具面解释与诊断
 
-- **工具面能被问出来**：`explain_tools` 按会话 meta 的会话事实重算一份报告（`src/units/business/agentloop/domain/explain.rs`）：会话类型、agent、工作区、模式 / 策略 / 注入工具、能力面与按当前模式投影的声明面、能力面每个 id 的授权判定与理由、面里但没有形状的孤儿 id、文本点名了面外工具的 `leaks`、`notes`。参数契约见 `src/units/business/session_ops/commands.yaml`。
+- **工具面能被问出来**：`explain_tools` 按会话 meta 的会话事实重算一份报告（`src/units/business/agentloop/domain/explain.rs`）：agent、工作区、模式 / 策略 / 注入工具、能力面与按当前模式投影的声明面、能力面每个 id 的授权判定与理由、面里但没有形状的孤儿 id、文本点名了面外工具的 `leaks`、`notes`。参数契约见 `src/units/business/session_ops/commands.yaml`。
 - **解释与装配同源**：报告与装配共用 `face_ids` 投影与 `verdict_of` 判定，所以解释不会与真实放行不一致。
 - **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时的会话类型、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`）。
-- `leaks` 用这一会话类型的静态提示词文本（身份段、按 kind 取的机制段与装上的模块 `brief` / `system`）对照面，按词边界找“点了名、面里却没有”的 id（`Prompt::audit_texts`）。
+- `leaks` 用这一会话的静态提示词文本（身份段、按 kind 取的机制段与装上的模块 `brief` / `system`）对照面，按词边界找“点了名、面里却没有”的 id（`Prompt::audit_texts`）。
 - CLI 入口与输出选项以 `src/units/business/session_ops/commands.yaml` 及派生 `--help` 为准；`explain_tools` 动作本身也返回同一份报告。
 
 ## 十、边界
@@ -171,7 +176,7 @@ prompts/
 | 场景 | 约定 |
 | --- | --- |
 | 工具调用 | 先按能力面判在场（`face_has`），再问 `DefaultPolicy`（只看能力面），然后才进入元工具 / 回报 / `shell` / 模块 / 核心自有工具等分派分支；元工具走同一授权，`tool_call` 展开成真实工具再执行；越权调用如实拒绝并落工具行 |
-| 建会话 = 建 + 写开头 + 开工 | `create_session` 的一份声明两处调用：**人经呈现层**给会话名、类型（`systools/profiles.yaml` 里的一个 id）与 agent / 沙箱配置先建出会话，后续用消息动作发言推进；**核心代理**只能创建 `catalog_agents` 中 `agent_visible` 的类型（当前只有 `single`），按声明给出 agent 配置与任务，建好就开工。会话名、类型、agent、沙箱、权限、工作区、根与工作树等参数人与模型共用同一份声明（参数与默认值见对应 `commands.yaml`）；工作树模式决定会话是否使用独立工作树，独立工作树要求带文件围栏的执行环境，共享工作树允许无沙箱与带围栏；子会话沿父会话继承。后续补充 / 返工 / 代答走会话消息动作，代答必须给出那张卡上的选项 id |
+| 建会话 = 建 + 写开头 + 开工 | 同一用例的两种声明表面：**人经呈现层**（`session_create`）给会话名、已存/内置 agent 或内联临时 agent、沙箱与工作区配置；**agent**（`create_session`）只接受内联临时 agent，权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话，建好就开工。后续补充 / 返工 / 代答走会话消息动作，代答必须给出那张卡上的选项 id |
 | 历史态的启用 / 继续 / 恢复归档 | 历史态（只读历史与 `stopped`）只给这一状态下有用的那一个动作：归档态给「恢复归档」（翻回 `active`，不唤醒）；`stopped` 与其余给「启用会话」（从盘上重建、确保 guest、解冻整棵子树，不跑模型）。停着不给「继续」——派发会被闸拒。启用后会话视图报告有断点时，才显示上下文动作“继续”，走会话控制动作的继续分支；它不替用户发言（末条已是用户发言就直接问模型）；代理不显示 |
 | 代理工具的生命周期 | 中断 = 取消整棵子树在跑的生成、作废等裁决的队，不动运行态；停止 = 先整棵子树落成 `stopped`（拦住派发与唤醒）再中断；继续 = 解冻（`stopped` → `active`）并接着走；归档 = 整棵子树标成 `archived`、从列表收起，不是终态；恢复 = 翻回 `active`，不唤醒、不产生模型调用。都不改写历史 |
 | 代理代答子会话的裁决卡 | 核心只在能给出选项 id 时替用户代答；给不出选项 id 就不作代答，不替用户猜 |
@@ -189,7 +194,7 @@ prompts/
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示；超大文件走分块清单，超过上限时提交 / 上传明确拒绝（阈值与清单形态以对应 `commands.yaml` 为准）。
 - 用户投喂是同一条提交路径里的权威提交（作者 = user）。用户在 Web 会话状态栏看提交历史、提交详情与文本预览；历史弹层先列当前会话树的工作树（主线 + 各 agent work，带当前 head 与最后提交），点选某一棵才按页读它自己的提交，顶部可“切换工作树”；两边分别显示总条数、总页数、页码窗口、页码输入跳转与每页条数选择，不带旧“加载更早”游标。共享区提交日志与卡片预览只读主线。**共享工作树（plain）会话也都能只读查看**（只拒绝版本写动作），终端里用独立 `solomni work` 资源查看当前 work（子命令与旗标见其派生帮助）；工作区操作菜单的“重建历史…”仅用户可点，把共享区主 work 的整条历史重建为一个提交。
 - **工具面**由会话事实固定（`Profile.tools` ∪ 工作台策略 `tools()` ∪ 模块工具 ∪ `injected_tools`）：`allowed` 是能力面，`declared` 按 `ToolMode` 投影，不按就绪状态筛；默认授权只看能力面；越权调用如实拒绝并落工具行。
-- **节点子会话**：`multi_node` 是普通工具；每个节点一个 `single` 子会话并注入 `submit_report`；父会话 `meta.multi_nodes` 存 JSON 快照，重启后按它重新派发 `Running` 节点并补发未完成的汇总通知。
+- **节点子会话**：`multi_node` 是普通工具；每个节点一个普通 agent 子会话并注入 `submit_report`；父会话 `meta.multi_nodes` 存 JSON 快照，重启后按它重新派发 `Running` 节点并补发未完成的汇总通知。
 - 代理会话复用通用成员循环（没有“代理专用”分支）；工具动作经队列桥回核心线程执行。
 - 呈现面：Web 建工作向导含代理类型，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；约定文档名单在创建向导与会话配置两处设（契约见对应 `commands.yaml`）；CLI 有常驻与密钥入口，版本资源经独立 `solomni work` 资源访问。
 
@@ -227,7 +232,7 @@ prompts/
 - **差异引擎独立成 crate**：行级差异（Myers 最短编辑脚本、hunk 归并、统一差异渲染、无末尾换行标记）在 `crates/diff`（`solomni-diff`），不依赖产品单元、文件系统或 IO；`solomni-filetools` 的 `diff` 与写前预览、`solomni-work` 的工作区差异与产品 `context` 的约定文档摘要共用这一份，`solomni-diff` 被允许用于任何需要文本差异的调用方。
 
 ## 检查
-- 系统工具总表与机制册的自洽 → `src/tests/detail/`（`SystemTools::problems()` 管总表自身；机制册 `kinds` 必须在会话类型表中）。
+- 工具声明与机制册的自洽 → `src/tests/detail/`（命令簿 `problems()` 管声明自身；机制册 `when.has_tool` 必须落在工具命名空间里）。
 - 命令表与两处分派的一致性 → `src/tests/commands.rs`（另含表自检与手册行文）。
 - 工具面与越权 → `src/tests/tools/` 与 `src/tests/api/`；节点子会话 → `src/tests/tools/multi_node.rs`。
 

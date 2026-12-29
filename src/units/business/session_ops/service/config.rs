@@ -26,7 +26,11 @@ impl SessionOpsService {
         let readiness = self.policies.readiness(&meta.sandbox, &meta.target());
         Ok(SessionConfig {
             sid: meta.name.clone(),
-            kind: meta.spec.kind.clone(),
+            agent: meta
+                .agents
+                .first()
+                .map(|a| a.name.clone())
+                .unwrap_or_default(),
             started: session_started(&events),
             agents: meta
                 .agents
@@ -103,10 +107,6 @@ impl SessionOpsService {
             }
         }
         let (meta, events) = self.history_open(sid)?;
-        // 代理会话没有名单可编辑（决定权整块交给核心）：如实说明。
-        if meta.is_proxy() {
-            return Err("代理会话没有可编辑的名单：它不是一个 agent 工作".to_string());
-        }
         // 共享 guest 的子会话也可以编辑：写回该 agent 的唯一配置，保存后重新加入同一台 guest。
         // 旧 guest / 旧树的装配在下面与编辑后的树比对，只有装配真的变了才重建。
         let owner = config_owner_of(self.history.as_ref(), &meta)?;
@@ -502,7 +502,7 @@ impl SessionOpsService {
         let ev = serde_json::json!({
             "type": "config",
             "ts": crate::kernel::api::procs::unix_seconds(),
-            "kind": meta.spec.kind,
+            "agent": meta.agents.first().map(|a| a.name.clone()).unwrap_or_default(),
             "sandbox": meta.sandbox.policy,
             "side": meta.facts.side.as_str(),
             "guest": meta.facts.guest,

@@ -16,6 +16,27 @@ impl Handle {
         caller: &Caller,
         spec: &d::NewSession,
     ) -> Result<d::Created, String> {
+        // agent 的 create_session 只有内联临时 agent 一种表面：权限、执行环境、工作区与工作树全部继承调用者会话，
+        // 核心在这里拒绝任何越权字段；人类表面在 `build_new_session` 里可以给这些字段。
+        if matches!(caller, Caller::Role { .. }) {
+            let forbidden = spec.agent.is_some()
+                || spec.tools.is_some()
+                || spec.sandbox.is_some()
+                || spec.permission.is_some()
+                || spec.workspace.is_some()
+                || spec.root.is_some()
+                || spec.worktree
+                || spec.context_docs.is_some();
+            if forbidden {
+                return Err(
+                    "agent 的 create_session 只能内联标准预设 + 模块的临时 agent：不能设置持久 agent、权限、执行环境、工作区或工作树"
+                        .to_string(),
+                );
+            }
+            if spec.agents.len() != 1 {
+                return Err("agent 的 create_session 只内联一个临时 agent".to_string());
+            }
+        }
         // 先补编：名单里声明了 `build:` 的模块若在目标环境还没有入口，就在这一段（调用方线程）编好——
         // 核心线程不陪着等编译器；编不成如实拒绝，不进入准备段（什么都不留下）。
         let sandbox = self.call({
@@ -110,17 +131,7 @@ impl Handle {
                         move |core| core.turn.resume_subtree(&s)
                     })?;
                     if resumed {
-                        let decl = self.call({
-                            let s = sid.to_string();
-                            move |core| Ok(core.session_spec(&s))
-                        })?;
-                        if decl.as_ref().is_some_and(|d| d.is_proxy_spec()) {
-                            crate::units::business::turn::turn::api::spawn_detached_proxy(self, sid)
-                        } else {
-                            crate::units::business::turn::turn::api::spawn_detached_continue(
-                                self, sid,
-                            )
-                        }
+                        crate::units::business::turn::turn::api::spawn_detached_continue(self, sid);
                     }
                     "active".to_string()
                 }
@@ -139,39 +150,28 @@ impl Handle {
         Ok(state)
     }
 
-    /// 目的：把呈现层 / 模型给的参数规整成建会话载荷（ref 形式在这里查登记处）。
+    /// 目的：把呈现层给的参数规整成建会话载荷（持久 agent 用 `agent`，内联临时 agent 用 `agents`）。
     pub(super) fn build_new_session(
         &self,
         args: &serde_json::Value,
     ) -> Result<d::NewSession, String> {
-        // 形状只由会话类型定：kind 必填，没有它的会话建不出来（没有现拼流程的旁路）。
-        let kind = args
-            .get("kind")
+        let agent = args
+            .get("agent")
             .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        if kind.is_empty() {
-            return Err("kind 不能为空（要会话类型表里的一个）".to_string());
-        }
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
         let mut agents: Vec<crate::units::pure::registry_model::api::AgentMeta> = Vec::new();
         if let Some(arr) = args.get("agents").and_then(|v| v.as_array()) {
             for (i, a) in arr.iter().enumerate() {
                 let obj = a
                     .as_object()
                     .ok_or_else(|| format!("agents[{}] 必须是对象", i))?;
-                if let Some(r) = obj.get("ref").and_then(|v| v.as_str()) {
-                    let want = r.to_string();
-                    let lookup = want.clone();
-                    let views = self.call(move |core| core.registry().pick_agents(&[lookup]))?;
-                    let v = views
-                        .into_iter()
-                        .next()
-                        .ok_or_else(|| format!("agents[{}]：agent {} 不在登记处", i, want))?;
-                    agents.push(AgentMeta::normalized(
-                        v.name, v.modules, v.model, v.chara, false,
+                if obj.contains_key("ref") {
+                    return Err(format!(
+                        "agents[{}] 不接受 ref：用 --agent / agent 字段选已存 agent，或内联临时 agent",
+                        i
                     ));
-                    continue;
                 }
                 let name = obj
                     .get("name")
@@ -196,10 +196,6 @@ impl Handle {
                     .and_then(|v| v.as_str())
                     .filter(|s| !s.trim().is_empty())
                     .map(|s| s.to_string());
-                let transient = obj
-                    .get("transient")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(true);
                 let chara = obj
                     .get("chara")
                     .and_then(|v| v.as_str())
@@ -207,12 +203,19 @@ impl Handle {
                     .trim()
                     .to_string();
                 agents.push(AgentMeta::normalized(
-                    name, modules, model, chara, transient,
+                    name, modules, model, chara, true,
                 ));
             }
         }
+        if agent.is_none() && agents.is_empty() {
+            return Err("至少要选一个已存 agent（agent）或内联一个临时 agent（agents）".to_string());
+        }
+        if agent.is_some() && !agents.is_empty() {
+            return Err("agent 与内联 agents 只能二选一".to_string());
+        }
         Ok(d::NewSession {
-            kind,
+            agent,
+            tools: None,
             agents,
             task: args
                 .get("task")
@@ -228,8 +231,6 @@ impl Handle {
                 .get("name")
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string()),
-            // 执行环境是一个声明对象（策略 id + 参数 + 定版），不是几个平铺字段：只照这个形状解析，
-            // 平铺的字符串不认（"策略身份"必须能被策略自己解释，见 sandbox 单元）。
             sandbox: match args.get("sandbox") {
                 None | Some(serde_json::Value::Null) => None,
                 Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| {
@@ -251,20 +252,16 @@ impl Handle {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|s| s.to_string()),
-            // 外部根是**工作区**的属性：只有新建工作区时才有意义，给了就带上（绝对路径由工作区策略判）。
             root: args
                 .get("root")
                 .and_then(|v| v.as_str())
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(std::path::PathBuf::from),
-            // 是否使用独立工作树是会话属性：缺省保留既有默认（独立工作树）；子会话沿父会话继承。
             worktree: args
                 .get("worktree")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(true),
-            // 约定文档名单只有人经呈现层能选（模型不认识这个字段）：没给 = 用登记处默认。
-            //   条目写法不在这里判——创建侧与登记处共用 `validate_context_list` 这一把尺子。
             context_docs: match args.get("context_docs") {
                 None | Some(serde_json::Value::Null) => None,
                 Some(v) => Some(

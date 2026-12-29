@@ -21,8 +21,6 @@ use crate::units::pure::registry_model::api::ToolMode;
 
 /// 目的：解释一席工具面要的全部形状事实（都由调用方从会话 meta 与各端口取来，本函数不碰 IO）。
 pub struct ExplainInput<'a> {
-    /// 目的：会话类型 id（只用于报告，也是机制提示词的键）。
-    pub kind: &'a str,
     /// 目的：当前回合是哪个 agent。
     pub agent: &'a str,
     /// 目的：会话模式固定的核心工具组。
@@ -71,8 +69,6 @@ pub struct Leak {
 /// 目的：一次工具面解释的完整报告。
 #[derive(Debug, Clone, Serialize)]
 pub struct ExplainReport {
-    /// 目的：会话类型 id。
-    pub kind: String,
     /// 目的：agent 实例名。
     pub agent: String,
     /// 目的：工作名（没有工作区为空）。
@@ -159,7 +155,6 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
         leaks.dedup_by(|a, b| a.segment == b.segment && a.tool == b.tool);
     }
     ExplainReport {
-        kind: input.kind.to_string(),
         agent: input.agent.to_string(),
         workspace: input.workspace_name.map(str::to_string),
         mode_tools: input.mode_tools.to_vec(),
@@ -232,7 +227,6 @@ mod tests {
 
     fn shape<'a>(book: &'a ToolBook, mode: &'a [String]) -> ExplainInput<'a> {
         ExplainInput {
-            kind: "single",
             agent: "alice",
             mode_tools: mode,
             policy_tools: &[],

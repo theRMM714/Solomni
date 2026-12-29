@@ -5,8 +5,8 @@
 
 #[allow(unused_imports)]
 pub use crate::units::pure::registry_model::domain::agents::{
-    Agent, AgentDraft, AgentMeta, AgentView, Agents, agent_meta, check_reserved, pick,
-    validate_name, views,
+    Agent, AgentDraft, AgentMeta, AgentPreset, AgentPresets, AgentView, Agents, agent_meta,
+    check_reserved, validate_name, views,
 };
 #[allow(unused_imports)]
 pub use crate::units::pure::registry_model::domain::capability::valid_capability;

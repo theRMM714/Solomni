@@ -187,29 +187,6 @@ impl SessionOpsService {
         Ok((top, !existed))
     }
 
-    /// 目的：直接落一个工作区并给出**落点**——代理的测试入口不经创建向导，走这里补齐同一套前置。
-    #[cfg(test)]
-    pub(crate) fn open_place(
-        &self,
-        name: &str,
-        worktree: bool,
-        root: Option<std::path::PathBuf>,
-        sandbox: &crate::units::business::sandbox::api::SandboxDecl,
-        probe: &dyn HostProbe,
-    ) -> Result<Place, String> {
-        let side = self.policies.facts(sandbox)?.side;
-        let product = crate::units::business::workspace::api::product_root(&self.root, probe);
-        let ctx = crate::units::business::workspace::api::PlaceCtx {
-            product: &product,
-            side,
-            probe,
-        };
-        let _ = worktree;
-        let (top, created) = self.land_workspace(Some(name), root, &ctx)?;
-        let decl = crate::units::business::session_model::api::WorkspaceDecl::of(top.id.clone());
-        Ok(Place { decl, top, created })
-    }
-
     /// 目的：单独开一个工作区（不带会话）——显示名默认取根目录名、也可由用户给；产品内必须给名。
     /// 约束：本机 / 虚拟两侧都还不知道，外部根按**虚拟侧**过策略（网络路径留给虚拟机档；加入时按会话档位再复核）。
     ///   同根同策略再来一次是幂等的（`ensure` 按根复用）：重复选同一个目录不会报错，也不会建出第二个工作区。

@@ -448,9 +448,6 @@ pub trait Llm: Send + Sync {
     /// 按已解析的通道造一条成员会话句柄（`module_id` 只用于日志名号）。
     fn member_channel(&self, channel: &Channel, module_id: &str) -> BoxedChat;
 
-    /// 按已解析的通道造核心自身通道（整理 / 验收 / 代拟 / 推荐）。
-    fn core_channel(&self, channel: &Channel) -> BoxedChat;
-
     /// 实测这条通道支不支持原生工具调用（发两条最小请求对比）。
     fn probe_tools(&self, channel: &Channel) -> Result<ProbeOutcome, String>;
 

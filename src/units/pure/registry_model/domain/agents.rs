@@ -81,6 +81,12 @@ pub struct AgentView {
     pub model: Option<String>,
     pub note: String,
     pub chara: String,
+    /// 目的：该 agent 的工具面；用户 agent 来自内置基座预设，内置预设来自自身声明。
+    #[serde(default)]
+    pub tools: Vec<String>,
+    /// 目的：是不是随包只读的内置预设（不可改、不可删）。
+    #[serde(default)]
+    pub builtin: bool,
 }
 
 /// 目的：登记处视图 → 会话里的 agent 实例（`transient=false`）。**唯一**的转换口径：
@@ -93,6 +99,118 @@ pub fn agent_meta(v: &AgentView) -> AgentMeta {
         v.chara.clone(),
         false,
     )
+}
+
+/// 目的：一个内置 agent 预设（随包只读资源）。
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct AgentPreset {
+    /// 目的：预设 id（CLI / 落盘用，如 standard / proxy）。
+    pub id: String,
+    /// 目的：显示名。
+    #[serde(default)]
+    pub name: String,
+    /// 目的：一句话说明（给用户看）。
+    #[serde(default)]
+    pub note: String,
+    /// 目的：人设 / 身份（给模型看）。
+    #[serde(default)]
+    pub chara: String,
+    /// 目的：固定模块名单（内置预设通常为空）。
+    #[serde(default)]
+    pub modules: Vec<String>,
+    /// 目的：默认模型（None = 核心默认）。
+    #[serde(default)]
+    pub model: Option<String>,
+    /// 目的：该预设的工具面。
+    #[serde(default)]
+    pub tools: Vec<String>,
+}
+
+/// 目的：内置 agent 预设表（`agents/presets.yaml` 的顶层形状）。
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct AgentPresets {
+    /// 目的：用户 agent 继承的内置预设 id。
+    pub base: String,
+    /// 目的：全部内置预设。
+    pub presets: Vec<AgentPreset>,
+}
+
+impl AgentPresets {
+    /// 目的：按 id 取一个内置预设。
+    pub fn get(&self, id: &str) -> Option<&AgentPreset> {
+        self.presets.iter().find(|p| p.id == id)
+    }
+
+    /// 目的：用户 agent 继承的基座预设。
+    pub fn base(&self) -> Option<&AgentPreset> {
+        self.get(&self.base)
+    }
+
+    /// 目的：用户 agent 的工具面（基座预设）。
+    pub fn base_tools(&self) -> Vec<String> {
+        self.base().map(|p| p.tools.clone()).unwrap_or_default()
+    }
+
+    /// 目的：内置预设的展示视图。
+    pub fn view(&self, p: &AgentPreset) -> AgentView {
+        AgentView {
+            name: p.id.clone(),
+            modules: p.modules.clone(),
+            model: p.model.clone(),
+            note: if p.note.trim().is_empty() {
+                p.name.clone()
+            } else {
+                p.note.clone()
+            },
+            chara: p.chara.clone(),
+            tools: p.tools.clone(),
+            builtin: true,
+        }
+    }
+
+    /// 目的：全部内置预设的视图。
+    pub fn views(&self) -> Vec<AgentView> {
+        self.presets.iter().map(|p| self.view(p)).collect()
+    }
+
+    /// 目的：装配期校验：预设非空、id 唯一且无空白、base 存在且工具面非空。
+    pub fn validate(&self) -> Result<(), String> {
+        if self.presets.is_empty() {
+            return Err("内置 agent 预设表是空的（agents/presets.yaml）".to_string());
+        }
+        let mut seen: Vec<&str> = Vec::new();
+        for p in &self.presets {
+            if p.id.trim().is_empty() {
+                return Err("内置 agent 预设 id 是空的（agents/presets.yaml）".to_string());
+            }
+            if p.id.chars().any(char::is_whitespace) {
+                return Err(format!(
+                    "内置 agent 预设 id 不能含空白：{}（agents/presets.yaml）",
+                    p.id
+                ));
+            }
+            if seen.contains(&p.id.as_str()) {
+                return Err(format!(
+                    "内置 agent 预设重复：{}（agents/presets.yaml）",
+                    p.id
+                ));
+            }
+            if p.tools.is_empty() {
+                return Err(format!(
+                    "内置 agent 预设没有工具面：{}（agents/presets.yaml）",
+                    p.id
+                ));
+            }
+            seen.push(&p.id);
+        }
+        if self.base.trim().is_empty() || self.get(&self.base).is_none() {
+            return Err(format!(
+                "内置 agent 预设的 base 不存在：{}（agents/presets.yaml）",
+                self.base
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// 目的：保存 agent 的入参（用户给的定义）。
@@ -134,32 +252,8 @@ pub fn views(agents: &Agents) -> Vec<AgentView> {
             model: a.model.clone(),
             note: a.note.clone(),
             chara: a.chara.clone(),
+            tools: Vec::new(),
+            builtin: false,
         })
         .collect()
-}
-
-/// 目的：按名字取 agent 视图：**不猜、不代选**——名字不在登记处就如实报错，并列出现有的。
-///    归属：点名是**登记处的查询**（它拥有 agent 身份），不是前端的便利函数。
-pub fn pick(agents: &Agents, names: &[String]) -> Result<Vec<AgentView>, String> {
-    let all = views(agents);
-    if names.is_empty() {
-        return Err("没有点名任何 agent".to_string());
-    }
-    let mut out = Vec::new();
-    for n in names {
-        match all.iter().find(|a| &a.name == n) {
-            Some(a) => out.push(a.clone()),
-            None => {
-                return Err(format!(
-                    "无此 agent：{}（现有：{}）",
-                    n,
-                    all.iter()
-                        .map(|a| a.name.as_str())
-                        .collect::<Vec<_>>()
-                        .join(" · ")
-                ));
-            }
-        }
-    }
-    Ok(out)
 }

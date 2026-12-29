@@ -8,10 +8,10 @@ use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::{
     Caller, CommandCall, CommandOps, CommandResult, CommandView, RuntimeOps,
 };
-use crate::units::business::session_model::api::{HistoryView, SINGLE, ServiceSpec, SessionMeta};
+use crate::units::business::session_model::api::{HistoryView, ServiceSpec, SessionMeta};
 use crate::units::business::session_ops::api::{
     ConfigAgent, FilesAgentView, FilesRootsView, FilesView, RuntimeReport, SandboxChoices,
-    SessionConfig, SessionEdit, SessionOpened, SessionOps, SessionSpec, SessionTypeView,
+    SessionConfig, SessionEdit, SessionOpened, SessionOps, SessionSpec,
     SessionView, WorkspaceView,
 };
 use crate::units::business::transcript::api::DecisionQueue;
@@ -293,7 +293,7 @@ impl CommandOps for FakeFaces {
     fn execute(&self, call: CommandCall) -> Result<CommandResult, String> {
         self.guard()?;
         Ok(match call.id.as_str() {
-            "create_session" => CommandResult::Done(json!({ "sid": "w1", "agents": ["a"] })),
+            "session_create" => CommandResult::Done(json!({ "sid": "w1", "agents": ["a"] })),
             "send_message" | "answer_card" | "compact" => {
                 CommandResult::Advanced(Advance { head: 1 })
             }
@@ -333,8 +333,7 @@ fn meta(name: &str) -> SessionMeta {
         context_docs: Vec::new(),
         usage_totals: Default::default(),
         name: name.to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机"),
-        delegate: false,
+        spec: ServiceSpec::default(),
         modules: vec!["m".to_string()],
         task: None,
         ts: 1,
@@ -345,7 +344,6 @@ fn meta(name: &str) -> SessionMeta {
         access: crate::units::business::sandbox::api::AccessPlan::host(false),
         parent: None,
         node: None,
-        delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
         worktree: true,
@@ -362,9 +360,6 @@ impl SessionOps for FakeFaces {
     }
     fn workspace_at(&self, _: Option<&std::path::Path>) -> Result<Option<WorkspaceView>, String> {
         Ok(None)
-    }
-    fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
-        Ok(Vec::new())
     }
     fn ambient_workspace(&self, _: &std::path::Path) -> Result<std::path::PathBuf, String> {
         Err("呈现层测试不定启动目录".into())
@@ -392,7 +387,7 @@ impl SessionOps for FakeFaces {
         Ok(SessionConfig {
             context_docs: Vec::new(),
             sid: "w1".to_string(),
-            kind: SINGLE.to_string(),
+            agent: "single".to_string(),
             started: true,
             agents: vec![ConfigAgent {
                 name: "甲".to_string(),
@@ -519,9 +514,7 @@ impl SessionOps for FakeFaces {
                 context_docs: Vec::new(),
                 usage_totals: Default::default(),
                 sid: h.name.clone(),
-                kind: h.kind.clone(),
-                flows: h.flows,
-                auto: h.auto,
+                agent: h.agent.clone(),
                 done: h.done,
                 sandbox: h.sandbox.policy.clone(),
                 sandbox_ready: true,
@@ -646,9 +639,7 @@ impl RuntimeOps for FakeFaces {
             context_docs: Vec::new(),
             usage_totals: Default::default(),
             sid: "w1".to_string(),
-            kind: SINGLE.to_string(),
-            flows: false,
-            auto: false,
+            agent: "single".to_string(),
             done: false,
             sandbox: "host".to_string(),
             sandbox_ready: true,
@@ -699,6 +690,8 @@ impl RegistryOps for FakeFaces {
                 model: None,
                 note: String::new(),
                 chara: String::new(),
+                tools: Vec::new(),
+                builtin: false,
             })
             .collect())
     }
@@ -760,6 +753,8 @@ impl RegistryOps for FakeFaces {
             model: None,
             note: String::new(),
             chara: String::new(),
+            tools: Vec::new(),
+            builtin: false,
         }])
     }
     fn upsert_agent(
@@ -843,9 +838,7 @@ impl HistoryOps for FakeFaces {
         self.guard()?;
         Ok(vec![HistoryView {
             name: "w1".to_string(),
-            kind: SINGLE.to_string(),
-            flows: false,
-            auto: false,
+            agent: "single".to_string(),
             ts: 1,
             done: false,
             sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
@@ -956,7 +949,7 @@ fn sample_param(_route_id: &str, name: &str) -> &'static str {
     match name {
         "sid" => "w1",
         "name" => "a1",
-        "id" => "create_session",
+        "id" => "session_create",
         "commit" => "1",
         "path" => "a.txt",
         _ => "x",
@@ -1461,8 +1454,8 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/modules/demo/config", "", 200, "\"groups\""),
         (
             "POST",
-            "/api/commands/create_session",
-            r#"{"kind":"single","agents":[{"name":"a","modules":["m"]}]}"#,
+            "/api/commands/session_create",
+            r#"{"agent":"standard","sandbox":{"policy":"host"}}"#,
             200,
             "\"sid\"",
         ),

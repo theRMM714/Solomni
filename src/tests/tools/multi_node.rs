@@ -98,9 +98,9 @@ fn multi_node_tool_runs_nodes_by_dependency_and_notifies_the_parent() {
     assert_eq!(m2.node.as_deref(), Some("n2"));
     assert_eq!(m1.spec.injected_tools, vec!["submit_report".to_string()]);
     assert_eq!(m2.spec.injected_tools, vec!["submit_report".to_string()]);
-    assert_eq!(
-        m1.spec.kind, "single",
-        "节点会话是普通单机会话，不是新会话类型"
+    assert!(
+        !m1.spec.tools.iter().any(|t| t == "create_session"),
+        "节点会话用标准基座工具面，不继承会话工具"
     );
     let (_, e1) = faces.history.open(&c1).expect("读节点一转录");
     let (_, e2) = faces.history.open(&c2).expect("读节点二转录");

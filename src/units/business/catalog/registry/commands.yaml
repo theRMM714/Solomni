@@ -1,6 +1,42 @@
 # 业务单元自己的 命令声明（顶层 commands 段的条目）。
 # 由单元 api::commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
 commands:
+  - name: agent_resource
+    group: agent
+    phase: core
+    executor: core
+    boundary: in_process
+    brief: agent 资源：列出/查看/创建/移除用户 agent（内置 standard / proxy 预设只读，不可改）
+    params:
+      action:
+        type: string
+        positional: 1
+        values:
+        - list
+        - show
+        - create
+        - remove
+        desc: 省略 = list
+      name:
+        type: string
+        positional: 2
+        desc: agent 名字（show / create / remove）
+      modules:
+        type: array
+        desc: 模块 id 数组（create）
+      model:
+        type: string
+        desc: 默认模型 id（create）
+      note:
+        type: string
+        desc: 一句话说明（create）
+      chara:
+        type: string
+        desc: 人设（create）
+    cli:
+    - agent
+    tool: false
+    visibility: user
   - name: provider
     group: provider
     phase: core
@@ -99,7 +135,7 @@ commands:
         type: string
         required: true
         non_empty: true
-        desc: 要读的范围：agents（已存 agent）/ modules（模块公地）/ models（可用模型）/ types（agent 能建的会话类型）/ all（全部）
+        desc: 要读的范围：agents（agent 登记，含内置预设）/ modules（模块公地）/ models（可用模型）/ all（全部）
     parallel: true
     visibility: internal
     cli: []
@@ -287,7 +323,7 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    tool: false
     params:
       name:
         type: string
@@ -307,9 +343,7 @@ commands:
         type: string
         desc: 人设 / 身份（给模型看；可多行；留空 = 不产生人设块）
     visibility: user
-    cli:
-    - agent
-    - add
+    cli: []
   - name: remove_agent
     brief: 从登记处移除一个 agent。
     desc: 从登记处移除一个 agent。
@@ -318,7 +352,7 @@ commands:
     executor: core
     boundary: in_process
     runtime: services
-    tool: true
+    tool: false
     params:
       name:
         type: string
@@ -326,9 +360,7 @@ commands:
         non_empty: true
         desc: agent 名字
     visibility: user
-    cli:
-    - agent
-    - remove
+    cli: []
   - name: set_settings
     brief: 改产品设置（部分更新：未提交的字段保留现值）。sandbox 只放本机围栏机制的机器级授权（整段替换），保存后立即生效：打开时后台补机器级预授，关闭时丢掉在世会话（不撤已授 ACL）。
     desc: 改产品设置（部分更新：未提交的字段保留现值）。sandbox 只放本机围栏机制的机器级授权（整段替换），保存后立即生效：打开时后台补机器级预授，关闭时丢掉在世会话（不撤已授 ACL）。

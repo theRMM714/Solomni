@@ -1,5 +1,5 @@
 //! 目的：随包只读内容的落点派生——介质名只在 `kernel` 的 `layout` 里出现，这里只按安装根拼子目录。
-//! 管：`prompts/`、`systools/` 两个落点。
+//! 管：`prompts/`、`systools/`、`agents/` 三个落点。
 //! 不管：这些目录里有什么（`systools/` 的文档在 `doc`）；读盘（在 `detail`）。
 //! 联动：消费方只经 `Assets` 拿文本，不拿绝对路径；契约见 docs/assets/README.md。
 
@@ -32,6 +32,12 @@ impl AssetPaths {
     pub fn systools(&self) -> PathBuf {
         layout::systools(&self.install)
     }
+
+    /// 目的：内置 agent 预设目录（`agents/`）。
+    /// 返回：`<安装根>/agents`。
+    pub fn agents(&self) -> PathBuf {
+        layout::agents(&self.install)
+    }
 }
 
 #[cfg(test)]
@@ -43,5 +49,6 @@ mod tests {
         let p = AssetPaths::at(Path::new("product"));
         assert_eq!(p.prompts(), Path::new("product").join("prompts"));
         assert_eq!(p.systools(), Path::new("product").join("systools"));
+        assert_eq!(p.agents(), Path::new("product").join("agents"));
     }
 }

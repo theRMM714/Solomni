@@ -1,15 +1,15 @@
-//! 目的：`systools/` 下的固定文档清单——一份文档一个变体，文件名只在这里出现。
+//! 目的：随包只读固定文档清单——一份文档一个变体，文件名只在这里出现。
 //! 管：文档名与文件名的一一对应。
 //! 不管：文档形态（各消费方的 `detail` 里）；读盘（`service` 经端口）。
-//! 联动：`tools` 读 `Names`，`session_model` 读 `Profiles`；命令/工具目录在 `各单元的 commands.yaml` 编译进二进制；契约见 docs/assets/README.md。
+//! 联动：`tools` 读 `Names`（`systools/`），`registry` 读 `Presets`（`agents/`）；命令/工具目录在 `各单元的 commands.yaml` 编译进二进制；契约见 docs/assets/README.md。
 
 /// 目的：`systools/` 下可读的固定文档。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Doc {
     /// 名字表（`names.yaml`）：agent 实例名与模块 id 的保留名。
     Names,
-    /// 会话类型表（`profiles.yaml`）：一个会话类型的声明。
-    Profiles,
+    /// 内置 agent 预设表（`presets.yaml`）：标准与代理两个只读预设。
+    Presets,
 }
 
 impl Doc {
@@ -18,7 +18,7 @@ impl Doc {
     pub fn file_name(self) -> &'static str {
         match self {
             Doc::Names => "names.yaml",
-            Doc::Profiles => "profiles.yaml",
+            Doc::Presets => "presets.yaml",
         }
     }
 
@@ -27,7 +27,7 @@ impl Doc {
     pub fn label(self) -> &'static str {
         match self {
             Doc::Names => "systools/names.yaml",
-            Doc::Profiles => "systools/profiles.yaml",
+            Doc::Presets => "agents/presets.yaml",
         }
     }
 }

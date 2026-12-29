@@ -5,7 +5,6 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::SINGLE;
 #[test]
 pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
     let mut a = module_of("a");
@@ -22,7 +21,8 @@ pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
         context_docs: None,
         worktree: true,
         name: "w".to_string(),
-        kind: SINGLE.to_string(),
+        agent: None,
+        tools: None,
         agents: vec![AgentMeta {
             name: "组合".to_string(),
             transient: true,
@@ -31,7 +31,6 @@ pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
             chara: String::new(),
         }],
         task: None,
-        delegate: false,
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
@@ -77,7 +76,7 @@ pub(crate) fn same_named_tools_in_two_modules_run_in_their_own_root() {
     );
     // 跨模块同名不再算冲突：照样能建工作。
     let sid = core
-        .create_work(work("w", SINGLE, &["a", "b"]))
+        .create_work(work("w", "single", &["a", "b"]))
         .unwrap()
         .sid;
     // 模块工具清单**不在系统提示里**（随回合注入）：分组形态由
@@ -161,7 +160,7 @@ pub(crate) fn external_tool_without_module_is_refused_when_agent_has_many_module
         Arc::clone(&runner),
     );
     let sid = core
-        .create_work(work("w", SINGLE, &["a", "b"]))
+        .create_work(work("w", "single", &["a", "b"]))
         .unwrap()
         .sid;
     let events = with_turn_io(|io, cancel, emit| {
@@ -230,7 +229,7 @@ pub(crate) fn tool_call_event_is_emitted_before_the_next_round() {
         ok: true,
     });
     let mut core = core_with_runner(vec![mod_a], gw(member, vec!["[]".into()]), runner);
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let mut seen: Vec<&str> = Vec::new();
     let mut status_fields_checked = false;
     {
@@ -289,7 +288,7 @@ pub(crate) fn tool_type_mention_in_plain_speech_is_not_misjudged() {
     let mut member = BTreeMap::new();
     member.insert("a".to_string(), vec![say]);
     let mut core = core_with(vec![module_of("a")], gw(member, vec!["[]".into()]));
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -320,7 +319,7 @@ pub(crate) fn tool_type_mention_in_plain_speech_is_not_misjudged() {
         vec!["写法示例：{\"type\":\"tool\"} 就是这样".to_string()],
     );
     let mut core = core_with(vec![module_of("a")], gw(member, vec!["[]".into()]));
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -352,7 +351,7 @@ pub(crate) fn tool_type_mention_in_plain_speech_is_not_misjudged() {
         vec!["格式是 {\"type\":\"tool\"}".to_string()],
     );
     let mut core = core_with(vec![module_of("a")], gw(member, vec!["[]".into()]));
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    let sid = core.create_work(work("w", "single", &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,

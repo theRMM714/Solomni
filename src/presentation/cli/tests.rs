@@ -287,7 +287,7 @@ fn bare_text_prompts_for_an_execution_environment() {
         "没有旗标时要问，而不是替用户挑档：{lines:?}"
     );
     assert!(
-        lines.iter().any(|l| l.contains("用户选定了代理形态")),
+        lines.iter().any(|l| l.contains("核心代理")),
         "选完执行环境才建会话：{lines:?}"
     );
     drop(handle);
@@ -323,7 +323,7 @@ fn cancelling_the_execution_environment_keeps_the_typed_line() {
         "取消建会话要说明那句话还在：{lines:?}"
     );
     assert!(
-        !lines.iter().any(|l| l.contains("用户选定了代理形态")),
+        !lines.iter().any(|l| l.contains("agent：proxy")),
         "取消就不建会话：{lines:?}"
     );
     drop(handle);
@@ -359,7 +359,7 @@ fn no_version_control_flag_derives_plain_without_asking() {
         "旗标已定策略，不再问工作台：{lines:?}"
     );
     assert!(
-        lines.iter().any(|l| l.contains("用户选定了代理形态")),
+        lines.iter().any(|l| l.contains("核心代理")),
         "派生 plain 后仍要选执行环境再建会话：{lines:?}"
     );
     drop(handle);

@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::tests::builders::versioned_workspace;
-use crate::units::business::session_model::api::{SINGLE, ServiceSpec};
+use crate::units::business::session_model::api::{ServiceSpec};
 use crate::units::business::transcript::api::Content;
 use crate::units::business::versions::api::ChangeKind;
 use crate::units::business::workbench::api::WORKIGNORE;
@@ -16,8 +16,7 @@ fn meta(name: &str) -> SessionMeta {
         context_docs: Vec::new(),
         usage_totals: Default::default(),
         name: name.to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机"),
-        delegate: false,
+        spec: ServiceSpec::default(),
         modules: vec!["a".to_string()],
         task: None,
         ts: 7,
@@ -34,7 +33,6 @@ fn meta(name: &str) -> SessionMeta {
         access: Default::default(),
         parent: None,
         node: None,
-        delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
         worktree: true,
@@ -283,12 +281,11 @@ fn fs_history_roundtrips_lists_deletes_and_rejects_broken_meta() {
     assert!(listed[0].done, "ended 之后 done = true");
 
     let mut renamed = meta("w1");
-    renamed.spec = ServiceSpec::plain(SINGLE, "单机");
+    renamed.spec = ServiceSpec::default();
     h.save_meta(&renamed).expect("写回元信息");
-    assert_eq!(
-        h.load("w1").expect("读回").0.spec.kind,
-        SINGLE,
-        "meta.yaml 是会话身份的唯一真相"
+    assert!(
+        h.load("w1").expect("读回").0.spec.tools.is_empty(),
+        "meta.yaml 是会话工具面的唯一真相"
     );
 
     std::fs::create_dir_all(root.join("w2")).expect("造一个坏会话");
@@ -312,7 +309,7 @@ fn fs_history_nests_children_inside_their_parent_dir() {
     let root = scratch("fs-history-children");
     let h = FsHistory::new(root.clone());
     let mut parent = meta("p");
-    parent.spec = ServiceSpec::plain(SINGLE, "单机");
+    parent.spec = ServiceSpec::default();
     h.create(&parent).expect("建父会话");
     let mut child = meta("p--甲");
     child.parent = Some("p".to_string());

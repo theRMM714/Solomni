@@ -44,6 +44,9 @@ pub const PROMPTS: &str = "prompts";
 /// 目的：系统工具目录名（安装根下，随包只读）。
 pub const SYSTOOLS: &str = "systools";
 
+/// 目的：内置 agent 预设目录名（安装根下，随包只读）。
+pub const AGENTS: &str = "agents";
+
 /// 目的：界面语言目录名（安装根下，随包只读；运行期由编译期编入，不读盘）。
 #[allow(dead_code)]
 pub const LOCALES: &str = "locales";
@@ -149,6 +152,13 @@ pub fn systools(install: &Path) -> PathBuf {
     install.join(SYSTOOLS)
 }
 
+/// 目的：内置 agent 预设目录的绝对路径。
+/// 参数：`install` 安装根。
+/// 返回：`<install>/agents`。
+pub fn agents(install: &Path) -> PathBuf {
+    install.join(AGENTS)
+}
+
 /// 目的：界面语言目录的绝对路径。
 /// 参数：`install` 安装根。
 /// 返回：`install/locales`。
@@ -189,6 +199,7 @@ mod tests {
         assert_eq!(modules_src(install), install.join(MODULES));
         assert_eq!(prompts(install), install.join(PROMPTS));
         assert_eq!(systools(install), install.join(SYSTOOLS));
+    assert_eq!(agents(install), install.join(AGENTS));
         assert_eq!(locales(install), install.join(LOCALES));
         assert_eq!(guest_spec(&home(install)), root.join(HOME).join(GUEST_SPEC));
         assert_ne!(home(install), vm(install), "配置与镜像不共用一个目录");

@@ -96,12 +96,15 @@ pub(crate) fn ops_with(
     crate::units::business::runtime::api::Handle,
     crate::presentation::faces::Faces,
 ) {
+    let core_script: Vec<String> = core_script.into_iter().map(String::from).collect();
     let mut member = std::collections::BTreeMap::new();
     member.insert(
         "a".to_string(),
         vec!["{\"type\":\"say\",\"text\":\"好\"}".to_string()],
     );
-    let gateway = doubles::gw(member, core_script.into_iter().map(String::from).collect());
+    // 内置 proxy 预设是普通 agent：它的成员通道也吃同一份脚本，代理用例才能走通用成员循环。
+    member.insert("proxy".to_string(), core_script.clone());
+    let gateway = doubles::gw(member, core_script);
     let handle = crate::units::business::runtime::api::Handle::spawn(doubles::core_with_gateway(
         modules, gateway,
     ))
@@ -155,7 +158,6 @@ pub(crate) fn ops_with_vm(
         doubles::test_host_probe(),
         std::sync::Arc::new(crate::units::business::residents::api::NoResidents),
         std::sync::Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        doubles::test_decls(),
     );
     let handle = crate::units::business::runtime::api::Handle::spawn(core).expect("起核心线程");
     let faces = crate::presentation::faces::Faces::from_handle(&handle);
@@ -171,7 +173,8 @@ pub(crate) fn single_work(
         context_docs: None,
         worktree: true,
         name: name.to_string(),
-        kind: crate::units::business::session_model::api::SINGLE.to_string(),
+        agent: None,
+        tools: None,
         agents: vec![crate::units::pure::registry_model::api::AgentMeta {
             name: modules[0].to_string(),
             transient: true,
@@ -180,7 +183,6 @@ pub(crate) fn single_work(
             chara: String::new(),
         }],
         task: None,
-        delegate: false,
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,

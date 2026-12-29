@@ -99,16 +99,6 @@ impl Llm for LlmService {
         ))
     }
 
-    fn core_channel(&self, channel: &Channel) -> BoxedChat {
-        Box::new(RecorderChat::new(
-            self.gateway.core_channel(channel),
-            Arc::clone(&self.prompt_log),
-            "core",
-            "",
-            &channel.model,
-        ))
-    }
-
     fn probe_tools(&self, channel: &Channel) -> Result<ProbeOutcome, String> {
         self.gateway.probe_tools(channel)
     }

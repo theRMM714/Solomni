@@ -245,8 +245,6 @@ pub struct ToolFace {
     /// 目的：工具卡的素材——按能力面顺序带着 id / group / 一句话摘要。
     ///   卡只讲“有什么”；参数 schema 与长用法走 tool_help。
     pub catalog: Vec<ToolInfo>,
-    /// 目的：会话类型 id（机制说明的键；工具调用的审计记录用它当调用者）。
-    pub kind: String,
     /// 目的：工具说明块的素材（模块工具 / 模块工具参数）：装配期算一次，随回合注入。
     pub notes: crate::units::business::tools::api::ToolNotes,
 }
@@ -356,7 +354,7 @@ impl MemberTools {
     pub(crate) fn tool_usage_block(&self) -> String {
         use crate::units::business::prompt::api::Segment;
         use crate::units::pure::registry_model::api::ToolMode;
-        let mechanism = self.prompt.mechanism(&self.face.kind).trim().to_string();
+        let mechanism = self.prompt.mechanism(&self.face.allowed).trim().to_string();
         let usage = match self.face.mode {
             ToolMode::Standard => self.prompt.text(Segment::ToolCallingNative),
             ToolMode::Envelope => self.prompt.text(Segment::ToolCallingEnvelope),
@@ -364,10 +362,7 @@ impl MemberTools {
         };
         let mut out = String::new();
         if !mechanism.is_empty() {
-            out.push_str(&format!(
-                "== 这一席（{}）==\n{}\n",
-                self.face.kind, mechanism
-            ));
+            out.push_str(&format!("== 这一席 ==\n{}\n", mechanism));
         }
         out.push_str(usage.trim());
         out
