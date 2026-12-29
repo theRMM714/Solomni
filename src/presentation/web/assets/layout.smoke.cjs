@@ -35,6 +35,7 @@ if (/<header class="topbar">/.test(html)) failures.push('仍有横跨全宽的�
 /* 子会话行必须在顶栏的标签区里纵向续排，不能挤掉顶栏或排成同一行。 */
 const tabsRule = (css.match(/\.tabs\s*\{[^}]*\}/) || [''])[0];
 if (!/flex-direction:\s*column/.test(tabsRule)) failures.push('.tabs 不再是逐层纵排');
+if (!/background:\s*var\(--color-surface\)/.test(tabsRule)) failures.push('.tabs 没有独立台面（需 --color-surface）');
 if (!/\.tab-row\.sub\s*\{[^}]*padding-left/.test(css)) failures.push('缺子会话行的缩进规则');
 /* 所有拖拽分隔条统一：视觉占位 0、只留命中带；鼠标只变光标，键盘聚焦由命中带显示焦点底。 */
 const splitVRule = (css.match(/\.splitter-v\s*\{[^}]*\}/) || [''])[0];
