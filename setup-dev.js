@@ -106,7 +106,7 @@ function probeRunnable(name, e) {
     if (!zigReady) missing.push({ kind: "zig", id: "Zig " + zigDep.version, why: "交叉静态检查：其它平台的 #[cfg] 在本机也能 clippy", required: false });
   }
   for (const c of DEV.crates) {
-    // 版本旁证与清单不符（含旧装法没有旁证）= 缺：换装成钉住的版本。
+    // 版本旁证与清单不符（含没有旁证的存量二进制）= 缺：换装成钉住的版本。
     if (!env.devCrateReady({ name: c.name, version: c.version })) missing.push({ kind: "crate", id: c.name, why: c.why, required: c.required !== false });
   }
   // 前端 node 依赖：一次 npm ci 覆盖整组，缺哪个列哪个（npm ci 会清 node_modules 重装，不逐包装）。
