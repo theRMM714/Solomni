@@ -456,9 +456,31 @@ fn panic_hook_restores_the_terminal() {
     let _guard = screen_guard();
     screen_install(40, 12, Paint::new(Level::None), false);
     restore_panic();
-    let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
-    let active = guard.as_ref().map(|s| s.active).unwrap_or(false);
-    assert!(!active, "panic 收尾必须让出备用屏");
+    assert!(!screen_active(), "panic 收尾必须让出备用屏");
+}
+
+/// 目的：panic 收尾不依赖拿到屏幕锁——别的线程正绘制（拿着 `SCREEN`）时也必须让出备用屏。
+/// 约束：复现并发用例持锁的现场；修复前 `restore_panic` 的 `try_lock` 会跳过清标记，本用例会失败。
+#[test]
+fn panic_hook_clears_active_even_while_another_thread_holds_the_screen_lock() {
+    let _guard = screen_guard();
+    screen_install(40, 12, Paint::new(Level::None), false);
+    let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        let _guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = held_tx.send(());
+        let _ = release_rx.recv();
+    });
+    held_rx.recv().expect("另一个线程应先拿到屏幕锁");
+    restore_panic();
+    let _ = release_tx.send(());
+    holder.join().expect("释放屏幕锁的线程");
+    assert!(
+        !screen_active(),
+        "别的线程拿着屏幕锁时，panic 收尾也必须让出备用屏"
+    );
+    restore();
 }
 
 /// 全屏状态生命周期：安装、追加、滚动、resize、让出（Web）、resume 重占——状态与转录都不丢。
@@ -474,14 +496,14 @@ fn screen_lifecycle_keeps_state_across_leave_and_resume() {
     {
         let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
         let screen = guard.as_ref().expect("已安装");
-        assert!(screen.active, "安装后占屏");
+        assert!(screen_active(), "安装后占屏");
         assert!(screen.lines.iter().any(|l| l == "第一行"), "转录记下来了");
     }
     restore();
     {
         let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
         let screen = guard.as_ref().expect("让出屏幕时保留状态");
-        assert!(!screen.active, "让出后标记为不占屏");
+        assert!(!screen_active(), "让出后标记为不占屏");
         assert!(
             screen.lines.iter().any(|l| l == "第一行"),
             "转录不随让出而丢"
@@ -490,7 +512,8 @@ fn screen_lifecycle_keeps_state_across_leave_and_resume() {
     assert!(resume(), "让出后 resume 重新占屏");
     {
         let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
-        assert!(guard.as_ref().expect("状态还在").active, "resume 重新占屏");
+        assert!(guard.as_ref().is_some(), "状态还在");
+        assert!(screen_active(), "resume 重新占屏");
     }
     assert!(!resume(), "已经占屏时 resume 不重复进入");
     restore();

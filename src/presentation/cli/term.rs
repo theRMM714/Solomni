@@ -21,6 +21,7 @@ use crossterm::terminal::{
 use std::cell::RefCell;
 use std::io::{self, Write};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const WORDMARK: [&str; 7] = [
     " ███   ███  █      ███  █   █ █   █ █████",
@@ -108,11 +109,14 @@ struct Screen {
     live: String,
     paint: Paint,
     ascii: bool,
-    /// 当前是否占着备用屏；Web 期间为假，回到 CLI 时恢复。
-    active: bool,
 }
 
 static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
+
+/// 目的：当前是否占着备用屏（Web 期间为假，回到 CLI 时恢复）。
+/// 约束：单独用原子量，不进 `SCREEN` 锁——panic 钩子必须能在别的线程正绘制时无锁让出标记，
+///   否则 `try_lock` 失败会把 `active` 留在真，后续误判仍在备用屏。
+static SCREEN_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// 目的：全屏渲染一次：转录区按滚动位置取窗口，底部画输入框与状态行，最后把光标放回输入行。
 fn repaint() {
@@ -123,7 +127,7 @@ fn repaint() {
     let Some(screen) = guard.as_mut() else {
         return;
     };
-    if !screen.active {
+    if !SCREEN_ACTIVE.load(Ordering::Acquire) {
         return;
     }
     let mut out = io::stdout();
@@ -184,7 +188,7 @@ fn screen_push(text: &str) -> bool {
         let Some(screen) = guard.as_mut() else {
             return false;
         };
-        if !screen.active {
+        if !SCREEN_ACTIVE.load(Ordering::Acquire) {
             return false;
         }
         let wrapped = width::wrap_ansi(text, screen.cols);
@@ -236,7 +240,7 @@ fn screen_install(cols: usize, rows: usize, paint_level: Paint, ascii: bool) {
         screen.rows = rows;
         screen.paint = paint_level;
         screen.ascii = ascii;
-        screen.active = true;
+        SCREEN_ACTIVE.store(true, Ordering::Release);
         screen.physical = screen
             .lines
             .iter()
@@ -259,17 +263,13 @@ fn screen_install(cols: usize, rows: usize, paint_level: Paint, ascii: bool) {
         live: String::new(),
         paint: paint_level,
         ascii,
-        active: true,
     });
+    SCREEN_ACTIVE.store(true, Ordering::Release);
 }
 
 /// 目的：panic 收尾：不等锁（可能正持有）就把屏幕恢复，避免把用户丢在备用屏。
 fn restore_panic() {
-    if let Ok(mut guard) = SCREEN.try_lock()
-        && let Some(screen) = guard.as_mut()
-    {
-        screen.active = false;
-    }
+    SCREEN_ACTIVE.store(false, Ordering::Release);
     let mut out = io::stdout();
     let _ = execute!(
         out,
@@ -284,17 +284,16 @@ fn restore_panic() {
 /// 目的：离开全屏：恢复原屏与颜色；可重复调用（没有全屏时无害）。
 pub(super) fn restore() {
     {
-        let mut guard = match SCREEN.lock() {
+        let guard = match SCREEN.lock() {
             Ok(g) => g,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let Some(screen) = guard.as_mut() else {
-            return;
-        };
-        if !screen.active {
+        if guard.is_none() {
             return;
         }
-        screen.active = false;
+    }
+    if !SCREEN_ACTIVE.swap(false, Ordering::AcqRel) {
+        return;
     }
     let mut out = io::stdout();
     let _ = execute!(
@@ -311,14 +310,12 @@ pub(super) fn restore() {
 pub(super) fn resume() -> bool {
     let mut enter = false;
     {
-        let mut guard = match SCREEN.lock() {
+        let guard = match SCREEN.lock() {
             Ok(g) => g,
             Err(poisoned) => poisoned.into_inner(),
         };
-        if let Some(screen) = guard.as_mut()
-            && !screen.active
-        {
-            screen.active = true;
+        if guard.is_some() && !SCREEN_ACTIVE.load(Ordering::Acquire) {
+            SCREEN_ACTIVE.store(true, Ordering::Release);
             enter = true;
         }
     }
@@ -434,7 +431,7 @@ fn scroll_status() -> Option<String> {
         Err(poisoned) => poisoned.into_inner(),
     };
     let screen = guard.as_ref()?;
-    if !screen.active || screen.scroll == 0 {
+    if !SCREEN_ACTIVE.load(Ordering::Acquire) || screen.scroll == 0 {
         return None;
     }
     let mut text = format!("↑ 回看 {} 行（Ctrl+End 回底）", screen.scroll);
@@ -558,13 +555,7 @@ pub(super) fn tty() -> bool {
 
 /// 目的：全屏转录区此刻是否生效（跨线程可读；后台线程写诊断行时据此选转录区或 stderr）。
 pub(super) fn screen_active() -> bool {
-    match SCREEN.lock() {
-        Ok(guard) => guard.as_ref().is_some_and(|screen| screen.active),
-        Err(poisoned) => poisoned
-            .into_inner()
-            .as_ref()
-            .is_some_and(|screen| screen.active),
-    }
+    SCREEN_ACTIVE.load(Ordering::Acquire)
 }
 
 /// 目的：现在能不能就地提问：交互终端，或测试已经喂了脚本（喂入先于 stdin）。
