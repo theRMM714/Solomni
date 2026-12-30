@@ -24,6 +24,9 @@ pub struct TurnState {
     sessions: HashMap<SessionId, Session>,
     /// 目的：正在生成的会话（生成期间会话本体被取出，表里不留对象）。
     running: BTreeSet<SessionId>,
+    /// 目的：核心侧的工作台版本写入占位（会话 id → 占位数）：占位期间拒绝开始生成，
+    ///   调用线程的版本 IO 结束后释放；允许同子树多个写动作重叠（版本库内部串行）。
+    work_writes: BTreeMap<SessionId, usize>,
     /// 目的：正在创建 / 启动的会话（创建占位，防止并发建同名会话）。
     starting: BTreeSet<String>,
     /// 目的：全会话的裁决通道表（每会话一条，同会话一次只问一条）。
@@ -47,6 +50,7 @@ impl TurnState {
         Self {
             sessions: HashMap::new(),
             running: BTreeSet::new(),
+            work_writes: BTreeMap::new(),
             starting: BTreeSet::new(),
             desk: decisions(),
             shell_slots: Mutex::new(BTreeMap::new()),
@@ -92,6 +96,27 @@ impl TurnState {
     /// 目的：撤销运行态（区间结束或中断收尾）。
     pub fn unmark_running(&mut self, sid: impl AsRef<str>) {
         self.running.remove(sid.as_ref());
+    }
+
+    /// 目的：这份会话是否有工作台版本写入占位。
+    pub fn is_work_write_held(&self, sid: &str) -> bool {
+        self.work_writes.get(sid).copied().unwrap_or(0) > 0
+    }
+
+    /// 目的：核心侧占住一条会话，防止人的版本写入期间开始生成。
+    pub fn mark_work_write(&mut self, sid: &str) {
+        *self.work_writes.entry(sid.to_string()).or_insert(0) += 1;
+    }
+
+    /// 目的：释放一条会话的版本写入占位（同会话多个占位按次数递减）。
+    pub fn unmark_work_write(&mut self, sid: &str) {
+        if let Some(count) = self.work_writes.get_mut(sid) {
+            if *count <= 1 {
+                self.work_writes.remove(sid);
+            } else {
+                *count -= 1;
+            }
+        }
     }
 
     /// 目的：正在生成的会话（工作列表要如实列出，虽然对象在工作线程上）。

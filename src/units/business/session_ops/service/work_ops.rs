@@ -4,8 +4,9 @@
 //! 联动：`runtime` 的 `Handle` 在调用/生成线程直接持这两个面；`SessionOpsService` 用同一批 Arc 造它。
 
 use super::*;
+use crate::units::business::conversation::session::api::subtree_of;
 use crate::units::business::conversation::session::api::work_root;
-use crate::units::business::session_ops::api::{AnchorOps, WorkOps};
+use crate::units::business::session_ops::api::{AnchorOps, WorkOps, WorkWriteTarget};
 use crate::units::business::versions::api as dw;
 use crate::units::pure::permission::api::SharedScope;
 
@@ -190,6 +191,124 @@ impl WorkOpsService {
         let agent = self.session_agent(sid, agent)?;
         self.versions.work_diff(&work, &agent, sid, req)
     }
+
+    /// 目的：算一次人的写版本动作的工作根 / agent / 子树会话集（调用线程读盘，核心只拿 `sids` 占位）。
+    pub(crate) fn work_write_target(
+        &self,
+        sid: &str,
+        agent: Option<&str>,
+    ) -> Result<WorkWriteTarget, String> {
+        let work = self.versioned_work_root(sid)?;
+        let agent = self.session_agent(sid, agent)?;
+        let sids = subtree_of(self.history.as_ref(), &work);
+        Ok(WorkWriteTarget {
+            work,
+            sid: sid.to_string(),
+            agent,
+            sids,
+        })
+    }
+
+    /// 目的：一个工作根下的整棵子树会话 id（写版本前在核心侧占住，防生成插入）。
+    pub(crate) fn work_subtree_sids(&self, root: &str) -> Vec<String> {
+        subtree_of(self.history.as_ref(), root)
+    }
+
+    /// 目的：暂存工作副本路径（写类）。
+    pub(crate) fn work_add(
+        &self,
+        target: &WorkWriteTarget,
+        paths: &[String],
+    ) -> Result<dw::AddReport, String> {
+        self.versions
+            .work_add(&target.work, &target.agent, &target.sid, paths)
+    }
+
+    /// 目的：把暂存区提交成会话分支上的一条提交（写类）。
+    pub(crate) fn work_commit_staged(
+        &self,
+        target: &WorkWriteTarget,
+        message: &str,
+    ) -> Result<dw::CommitReport, String> {
+        let req = dw::CommitRequest {
+            paths: Vec::new(),
+            deletes: Vec::new(),
+            message: message.to_string(),
+            time: crate::kernel::api::procs::unix_seconds(),
+            line: 0,
+        };
+        self.versions
+            .work_commit_staged(&target.work, &target.agent, &target.sid, &req)
+    }
+
+    /// 目的：把会话分支提交推送进主线（写类）。
+    pub(crate) fn work_push_branch(
+        &self,
+        target: &WorkWriteTarget,
+        accept_main_loss: &[String],
+    ) -> Result<dw::PushReport, String> {
+        let req = dw::PushRequest {
+            message: String::new(),
+            time: crate::kernel::api::procs::unix_seconds(),
+            line: 0,
+            accept_main_loss: accept_main_loss.to_vec(),
+        };
+        self.versions
+            .work_push_branch(&target.work, &target.agent, &target.sid, &req)
+    }
+
+    /// 目的：拉取主线变化进会话分支（写类）。
+    pub(crate) fn work_pull(&self, target: &WorkWriteTarget) -> Result<dw::PullReport, String> {
+        let req = dw::PullRequest {
+            message: String::new(),
+            time: crate::kernel::api::procs::unix_seconds(),
+            line: 0,
+        };
+        self.versions
+            .work_pull_branch(&target.work, &target.agent, &target.sid, &req)
+    }
+
+    /// 目的：采纳工作树当前内容成主线提交（写类）。
+    pub(crate) fn work_sync(
+        &self,
+        target: &WorkWriteTarget,
+        paths: &[String],
+    ) -> Result<dw::SyncReport, String> {
+        self.versions.work_sync(
+            &target.work,
+            paths,
+            crate::kernel::api::procs::unix_seconds(),
+        )
+    }
+
+    /// 目的：按路径丢弃未提交改动（写类）。
+    pub(crate) fn work_restore(
+        &self,
+        target: &WorkWriteTarget,
+        paths: &[String],
+    ) -> Result<dw::RestoreReport, String> {
+        self.versions
+            .work_restore(&target.work, &target.agent, &target.sid, paths)
+    }
+
+    /// 目的：读写 `.workignore`（写类）。
+    pub(crate) fn work_ignore(
+        &self,
+        target: &WorkWriteTarget,
+        op: &str,
+        patterns: &[String],
+    ) -> Result<dw::IgnoreReport, String> {
+        self.versions.work_ignore(&target.work, op, patterns)
+    }
+
+    /// 目的：重建一个工作根的历史为一个提交（写类）。
+    pub(crate) fn work_history_squash(
+        &self,
+        work: &str,
+        req: &crate::units::business::versions::api::HistorySquashRequest,
+    ) -> Result<crate::units::business::versions::api::HistorySquashReport, String> {
+        self.versions.work_history_squash(work, req)
+    }
 }
 
 impl AnchorOps for WorkOpsService {
@@ -257,5 +376,74 @@ impl WorkOps for WorkOpsService {
         req: &dw::DiffRequest,
     ) -> Result<dw::DiffReport, String> {
         WorkOpsService::work_diff(self, sid, agent, req)
+    }
+
+    fn work_write_target(&self, sid: &str, agent: Option<&str>) -> Result<WorkWriteTarget, String> {
+        WorkOpsService::work_write_target(self, sid, agent)
+    }
+
+    fn work_subtree_sids(&self, root: &str) -> Vec<String> {
+        WorkOpsService::work_subtree_sids(self, root)
+    }
+
+    fn work_add(
+        &self,
+        target: &WorkWriteTarget,
+        paths: &[String],
+    ) -> Result<dw::AddReport, String> {
+        WorkOpsService::work_add(self, target, paths)
+    }
+
+    fn work_commit_staged(
+        &self,
+        target: &WorkWriteTarget,
+        message: &str,
+    ) -> Result<dw::CommitReport, String> {
+        WorkOpsService::work_commit_staged(self, target, message)
+    }
+
+    fn work_push_branch(
+        &self,
+        target: &WorkWriteTarget,
+        accept_main_loss: &[String],
+    ) -> Result<dw::PushReport, String> {
+        WorkOpsService::work_push_branch(self, target, accept_main_loss)
+    }
+
+    fn work_pull(&self, target: &WorkWriteTarget) -> Result<dw::PullReport, String> {
+        WorkOpsService::work_pull(self, target)
+    }
+
+    fn work_sync(
+        &self,
+        target: &WorkWriteTarget,
+        paths: &[String],
+    ) -> Result<dw::SyncReport, String> {
+        WorkOpsService::work_sync(self, target, paths)
+    }
+
+    fn work_restore(
+        &self,
+        target: &WorkWriteTarget,
+        paths: &[String],
+    ) -> Result<dw::RestoreReport, String> {
+        WorkOpsService::work_restore(self, target, paths)
+    }
+
+    fn work_ignore(
+        &self,
+        target: &WorkWriteTarget,
+        op: &str,
+        patterns: &[String],
+    ) -> Result<dw::IgnoreReport, String> {
+        WorkOpsService::work_ignore(self, target, op, patterns)
+    }
+
+    fn work_history_squash(
+        &self,
+        work: &str,
+        req: &crate::units::business::versions::api::HistorySquashRequest,
+    ) -> Result<crate::units::business::versions::api::HistorySquashReport, String> {
+        WorkOpsService::work_history_squash(self, work, req)
     }
 }

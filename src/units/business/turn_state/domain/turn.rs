@@ -146,6 +146,35 @@ impl Turn {
         format!("会话 {} 正在生成中：先「停止」或等它结束，再做这一步", sid)
     }
 
+    /// 目的：人的版本写入占位期间拒绝开始生成的同一句话。
+    pub fn work_write_refusal(sid: &str) -> String {
+        format!("会话 {} 正在执行工作台版本写入：等它完成再继续", sid)
+    }
+
+    /// 目的：人的写版本动作的核心短段——先核对整棵子树没有会话在生成，再占住这些会话
+    ///   直到调用线程的版本 IO 结束；校验失败不留占位。
+    pub fn begin_work_write(&mut self, sids: &[String]) -> Result<(), String> {
+        if let Some(sid) = sids.iter().find(|sid| self.is_running(sid)) {
+            return Err(Self::running_refusal(sid));
+        }
+        for sid in sids {
+            self.state.mark_work_write(sid);
+        }
+        Ok(())
+    }
+
+    /// 目的：释放人的写版本动作的核心占位。
+    pub fn end_work_write(&mut self, sids: &[String]) {
+        for sid in sids {
+            self.state.unmark_work_write(sid);
+        }
+    }
+
+    /// 目的：这份会话是否有人的版本写入占位（生成准入据此拒绝）。
+    pub fn is_work_write_held(&self, sid: &str) -> bool {
+        self.state.is_work_write_held(sid)
+    }
+
     /// 目的：取一份在世会话的只读引用。
     pub fn session(&self, sid: &str) -> Option<&Session> {
         self.state.session(sid)

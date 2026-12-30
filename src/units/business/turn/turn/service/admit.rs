@@ -31,6 +31,9 @@ impl Turn {
         registry: &dyn Registry,
         probe: &dyn HostProbe,
     ) -> Result<(), String> {
+        if self.is_work_write_held(sid) {
+            return Err(Self::work_write_refusal(sid));
+        }
         if self.holds(sid) {
             return Ok(());
         }

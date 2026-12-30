@@ -236,6 +236,9 @@ impl Turn {
     pub(crate) fn take_single(&mut self, sid: &str) -> Result<AgentSession, String> {
         // 运行态闸门：暂停 / 关闭的会话不启动任何生成（唤醒与派发都从这里过）。
         self.dispatch_gate(sid)?;
+        if self.is_work_write_held(sid) {
+            return Err(Self::work_write_refusal(sid));
+        }
         if self.is_running(sid) {
             return Err(Self::running_refusal(sid));
         }

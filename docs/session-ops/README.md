@@ -11,7 +11,7 @@
 - 管：**工作形态的落盘形状**——`SessionSpec` / `SessionOpened` / `SessionMeta` 的装配顺序、通道解析（`src/units/business/session_ops/service/create.rs` 的 `resolve_channels`）、工作区声明解析（同文件的 `resolve_workspace_decl`，落到 `session_model::api::WorkspaceDecl`）与工作名校验（`domain::validate_work_name`）。
 - 管：**视图**——`SessionView`（在世会话 × 历史的并集与继续判据）、`FilesView`、工作日志与提交历史；`SessionTreeView` / `SessionListView`（会话树与顶层会话的只读投影，供 `session tree` / `session list` 与 agent 的 `list_sessions` 共用）。
 - 管：**消息锚点与 fork**——顶层独立工作树单会话的消息行锚点（`Anchor`），由 `versions::work_anchor_lines` 拍工作副本与暂存区；`fork_source` / `finish_fork` 复制消息前缀并用锚点建新分支/检出，原会话不动；锚点失败只记日志，不阻塞生成。
-- 管：**工作台 IO 边界**——`WorkOpsService` 同时实现 `AnchorOps` 与 `WorkOps`（`api.rs`）：生成收尾锚点在生成收尾线程执行，受控 work CLI 与只读工作台查询（状态 / 差异 / 历史 / 提交展开）在调用线程执行；核心线程只做生成态判定与短状态变更。写工作台动作仍在 `SessionOpsService` 里经 `&Turn` 做生成态拒绝。
+- 管：**工作台 IO 边界**——`WorkOpsService` 同时实现 `AnchorOps` 与 `WorkOps`（`api.rs`）：生成收尾锚点在生成收尾线程执行，受控 work CLI、只读工作台查询（状态 / 差异 / 历史 / 提交展开）与人的写版本动作在调用线程执行；核心线程只做生成态校验与短占位/状态变更，版本库 IO 不回核心。
 - 管：**模型视图**——思考片段、树上可用思考档与按根设置（`ThinkingView` / `thinking_view_for_root`）；单次调用的通道参数 `llm_opts` / `llm_opts_for` 判据在 turn（`src/units/business/turn/turn/service/model.rs`），本单元只转调。
 - 管：**运行报告**——包库可用版本、缺失清单、执行环境视图（`RuntimeReport` / `SandboxChoices`：可按策略 id 列出可选的执行环境策略）与权限视图（`PermissionView`）。
 - 管：**guest 生命周期**——`GuestBoot` / `EditGuest` / `GuestDiagnose` 的起停诊断两段式（单次销毁的 `GuestStop` 归 `vm`），以及稳定根的判据（`stable_roots` / `check_stable_roots`）。

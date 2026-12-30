@@ -463,7 +463,17 @@ pub trait AnchorOps: Send + Sync {
     fn anchor_session(&self, sid: &str);
 }
 
-/// 目的：工作台 IO 的执行面：受控 work CLI 与只读版本查询在调用线程上执行，不占核心命令队列。
+/// 目的：一次人的写版本动作的跨线程目标：工作根、会话、解析后的 agent 与要占住的子树会话集。
+/// 约束：由调用线程从落盘事实算出；核心只用 `sids` 做生成态校验与占位，不在这里读盘。
+#[derive(Debug, Clone)]
+pub struct WorkWriteTarget {
+    pub work: String,
+    pub sid: String,
+    pub agent: String,
+    pub sids: Vec<String>,
+}
+
+/// 目的：工作台 IO 的执行面：受控 work CLI、只读版本查询与人的写版本动作在调用线程上执行，不占核心命令队列。
 pub trait WorkOps: Send + Sync {
     /// 目的：受控执行一条 work CLI 命令（权限由调用方在核心线程算好）。
     fn work_cli(
@@ -520,6 +530,58 @@ pub trait WorkOps: Send + Sync {
         agent: Option<&str>,
         req: &crate::units::business::versions::api::DiffRequest,
     ) -> Result<crate::units::business::versions::api::DiffReport, String>;
+    /// 目的：算一次人的写版本动作的工作根 / agent / 子树会话集（只读落盘事实，调用线程执行）。
+    fn work_write_target(&self, sid: &str, agent: Option<&str>) -> Result<WorkWriteTarget, String>;
+    /// 目的：一个工作根下的整棵子树会话 id（写版本前在核心侧占住这些会话，防生成插入）。
+    fn work_subtree_sids(&self, root: &str) -> Vec<String>;
+    /// 目的：暂存工作副本路径（写类）：版本库写入在调用线程执行。
+    fn work_add(
+        &self,
+        target: &WorkWriteTarget,
+        paths: &[String],
+    ) -> Result<crate::units::business::versions::api::AddReport, String>;
+    /// 目的：把暂存区提交成会话分支上的一条提交（写类）。
+    fn work_commit_staged(
+        &self,
+        target: &WorkWriteTarget,
+        message: &str,
+    ) -> Result<crate::units::business::versions::api::CommitReport, String>;
+    /// 目的：把会话分支提交推送进主线（写类）。
+    fn work_push_branch(
+        &self,
+        target: &WorkWriteTarget,
+        accept_main_loss: &[String],
+    ) -> Result<crate::units::business::versions::api::PushReport, String>;
+    /// 目的：拉取主线变化进会话分支（写类）。
+    fn work_pull(
+        &self,
+        target: &WorkWriteTarget,
+    ) -> Result<crate::units::business::versions::api::PullReport, String>;
+    /// 目的：采纳工作树当前内容成主线提交（写类）。
+    fn work_sync(
+        &self,
+        target: &WorkWriteTarget,
+        paths: &[String],
+    ) -> Result<crate::units::business::versions::api::SyncReport, String>;
+    /// 目的：按路径丢弃未提交改动（写类）。
+    fn work_restore(
+        &self,
+        target: &WorkWriteTarget,
+        paths: &[String],
+    ) -> Result<crate::units::business::versions::api::RestoreReport, String>;
+    /// 目的：读写 `.workignore`（写类）。
+    fn work_ignore(
+        &self,
+        target: &WorkWriteTarget,
+        op: &str,
+        patterns: &[String],
+    ) -> Result<crate::units::business::versions::api::IgnoreReport, String>;
+    /// 目的：重建一个工作根的历史为一个提交（写类）。
+    fn work_history_squash(
+        &self,
+        work: &str,
+        req: &crate::units::business::versions::api::HistorySquashRequest,
+    ) -> Result<crate::units::business::versions::api::HistorySquashReport, String>;
 }
 
 /// 目的：会话树的一行（只读投影；不含转录正文）。
