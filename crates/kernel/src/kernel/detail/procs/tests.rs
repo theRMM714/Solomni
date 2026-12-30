@@ -437,9 +437,14 @@ fn watchdog_serve_reports_unsupported_off_macos() {
 #[cfg(target_os = "linux")]
 fn open_pidfd(pid: u32) -> Option<std::os::fd::OwnedFd> {
     use std::os::fd::FromRawFd;
-    // SAFETY: pidfd_open(2) 只读 pid 参数、无指针；成功返回非负 fd 交 OwnedFd 接管关闭，失败返回 -1。
+    // SAFETY: pidfd_open(2) 只读 pid 参数、无指针；成功返回非负 fd，失败返回 -1。
     let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) };
-    (fd >= 0).then(|| unsafe { std::os::fd::OwnedFd::from_raw_fd(fd as i32) })
+    if fd < 0 {
+        return None;
+    }
+    // SAFETY: fd 是 pidfd_open 成功返回的非负文件描述符，交 OwnedFd 接管并负责关闭。
+    let owned = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd as i32) };
+    Some(owned)
 }
 
 /// 目的：在超时内等这个进程退出（含僵尸）。拿到 pidfd 时以它为准，避免 pid 复用把新进程当成原进程；
