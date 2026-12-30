@@ -5,6 +5,7 @@
 
 use super::super::*;
 use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::container::lock_profile;
 use crate::kernel::detail::io::env;
 use crate::kernel::domain::render::render;
 use std::os::windows::ffi::OsStrExt;
@@ -73,26 +74,32 @@ pub(crate) fn profile_exists(name: &str) -> bool {
 
 /// 目的：扫掉本程序建过的整族容器 profile。
 /// 约束：台账只记“我们知道写过什么”，而 profile 可能来自没有台账的路径，所以按独有的名字前缀扫；
-///   DeleteAppContainerProfile 连该容器的存储一起删；返回扫掉的个数。
+///   DeleteAppContainerProfile 连该容器的存储一起删；每个名字都在 profile 锁内删（与创建同一把锁）；
+///   返回扫掉的个数，锁拿不到如实返回错误。
 pub fn sweep_profiles() -> Result<usize, String> {
     let mut deleted = 0usize;
     for name in our_profile_names()? {
-        if delete_profile(&name) {
+        if delete_profile(&name)? {
             deleted += 1;
         }
     }
     Ok(deleted)
 }
 
-/// 目的：删掉一个具名的容器 profile（连该容器的存储一起删）——整族清扫与测试的定向清理共用。
-pub(crate) fn delete_profile(name: &str) -> bool {
+/// 目的：删掉一个具名的容器 profile（连该容器的存储一起删）——整族清扫、台账回收、按条处置、启动对账与测试的定向清理共用。
+/// 返回：`Ok(true)` = 系统删掉了；`Ok(false)` = 系统拒绝（profile 仍在）。
+/// 错误：跨进程 profile 锁拿不到 / 等超时——与 `ensure_profile` 同一把锁（`crates/kernel/src/kernel/detail/container/windows/profile_lock.rs`）；
+///   这不是系统拒绝删除，调用方按失败如实上报，不当作「本环境不允许」的标记。
+/// 约束：锁只罩这一次 DeleteAppContainerProfile 调用；调用方不得在持有台账锁时调用本函数（两把锁不嵌套）。
+pub(crate) fn delete_profile(name: &str) -> Result<bool, String> {
+    let _lock = lock_profile(name)?;
     let wide: Vec<u16> = std::ffi::OsStr::new(name)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
     // SAFETY: wide 是 NUL 结尾的 UTF-16 profile 名，调用期间存活；
     // DeleteAppContainerProfile 只读该名字串，不保存指针。
-    (unsafe { DeleteAppContainerProfile(wide.as_ptr()) }) >= 0
+    Ok((unsafe { DeleteAppContainerProfile(wide.as_ptr()) }) >= 0)
 }
 
 /// 目的：孤儿授权清扫——在产品根内找台账之外、我们写过的显式 ACE 并连树撤掉。

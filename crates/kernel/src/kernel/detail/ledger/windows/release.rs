@@ -7,9 +7,7 @@ use super::super::*;
 use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::contracts::note::{Note, codes};
 use crate::kernel::domain::render::render;
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use windows_sys::Win32::Security::Isolation::DeleteAppContainerProfile;
 
 /// 目的：按 SID 字符串撤一条 ACE（先转 PSID，用完即释放）。
 pub(crate) fn revoke_one_text(sid_text: &str, path: &Path, recursive: bool) -> Result<(), String> {
@@ -105,17 +103,15 @@ fn clean_impl(dir: &Path, include_machine: bool) -> Result<String, String> {
     }
     let mut deleted = 0usize;
     let mut deleted_names: Vec<String> = Vec::new();
+    // 删 profile 在台账锁外，每个名字各自拿 profile 锁（与创建同一把锁；两把锁不嵌套）。
     for prof in &rec.profiles {
-        let n: Vec<u16> = std::ffi::OsStr::new(&prof.name)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-        // SAFETY: n 是 NUL 结尾的 UTF-16 profile 名，在整个调用期间存活；
-        // DeleteAppContainerProfile 只读该名字串，不保存指针。
-        let hr = unsafe { DeleteAppContainerProfile(n.as_ptr()) };
-        if hr >= 0 {
-            deleted += 1;
-            deleted_names.push(prof.name.clone());
+        match delete_profile(&prof.name) {
+            Ok(true) => {
+                deleted += 1;
+                deleted_names.push(prof.name.clone());
+            }
+            Ok(false) => {}
+            Err(e) => errors.push(e),
         }
     }
     if !errors.is_empty() {
@@ -397,16 +393,23 @@ pub fn release_by_lease(dir: &Path, lease: &str) -> Result<(), String> {
     };
     let mut errors: Vec<String> = Vec::new();
     let ok = execute_release(&plans, &mut errors);
-    // profile 删除也在锁外：删不掉就保留条目，下次重试。
+    // profile 删除也在锁外：删不掉或 profile 锁拿不到都保留条目、如实记错。
     let profiles: Vec<(String, bool)> = names
         .into_iter()
         .map(|name| {
-            let done = delete_profile(&name);
-            if !done {
-                errors.push(render(
-                    &Note::error(codes::FENCE_LEDGER_PROFILE_DELETE_FAILED).arg("name", &name),
-                ));
-            }
+            let done = match delete_profile(&name) {
+                Ok(true) => true,
+                Ok(false) => {
+                    errors.push(render(
+                        &Note::error(codes::FENCE_LEDGER_PROFILE_DELETE_FAILED).arg("name", &name),
+                    ));
+                    false
+                }
+                Err(e) => {
+                    errors.push(e);
+                    false
+                }
+            };
             (name, done)
         })
         .collect();

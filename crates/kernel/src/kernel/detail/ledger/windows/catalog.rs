@@ -252,15 +252,16 @@ pub fn revoke_grant(dir: &Path, sid_text: &str, path: &Path) -> Result<String, S
 
 /// 目的：按名**只删一个**容器 profile（连该容器的存储一起删）。
 /// 返回：删除结果的一句话（是否在台账里如实标注）；盘上本来就没有这个 profile 时也如实说。
-/// 错误：删除被拒时如实返回；失败时台账不改动。
+/// 错误：删除被拒或 profile 锁拿不到时如实返回；失败时台账不改动。
+/// 约束：锁序——先在不持台账锁时删 profile（`delete_profile` 内拿 profile 锁），再拿台账锁销账；两把锁不嵌套。
 pub fn remove_profile_one(dir: &Path, name: &str) -> Result<String, String> {
-    let _lock = lock_ledger(dir)?;
     let existed = profile_exists(name);
-    if existed && !delete_profile(name) {
+    if existed && !delete_profile(name)? {
         return Err(render(
             &Note::error(codes::FENCE_LEDGER_PROFILE_UNDELETABLE).arg("name", name),
         ));
     }
+    let _lock = lock_ledger(dir)?;
     let mut rec = load_record(dir);
     let had = rec.profiles.iter().any(|p| p.name == name);
     if had {
