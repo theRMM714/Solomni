@@ -224,10 +224,40 @@ pub(super) fn shell_command(command: &str) -> Command {
 pub(super) fn adjust_env(out: &mut Vec<(OsString, OsString)>, command: &str) {
     for (k, v) in out.iter_mut() {
         if k.to_str() == Some("PATH") {
-            *v = canonical_path_var(v);
+            // 真身 pwsh 的目录要排在应用执行别名前面：容器里的 cmd 能直接起真身，别名会在包激活处失败。
+            *v = prefer_real_pwsh(canonical_path_var(v));
         }
     }
     if let Some((k, v)) = node_realpath_env(command) {
         out.push((k, v));
     }
+}
+
+/// 目的：第一个 pwsh 候选是应用执行别名、而 PATH 后面还有真身时，把真身目录提到最前；
+///   第一个候选已是真身（项目内补齐的 pwsh 在 PATH 前部）或没有真身时保持原样。
+/// 约束：只调整顺序，不增删 PATH 项；同目录只留一份。
+fn prefer_real_pwsh(path_var: OsString) -> OsString {
+    let candidates = solomni_shell::pwsh_candidates_in(path_var.as_os_str());
+    let Some(first) = candidates.first() else {
+        return path_var;
+    };
+    if first.fact == solomni_shell::ExeFact::Real {
+        return path_var;
+    }
+    let Some(real) = candidates
+        .into_iter()
+        .find(|c| c.fact == solomni_shell::ExeFact::Real)
+    else {
+        return path_var;
+    };
+    let Some(dir) = real.path.parent() else {
+        return path_var;
+    };
+    let mut parts: Vec<OsString> = vec![dir.as_os_str().to_os_string()];
+    for p in std::env::split_paths(&path_var) {
+        if !crate::kernel::domain::platform::host_path_eq(&p, dir) {
+            parts.push(p.into_os_string());
+        }
+    }
+    std::env::join_paths(parts).unwrap_or(path_var)
 }

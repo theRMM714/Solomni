@@ -8,9 +8,12 @@ pub use crate::kernel::detail::procs::ProcessBook;
 pub use crate::kernel::detail::procs::daemon::Daemon;
 pub use crate::kernel::detail::procs::pty::{Pty, Size as PtySize, open as open_pty};
 pub use crate::kernel::detail::procs::spawn::{Spawn, Stream, spawn};
+// 宿主 pwsh 候选事实：工具链回退报告与 shell 选择共用 solomni-shell 的同一份判据（不在业务层重写）。
+pub use solomni_shell::{ExeFact, PwshCandidate, choose_pwsh, pwsh_candidates};
 
 /// 目的：当前宿主实际会用的 shell 与版本——提示词环境块只写探到的事实（Windows PowerShell / pwsh / bash / sh）。
-///   无沙箱会话允许 Store 的 pwsh 7 应用执行别名；围栏档仍回退 Windows PowerShell 5.1。
+///   Windows 围栏档从 PATH 候选里取第一个真身（项目内补齐的 portable pwsh 优先），只有 MSIX 应用执行别名时
+///   回退 Windows PowerShell 5.1 并在描述里说明原因；无沙箱档允许 Store 的 pwsh 7 应用执行别名。
 /// 约束：结果按 unfenced 两个值缓存（探针不随每次提示词渲染重复起进程）。
 pub fn host_shell_description(unfenced: bool) -> String {
     use std::sync::OnceLock;

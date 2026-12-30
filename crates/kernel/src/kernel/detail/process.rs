@@ -704,7 +704,7 @@ pub fn run_to_end(run: &Run<'_>) -> Result<Done, String> {
 }
 
 /// 目的：当前宿主实际会用的 shell 与版本——提示词环境块用它说事实，不再用“可能是 5.1”。
-/// 约束：只读探针；无沙箱档允许 Store 的 pwsh 7 别名，围栏档仍按真身判据回退。
+/// 约束：只读探针；无沙箱档允许 Store 的 pwsh 7 别名，围栏档从候选里取第一个真身，只有别名时回退 5.1。
 pub(crate) fn host_shell_description(unfenced: bool) -> String {
     solomni_shell::host_shell_description(unfenced)
 }

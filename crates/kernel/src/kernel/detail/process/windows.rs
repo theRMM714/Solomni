@@ -7,8 +7,8 @@ use super::*;
 use crate::kernel::domain::render::render;
 use crate::kernel::ports::{FenceCase, FenceVerdict, ShellRun};
 #[cfg(test)]
-pub(super) use solomni_shell::{ExeFact, looks_like_app_exec_alias};
-use solomni_shell::{ScriptError, exe_fact, pick_powershell};
+pub(super) use solomni_shell::{ExeFact, looks_like_app_exec_alias, pick_powershell};
+use solomni_shell::{ScriptError, pick_powershell_from_candidates, pwsh_candidates};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -250,14 +250,11 @@ impl ProcTools {
     }
 }
 
-/// 目的：这次 shell 用哪个 PowerShell：显式覆盖优先，否则 pwsh 7 优先、powershell 5.1 回退（围栏档别名不算 pwsh 7）。
+/// 目的：这次 shell 用哪个 PowerShell：显式覆盖优先；否则从 PATH 候选里选——围栏档取第一个真身
+///   （项目内补齐的 portable pwsh 在 PATH 最前），无沙箱档允许别名；都没有才回退 Windows PowerShell 5.1。
 fn resolve_powershell(tools: &ProcTools, unfenced: bool) -> &'static str {
-    let found = crate::kernel::detail::host_probe::find_exe("pwsh");
-    pick_powershell(
-        tools.platform.shell_ps,
-        exe_fact(found.as_deref()),
-        unfenced,
-    )
+    let candidates = pwsh_candidates();
+    pick_powershell_from_candidates(tools.platform.shell_ps, &candidates, unfenced)
 }
 
 /// 目的：把 shell 脚本写成临时 .ps1；临时文件格式与解释器规则在 solomni-shell，本处只做错误回执映射。
