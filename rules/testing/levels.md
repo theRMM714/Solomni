@@ -202,7 +202,7 @@ cargo deny check
 - 单 agent 会话；
 - 多节点 `multi_node` 工具：DAG 节点子会话、`submit_report` 注入、依赖解锁、失败传播与完成通知（`src/tests/tools/multi_node.rs`）。
 - **三种语言的模块在真进程里真的能用**：真模块（harvest=python / render=node / indexer=C++）按需复制进夹具，CI 里**现场编译 indexer**（编译器版本进日志；构建失败是**硬失败**，不 env-skip），再真跑 harvest.scan → render.report → indexer.build → indexer.query，断言报告按语料逐条列出目录、检索有命中。
-- **MCP 常驻服务**：夹具声明一个 `mcp-toolbox` 服务，先 `control_resident` enable + start，再建只装这一个模块的单 agent 会话——服务操作进模型工具面、经真进程被调用，回执与本地算出的摘要对账（真机演示见 `demo/run-demo-mcp.mjs`）。
+- **MCP 常驻服务**：夹具声明一个 `mcp-toolbox` 服务，先 `control_resident` enable + start 并由用户显式确认首次操作定义（未确认前调用按待确认拒绝；`/api/state` 只给状态摘要、完整定义按需读），再建只装这一个模块的单 agent 会话——服务操作进模型工具面、经真进程被调用，回执与本地算出的摘要对账；夹具服务端运行中改定义并通知，覆盖差异卡拒绝（`keep_old`）与批准（`accept` / 管理面确认）两条路径、未受影响操作继续可用、既有会话工具面不变（同名工具批准后可用）与批准后新建会话看到新定义（真机演示见 `demo/run-demo-mcp.mjs`）。
 - **父死子亡**：核心被强杀后，常驻服务的进程跟着消失（服务启动时把自己的 pid 记进模块私有区 `data/modules/<id>/userdata`，SIGKILL 核心后按 pid 断言它已没了）——放在最后一步，核心一死就没有后续场景。
 - **真实浏览器旅程**（`tests/cross-platform/e2e/browser.cjs`）：优先系统 Edge / Chrome，缺失时把 Chromium 下载到 `target/playwright/`；覆盖首页就绪与 `/api/state`、建工作区与会话向导、发送消息并收到最终回复（假供应商不让模型调工具）、设置保存、存储按策略回收、文件上传、窄屏输入卡布局与控制台无错误。工具裁决卡提交与流式回复的中途增量没有浏览器断言（缺口 `e2e.browser-decision-and-streaming`）。就绪信号是应用自己发出的 `GET /api/state`（defer 子资源会拖住 DOMContentLoaded）；整页打开后它一直不回（浏览器的子资源队列偶发排队数十秒，服务端没收到）时整页重载重试一次，仍不回才判失败——只重试一次、只认这一种现象，其它失败不被掩盖。失败留 `target/e2e-browser/<时间戳>/` 的截图、HTML、控制台与 trace；控制台错误即失败。T5 不设行覆盖率，但旅程清单必须全过。
 - fork 和会话编辑；

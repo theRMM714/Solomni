@@ -8,6 +8,9 @@ cases:
   - id: cargo/tests::detail::mcp
     tier: T2
     note: 常驻服务（MCP）契约
+  - id: cargo/tests::detail::residents_trust
+    tier: T2
+    note: 常驻服务操作信任文档（services-trust.yaml）落盘往返与损坏 fail-closed
   - id: e2e/parent-death
     tier: T5
     note: 父死子亡：核心被强杀后常驻服务进程跟着消失

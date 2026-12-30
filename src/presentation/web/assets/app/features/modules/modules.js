@@ -2,9 +2,10 @@
  * 管：该页的卡片渲染、待信任确认与启停动作（经 /api/commands/{id}）、打开配置弹层。
  * 不管：设置中心分页框架（settings/hub.js）、弹层栈（ui/modal.js）、配置表单本身（config.js）、
  *       工具调用（CLI 工具门）。
- * 联动：settings/hub.js 调用 modulesPage；config.js 的 openModuleConfig 打开配置弹层；
+ * 联动：settings/hub.js 调用 modulesPage；config.js 的 openModuleConfig 打开配置弹层；copy.js 存长说明；
  *       本文件经 app 调用 commandUrl。 */
 import { openModuleConfig } from './config.js';
+import { modulesCopy } from './copy.js';
 
 let doc, state, api, ui, app;
 let btn, emptyHint, chipGroup;
@@ -114,8 +115,14 @@ function moduleCard(ctx, m, services, reload) {
     name.textContent = s.name + (rt.adapter ? ' · ' + rt.adapter : '') +
       ' · ' + (rt.state || (s.enabled ? '未启动' : '已禁用')) +
       (rt.sandbox === 'none' ? ' · 无沙箱（full-trust，宿主权限）'
-        : rt.sandbox === 'fenced' ? ' · 围栏运行（fenced）' : '');
+        : rt.sandbox === 'fenced' ? ' · 围栏运行（fenced）' : '') +
+      (rt.approval ? ' · ' + rt.approval : '') +
+      (rt.refresh_problem ? ' · 刷新验证失败' : '');
     row.appendChild(name);
+    // 操作定义查看 / 确认入口：完整定义与差异按需读取（/api/residents/{模块}/{服务}），不塞进状态快照。
+    const def = btn('操作定义', 'link-btn');
+    def.onclick = () => openServiceDetail({ module: m.id, name: s.name }, { doc, api, ui, app, reload });
+    row.appendChild(def);
     row.appendChild(switchButton({
       on: !!s.enabled,
       small: true,
@@ -127,6 +134,121 @@ function moduleCard(ctx, m, services, reload) {
   }
   card.appendChild(list);
   return card;
+}
+
+/** 常驻服务操作定义弹层：完整定义 / 差异 / 批准状态；确认新定义或保留旧清单（人经动作面确认）。
+ * 说明：已建立会话保留创建时的操作说明快照；批准只改变可用性，新说明在新建或重建会话后生效。 */
+function openServiceDetail(svc, deps) {
+  const { doc, api, ui, app, reload } = deps;
+  ui.openModalLayer('操作定义 · ' + svc.module + '.' + svc.name, (c) => {
+    const box = doc.createElement('div');
+    box.className = 'mod-svc-detail';
+    c.body.appendChild(box);
+    const actions = doc.createElement('div');
+    actions.className = 'form-actions';
+    const status = doc.createElement('span');
+    status.className = 'cfg-hint mod-cfg-status';
+    const close = ui.btn('关闭', 'btn');
+    close.onclick = c.close;
+    const keep = ui.btn('保留旧清单', 'btn');
+    const approve = ui.btn('确认新定义', 'btn btn-primary');
+    actions.appendChild(status);
+    actions.appendChild(keep);
+    actions.appendChild(approve);
+    actions.appendChild(close);
+    c.foot.appendChild(actions);
+
+    const opText = (rec) => {
+      const op = (rec && rec.operation) || {};
+      const params = op.parameters === null || op.parameters === undefined
+        ? '（未声明）' : JSON.stringify(op.parameters);
+      return '• ' + (op.name || '') + '  [' + String((rec && rec.digest) || '').slice(0, 12) + ']\n' +
+        '  说明：' + (op.description || '（空）') + '\n  参数：' + params;
+    };
+    const changeText = (ch) => {
+      const before = ch.before && ch.before.operation ? ch.before.operation : null;
+      const after = ch.after && ch.after.operation ? ch.after.operation : null;
+      const lines = ['• ' + ch.kind + ' ' + ch.name];
+      if (before) lines.push('  旧：' + (before.description || '（空）'));
+      if (after) lines.push('  新：' + (after.description || '（空）'));
+      if (ch.parameters_changed) lines.push('  参数变了（完整参数见上方定义）');
+      return lines.join('\n');
+    };
+
+    async function load() {
+      box.innerHTML = '';
+      box.appendChild(ui.emptyHint('加载中…'));
+      let detail = null;
+      try {
+        const data = await api('GET', '/api/residents/' + encodeURIComponent(svc.module) + '/' + encodeURIComponent(svc.name));
+        detail = data.service || {};
+      } catch (e) {
+        box.innerHTML = '';
+        box.appendChild(ui.callout({ tone: 'error', title: '读取操作定义失败', text: e.message }));
+        return;
+      }
+      box.innerHTML = '';
+      box.appendChild(ui.div('mod-card-note',
+        '状态：' + (detail.state || '') + ' · 批准：' + (detail.approval || '') +
+        (detail.reason ? ' · ' + detail.reason : '')));
+      if (detail.refresh_problem) {
+        box.appendChild(ui.callout({
+          tone: 'warn',
+          title: '操作定义刷新验证失败，该服务的调用已冻结',
+          text: detail.refresh_problem,
+        }));
+      }
+      box.appendChild(ui.div('mod-card-note',
+        modulesCopy.serviceDefinitionNote.detail));
+      const section = (title, text) => {
+        box.appendChild(ui.div('cfg-sec-title', title));
+        box.appendChild(ui.el('pre', 'mod-svc-pre', text));
+      };
+      if ((detail.changes || []).length) {
+        section('差异（' + detail.changes.length + '）', detail.changes.map(changeText).join('\n'));
+      }
+      section('已批准基线（' + (detail.approved || []).length + '）',
+        (detail.approved || []).length ? detail.approved.map(opText).join('\n') : '（还没有确认过基线）');
+      if ((detail.discovered || []).length) {
+        section('当前发现（' + detail.discovered.length + '）', detail.discovered.map(opText).join('\n'));
+      } else if ((detail.declared || []).length) {
+        section('静态声明（' + detail.declared.length + '）', detail.declared.map((op) =>
+          '• ' + op.name + '\n  说明：' + (op.description || '（空）') + '\n  参数：' +
+          (op.parameters === null || op.parameters === undefined ? '（未声明）' : JSON.stringify(op.parameters))
+        ).join('\n'));
+      }
+      if ((detail.rejected || []).length) {
+        section('已保留旧清单的候选', detail.rejected.join('\n'));
+      }
+      const running = detail.state === '运行中';
+      const frozen = !!detail.refresh_problem;
+      keep.classList.toggle('hidden', !(detail.approval_code === 'pending' || detail.approval_code === 'unconfirmed') || frozen);
+      approve.classList.toggle('hidden', !running || frozen || detail.approval_code === 'confirmed');
+      approve.onclick = async () => {
+        status.textContent = '确认中…';
+        try {
+          await api('POST', app.commandUrl('control_resident'), { module: svc.module, name: svc.name, action: 'approve' });
+          status.textContent = '已确认当前操作定义';
+          if (reload) await reload();
+          await load();
+        } catch (e) {
+          status.textContent = '操作失败：' + e.message;
+        }
+      };
+      keep.onclick = async () => {
+        status.textContent = '保存中…';
+        try {
+          await api('POST', app.commandUrl('control_resident'), { module: svc.module, name: svc.name, action: 'keep_old' });
+          status.textContent = '已保留旧清单';
+          if (reload) await reload();
+          await load();
+        } catch (e) {
+          status.textContent = '操作失败：' + e.message;
+        }
+      };
+    }
+    load();
+  });
 }
 
 /** 一张待信任卡片：同一卡片外形 + 警示描边；说明来源、版本与能力，确认只绑这一版。 */

@@ -164,8 +164,9 @@ pub struct ModuleTools {
     pub books: BTreeMap<String, solomni_cli::ToolSchema>,
     /// 目的：声明了 parallel 的工具名（只读、无副作用；同一回复里的多个可并发调用会真的并发跑）。
     pub parallel: BTreeSet<String>,
-    /// 目的：已启动常驻服务的操作——工具名（`<服务>.<操作>`）→ 它属于哪个服务的哪个操作；
-    ///   由 runtime 装配工具面时按**已就绪**的服务现填（清单里只有声明，跑起来才有操作）。
+    /// 目的：常驻服务进工具面的操作——工具名（`<服务>.<操作>`）→ 它属于哪个服务的哪个操作；
+    ///   由 runtime 装配工具面时按 `ResidentOps::services()` 的**暴露面**现填（就绪且有批准基线就是已批准定义；
+    ///   未就绪或无基线时是 module.yaml 静态声明；适配器发现但未批准的定义不进这里）。
     pub services: BTreeMap<String, ServiceOp>,
 }
 

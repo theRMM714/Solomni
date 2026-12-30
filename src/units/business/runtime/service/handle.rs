@@ -146,7 +146,7 @@ impl Handle {
         self.work_ops.work_cli(tree, agent, &scope, args)
     }
 
-    /// 目的：接上工具级确认：有交互前端（Web）在服务时才调，纯终端不调（生成线程不能空等一个没人回答的问题）。
+    /// 目的：接上工具级确认（启动相在核心跑起来后统一开启）：会话内的裁决卡走统一裁决通道；没有前端作答时按 fail-closed 收场。
     pub fn allow_tool_cards(&self) {
         self.interactive
             .store(true, std::sync::atomic::Ordering::Relaxed);

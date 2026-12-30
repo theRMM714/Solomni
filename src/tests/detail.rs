@@ -20,6 +20,7 @@ mod mini;
 mod modules;
 mod prompt;
 mod provision;
+mod residents_trust;
 mod sandbox;
 mod setup;
 mod shell_control;

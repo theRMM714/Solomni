@@ -59,6 +59,81 @@ impl FakeFaces {
     }
 }
 
+impl crate::units::business::residents::api::ResidentOps for FakeFaces {
+    fn services(&self) -> Result<Vec<crate::units::business::residents::api::ServiceView>, String> {
+        self.guard()?;
+        Ok(Vec::new())
+    }
+    fn start(
+        &self,
+        _m: &str,
+        _n: &str,
+        _l: &str,
+    ) -> Result<Vec<crate::units::business::residents::api::Operation>, String> {
+        self.guard()?;
+        Ok(Vec::new())
+    }
+    fn stop(&self, _m: &str, _n: &str) -> Result<(), String> {
+        self.guard()
+    }
+    fn call(
+        &self,
+        _m: &str,
+        _n: &str,
+        _op: &str,
+        _a: &serde_json::Value,
+        _ask: Option<&dyn crate::kernel::ports::AskUser>,
+    ) -> Result<crate::units::business::residents::api::Receipt, String> {
+        self.guard()?;
+        Ok(crate::units::business::residents::api::Receipt {
+            ok: true,
+            output: String::new(),
+        })
+    }
+    fn reap(&self, _l: &str) -> Result<(), String> {
+        self.guard()
+    }
+    fn service_detail(
+        &self,
+        module: &str,
+        name: &str,
+    ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
+        self.guard()?;
+        Ok(crate::units::business::residents::api::ServiceDetail {
+            module: module.to_string(),
+            name: name.to_string(),
+            adapter: "fake".to_string(),
+            state: crate::units::business::residents::api::ServiceState::Stopped,
+            reason: String::new(),
+            approval: crate::units::business::residents::api::ApprovalState::Unconfirmed,
+            refresh_problem: None,
+            approved: Vec::new(),
+            discovered: Vec::new(),
+            declared: Vec::new(),
+            changes: Vec::new(),
+            candidate_digest: None,
+            rejected: Vec::new(),
+        })
+    }
+    fn approve_operations(
+        &self,
+        module: &str,
+        name: &str,
+    ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
+        self.service_detail(module, name)
+    }
+    fn keep_old_operations(
+        &self,
+        module: &str,
+        name: &str,
+    ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
+        self.service_detail(module, name)
+    }
+    fn forget_module(&self, _m: &str) -> Result<(), String> {
+        self.guard()
+    }
+}
+
 impl crate::units::business::runtime::api::RuntimePackageOps for FakeFaces {
     fn runtime_package_list(&self) -> Result<serde_json::Value, String> {
         self.guard()?;
@@ -272,7 +347,7 @@ fn fake_ops_on(fail: Option<&str>, bus: Arc<dyn Events>) -> Faces {
         commands: f.clone(),
         events: bus,
         log: Arc::new(super::doubles::NoopLogOps),
-        residents: Arc::new(crate::units::business::residents::api::NoResidents),
+        residents: f.clone(),
         secrets: Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
         terminal: Arc::new(crate::units::business::terminal::api::NoTerminals),
         provision: Arc::new(FakeProvision::new(fail)),
@@ -1463,6 +1538,7 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/dirs?path=.", "", 200, "\"path\""),
         ("GET", "/api/state", "", 200, "\"modules\""),
         ("GET", "/api/modules/demo/config", "", 200, "\"groups\""),
+        ("GET", "/api/residents/demo/svc", "", 200, "\"service\""),
         (
             "POST",
             "/api/commands/session_create",

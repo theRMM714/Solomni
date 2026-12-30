@@ -33,7 +33,7 @@ pub struct ExplainInput<'a> {
     pub workspace_name: Option<&'a str>,
     /// 目的：这个 agent 装的模块。
     pub modules: &'a [Module],
-    /// 目的：常驻服务视图（未就绪也带静态声明的操作）。
+    /// 目的：常驻服务视图的暴露面（就绪且有批准基线 = 已批准定义；未就绪或无基线 = 静态声明的操作）。
     pub services: &'a [ServiceView],
     /// 目的：工具总表（判「面里的 id 有没有形状」）。
     pub book: &'a ToolBook,

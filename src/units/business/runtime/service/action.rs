@@ -18,6 +18,7 @@ use crate::units::pure::registry_model::api::AgentMeta;
 mod local_cli;
 mod module;
 mod registry;
+mod resident;
 mod session;
 
 /// 目的：版本动作的 session_id 必填（人的入口按会话寻址；会话内工具面由上下文给，不走这里）。
@@ -129,7 +130,7 @@ impl Handle {
                 && let Some((module, service, op)) = self.service_action(id)?
             {
                 self.authorize_module(caller)?;
-                let receipt = self.residents.call(&module, &service, &op, args)?;
+                let receipt = self.residents.call(&module, &service, &op, args, None)?;
                 return Ok(CommandResult::Done(
                     serde_json::json!({ "ok": receipt.ok, "output": receipt.output }),
                 ));
@@ -335,43 +336,11 @@ impl Handle {
                 for name in services {
                     let _ = self.residents.stop(&id, &name);
                 }
+                // 撤销模块信任后它的常驻服务批准记录一起清掉：重新信任时要重新确认操作定义。
+                self.residents.forget_module(&id)?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
-            "control_resident" => {
-                let module = s("module");
-                let name = s("name");
-                let lease = s("lease");
-                match s("action").as_str() {
-                    "start" => {
-                        let list = self.residents.start(&module, &name, &lease)?;
-                        let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
-                        Ok(CommandResult::Done(
-                            serde_json::json!({ "ok": true, "operations": names }),
-                        ))
-                    }
-                    "stop" => {
-                        self.residents.stop(&module, &name)?;
-                        Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
-                    }
-                    "enable" => {
-                        self.modules.set_service_enabled(&module, &name, true)?;
-                        let list = self.residents.start(&module, &name, &lease)?;
-                        let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
-                        Ok(CommandResult::Done(
-                            serde_json::json!({ "ok": true, "operations": names }),
-                        ))
-                    }
-                    "disable" => {
-                        self.residents.stop(&module, &name)?;
-                        self.modules.set_service_enabled(&module, &name, false)?;
-                        Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
-                    }
-                    other => Err(format!(
-                        "control_resident 不支持的动作：{}（可用：start / stop / enable / disable）",
-                        other
-                    )),
-                }
-            }
+            "control_resident" => self.control_resident_action(args),
             "activate_session" => {
                 let view = RuntimeOps::activate(self, &s("session_id"))?;
                 Ok(CommandResult::Done(serde_json::json!({

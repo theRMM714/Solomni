@@ -17,6 +17,9 @@ use serde_json::{Value, json};
 use solomni_cli::Op;
 use solomni_cli::{Outcome, usage_named};
 
+mod resident;
+use resident::resident_cmd;
+
 /// 目的：CLI 一次性命令 handler 的宿主：在通用动作面之外，还要的只是各单元只读入站面、解释行与终端行。
 pub trait CliCommandHost: CliActionHost {
     fn module_ops(&self) -> &dyn ModulesOps;
@@ -345,129 +348,6 @@ fn secret_list(ctx: &dyn CliCommandHost, json: bool) -> i32 {
                 "未配置"
             },
             s.desc
-        ));
-    }
-    0
-}
-
-/// 目的：常驻服务面板——列服务与状态，启停 / 开关，调用已启动服务的操作（都走统一动作面）。
-pub(super) fn resident_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage: &str) -> i32 {
-    match text(args, "action").as_deref() {
-        None | Some("list") => resident_list(ctx, json),
-        Some(action @ ("start" | "stop" | "enable" | "disable")) => {
-            let (Some(module), Some(service)) = (text(args, "module"), text(args, "service"))
-            else {
-                ctx.emit_line(&format!("[用法] {}", usage));
-                return 2;
-            };
-            let code = act_and_print(
-                ctx,
-                CommandCall {
-                    id: "control_resident".to_string(),
-                    args: json!({
-                        "module": module,
-                        "name": service,
-                        "action": action,
-                        "lease": "",
-                    }),
-                    caller: Caller::User,
-                    out: Output::Final,
-                },
-                json,
-            );
-            // 启停之后顺手刷新清单：状态是用户最想看的。
-            if !json {
-                resident_list(ctx, false);
-            }
-            code
-        }
-        Some("call") => {
-            let (Some(module), Some(service), Some(op)) = (
-                text(args, "module"),
-                text(args, "service"),
-                text(args, "op"),
-            ) else {
-                ctx.emit_line(&format!("[用法] {}", usage));
-                return 2;
-            };
-            let raw = text(args, "payload").unwrap_or_default();
-            let params: Value = if raw.trim().is_empty() {
-                json!({})
-            } else {
-                match serde_json::from_str(&raw) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        ctx.emit_line(&format!("[错误] 参数不是合法 JSON：{}", e));
-                        return 2;
-                    }
-                }
-            };
-            act_and_print(
-                ctx,
-                CommandCall {
-                    id: format!("module.{}.{}.{}", module, service, op),
-                    args: params,
-                    caller: Caller::User,
-                    out: Output::Final,
-                },
-                json,
-            )
-        }
-        Some(other) => {
-            ctx.emit_line(&format!("[用法] {}（收到 {}）", usage, other));
-            2
-        }
-    }
-}
-
-/// 目的：列出常驻服务（模块 / 服务 / 适配器 / 状态；失败态带如实原因）。
-pub(super) fn resident_list(ctx: &dyn CliCommandHost, json: bool) -> i32 {
-    let list = match ctx.resident_ops().services() {
-        Ok(list) => list,
-        Err(e) => {
-            ctx.emit_line(&format!("[错误] {}", e));
-            return 1;
-        }
-    };
-    if json {
-        let rows: Vec<Value> = list
-            .iter()
-            .map(|s| {
-                json!({
-                    "module": s.module,
-                    "name": s.name,
-                    "adapter": s.adapter,
-                    "state": s.state.label(),
-                    "reason": s.reason,
-                    "operations": s.operations.iter().map(|o| o.name.clone()).collect::<Vec<_>>(),
-                    "sandbox": "none",
-                })
-            })
-            .collect();
-        ctx.emit_line(
-            &serde_json::to_string_pretty(&json!({ "services": rows }))
-                .unwrap_or_default()
-                .to_string(),
-        );
-        return 0;
-    }
-    if list.is_empty() {
-        ctx.emit_line("（没有声明任何常驻服务）");
-        return 0;
-    }
-    for s in &list {
-        let note = if s.reason.is_empty() {
-            String::new()
-        } else {
-            format!("（{}）", s.reason)
-        };
-        let tail = format!("{} · 无沙箱（系统任务）", note);
-        ctx.emit_line(&format!(
-            "  {:<24} {:<12} {}{}",
-            format!("{}.{}", s.module, s.name),
-            s.adapter,
-            s.state.label(),
-            tail
         ));
     }
     0

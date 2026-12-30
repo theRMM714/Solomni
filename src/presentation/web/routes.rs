@@ -82,6 +82,16 @@ pub const ROUTES: &[Route] = &[
         note: "模块配置表单：声明（分组/字段/类型/条件显示）+ 非秘密有效值 + 秘密字段是否已配置；秘密值永不回显",
     },
     Route {
+        id: "resident.detail",
+        method: "GET",
+        pattern: "/api/residents/{module}/{name}",
+        capability: "ResidentOps::service_detail",
+        request: "—",
+        response: "{service:{module,name,adapter,state,reason,approval,approval_code,pending,refresh_problem,approved,discovered,declared,changes,candidate_digest,rejected}}",
+        statuses: &[200, 400],
+        note: "常驻服务操作定义的完整按需视图（完整定义 / 差异 / 批准状态）；/api/state 的 services 只放状态摘要",
+    },
+    Route {
         id: "commands",
         method: "GET",
         pattern: "/api/commands",
