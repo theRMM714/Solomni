@@ -11,8 +11,13 @@ use crate::units::business::maintenance::builds::api::Built;
 use crate::units::business::maintenance::storage::api::{CleanOutcome, GcReport, Storage};
 pub use crate::units::pure::exec_model::api::JobState;
 
-/// 目的：基础工具链 profile——与清单 toolchain 条目同一组（自检与启动报告共用）。
-pub const TOOLCHAIN_PROFILE: [&str; 3] = ["python", "node", "cc"];
+/// 目的：基础工具链 profile——与清单 toolchain 条目同一组（自检与启动报告共用）；
+///   Windows 额外含 `pwsh`（围栏 shell 用的 PowerShell 7，按需补齐）。
+pub const TOOLCHAIN_PROFILE: &[&str] = if crate::kernel::api::platform::IS_WINDOWS {
+    &["python", "node", "cc", "pwsh"]
+} else {
+    &["python", "node", "cc"]
+};
 
 /// 目的：本机围栏能力的事实——生产取一次 `capability()`，用例注入合成值免得再跑一次自检。
 #[derive(Debug, Clone)]
@@ -252,6 +257,13 @@ pub fn toolchain_lines(facts: &BaseFacts) -> Vec<String> {
                     "宿主回退 {} → {}（围栏可用）",
                     id,
                     f.path.display()
+                )),
+                // pwsh 的宿主回退是 shell 解释器选择（5.1 兜底），不是「问是否无围栏跑」的工具执行。
+                Some(f) if id == "pwsh" => lines.push(format!(
+                    "宿主回退 {} → {}（{}）",
+                    id,
+                    f.path.display(),
+                    f.why
                 )),
                 Some(f) => lines.push(format!(
                     "宿主回退 {} → {}（围栏不可授权：{}；工具调用会问是否本次无围栏跑）",

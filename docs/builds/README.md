@@ -46,7 +46,7 @@
 
 ## 四、构建期能力
 - `build.needs` 里的名字是目标环境 PATH 上的可执行名（如 `gcc`）。
-- 本机档：项目内基础工具链（Python / Node / C-C++）优先，其次宿主 PATH 回退，再其次是 `data/runtimes/` 里的包；缺了如实拒绝——「声明不构成保证」。
+- 本机档：项目内基础工具链（Python / Node / C-C++；Windows 另含 PowerShell 7）优先，其次宿主 PATH 回退，再其次是 `data/runtimes/` 里的包；缺了如实拒绝——「声明不构成保证」。
 - 虚拟机档：guest 自带的运行能力优先，其次包库（prefix 的 `bin` 进 PATH、system 的载荷叠写进系统路径）。
 - 选包规则与运行能力同一套，见 `rules/specs/runtime.md` 与 `docs/vm/README.md`。
 - 项目内基础工具链有两条补齐入口，共用同一份清单（`dependencies.yaml`）与登记（`.tools/toolchains/active.json`）：开发环境 `node env.js setup --yes`；运行期用户 `node start.js --provision --ensure=toolchain --yes`（只补缺项，按探针 + 台账身份判已装）；`start.js` 只指路（见 `README.md` 的「安装与运行」）。

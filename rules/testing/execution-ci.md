@@ -161,7 +161,7 @@ node run-tests.js
 | 开发工具无预编译源 | 退路 `cargo install --locked --version <清单版本>`，同一落点与版本旁证，不走预编译下载源（POSIX 夹具验） |
 
 - dlltool 只在 Windows、Zig 引导只在 POSIX：各自平台缺的另一条路如实 `[探针]` 跳过，不算通过。开发工具的源码编译退路只在 POSIX 夹具验（Windows 夹具执行不了假 cargo.exe，打探针）。
-- **引导链分工**：`env.js` 做 Rust / MinGW / Zig cc / Python / Node 引导（`node env.js setup`；Rust 走 minimal profile，rustfmt / clippy 等组件由 setup-dev 按清单补）——运行前提与 Rust 同等待遇：缺就征得同意装进项目内（无 TTY 无 `--yes` 不下载），装完写产品台账身份（`data/.vm/state/deps.json`，与 Rust `install_identity` 逐字节同口径，两侧各有钉住用例）并合并登记 `active.json`；同时把 `active.json` 登记的项目内 python / node / cc bin 前置进门禁与启动器子进程的 PATH（判据同产品侧 compose）。产品 `node start.js --provision --ensure=toolchain --yes` 仍是运行期用户的补齐入口（`kind: toolchain` 组别名只补缺项，按探针 + 台账身份判已装，全齐时打印「没有缺项，无需补齐」且不联网）；两条路共用同一安装路径与清单，产品补齐时按磁盘在场项重写 `active.json`。
+- **引导链分工**：`env.js` 做 Rust / MinGW / Zig cc / Python / Node（Windows 另含 PowerShell 7）引导（`node env.js setup`；Rust 走 minimal profile，rustfmt / clippy 等组件由 setup-dev 按清单补）——运行前提与 Rust 同等待遇：缺就征得同意装进项目内（无 TTY 无 `--yes` 不下载），装完写产品台账身份（`data/.vm/state/deps.json`，与 Rust `install_identity` 逐字节同口径，两侧各有钉住用例）并合并登记 `active.json`；同时把 `active.json` 登记的项目内 python / node / cc（Windows 另有 pwsh）bin 前置进门禁与启动器子进程的 PATH（判据同产品侧 compose）。产品 `node start.js --provision --ensure=toolchain --yes` 仍是运行期用户的补齐入口（`kind: toolchain` 组别名只补缺项，按探针 + 台账身份判已装，全齐时打印「没有缺项，无需补齐」且不联网）；两条路共用同一安装路径与清单，产品补齐时按磁盘在场项重写 `active.json`。
 
 ### 依赖哈希检查（`pins.js`）
 

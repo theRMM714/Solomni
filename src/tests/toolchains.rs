@@ -60,12 +60,29 @@ pub(crate) fn report_lines_name_project_missing_host_fallback_and_gap() {
             why: "目录属主不是当前用户".to_string(),
         },
     );
+    let has_pwsh = crate::units::business::system::api::TOOLCHAIN_PROFILE.contains(&"pwsh");
+    if has_pwsh {
+        fallback.insert(
+            "pwsh".to_string(),
+            HostFallback {
+                path: std::path::PathBuf::from("C:/host/WindowsApps/pwsh.exe"),
+                fenced: false,
+                why: "只有 MSIX 应用执行别名，围栏档无法启动（回退 Windows PowerShell 5.1）"
+                    .to_string(),
+            },
+        );
+    }
     let base = BaseFacts {
         active: Vec::new(),
         fallback,
     };
     let text = toolchain_lines(&base).join("\n");
-    assert!(text.contains("项目内未安装：python、node、cc"), "{}", text);
+    let expected_missing = crate::units::business::system::api::TOOLCHAIN_PROFILE.join("、");
+    assert!(
+        text.contains(&format!("项目内未安装：{}", expected_missing)),
+        "{}",
+        text
+    );
     assert!(
         text.contains("宿主回退 python") && text.contains("围栏可用"),
         "{}",
@@ -77,6 +94,22 @@ pub(crate) fn report_lines_name_project_missing_host_fallback_and_gap() {
         text
     );
     assert!(text.contains("宿主回退 cc：宿主 PATH 也没有"), "{}", text);
+    if has_pwsh {
+        let line = text
+            .lines()
+            .find(|l| l.contains("宿主回退 pwsh"))
+            .unwrap_or_else(|| panic!("缺 pwsh 回退行：{}", text));
+        assert!(
+            line.contains("只有 MSIX 应用执行别名") && line.contains("Windows PowerShell 5.1"),
+            "pwsh 回退行要说明只有 MSIX 别名并回退 5.1：{}",
+            line
+        );
+        assert!(
+            !line.contains("工具调用会问"),
+            "pwsh 是 shell 解释器选择，不是逐次无围栏工具执行：{}",
+            line
+        );
+    }
     assert!(
         text.contains("solomni --provision --ensure=toolchain --yes"),
         "{}",

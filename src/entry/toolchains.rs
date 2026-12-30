@@ -9,7 +9,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 /// 目的：基础 profile 的工具 id——与清单 dependencies.yaml 的 toolchain 条目同一组（active.json 缺失时仍能报出缺哪几个）。
-pub(crate) const PROFILE: [&str; 3] = crate::units::business::system::api::TOOLCHAIN_PROFILE;
+pub(crate) const PROFILE: &[&str] = crate::units::business::system::api::TOOLCHAIN_PROFILE;
 
 /// 目的：当前宿主的目标名（与 dependencies.yaml 的 `toolchain.target`、安装布局同一套写法）。
 pub(crate) fn target() -> Option<&'static str> {
@@ -282,6 +282,7 @@ fn host_names(id: &str) -> &'static [&'static str] {
         "python" => &["python", "python3"],
         "node" => &["node"],
         "cc" => &["gcc", "g++", "cc", "clang", "clang++"],
+        "pwsh" => &["pwsh"],
         _ => &[],
     }
 }
@@ -296,23 +297,39 @@ pub(crate) fn base_facts(root: &Path) -> BaseFacts {
         if installed.contains(id) {
             continue;
         }
+        if *id == "pwsh" {
+            // pwsh 的围栏回退看候选里的真身（别名在容器里起不来）；只有别名时如实说回退 5.1。
+            let candidates = crate::kernel::api::process::pwsh_candidates();
+            let Some(first) = candidates.first() else {
+                continue;
+            };
+            let real = candidates
+                .iter()
+                .find(|c| c.fact == crate::kernel::api::process::ExeFact::Real);
+            let entry = match real {
+                Some(real) => {
+                    let (fenced, why) = host_fence_usability(&real.path);
+                    HostFallback {
+                        path: real.path.clone(),
+                        fenced,
+                        why,
+                    }
+                }
+                None => HostFallback {
+                    path: first.path.clone(),
+                    fenced: false,
+                    why: "只有 MSIX 应用执行别名，围栏档无法启动（回退 Windows PowerShell 5.1）"
+                        .to_string(),
+                },
+            };
+            fallback.insert(id.to_string(), entry);
+            continue;
+        }
         for name in host_names(id) {
             let Some(exe) = crate::kernel::detail::host_probe::find_exe(name) else {
                 continue;
             };
-            let roots = crate::kernel::detail::confine::interpreter_roots_for_exe(&exe);
-            let (fenced, why) = if roots.is_empty() {
-                (false, "解释器安装目录不在场".to_string())
-            } else {
-                match roots.iter().find_map(|dir| {
-                    crate::kernel::detail::confine::interpreter_dir_usable(dir)
-                        .err()
-                        .map(|e| format!("{}（{}）", e, dir.display()))
-                }) {
-                    Some(e) => (false, e),
-                    None => (true, String::new()),
-                }
-            };
+            let (fenced, why) = host_fence_usability(&exe);
             fallback.insert(
                 id.to_string(),
                 HostFallback {
@@ -325,4 +342,20 @@ pub(crate) fn base_facts(root: &Path) -> BaseFacts {
         }
     }
     BaseFacts { active, fallback }
+}
+
+/// 目的：宿主解释器目录能不能在 Windows 围栏里授权只读（只读探测，不写 ACL）。
+fn host_fence_usability(exe: &Path) -> (bool, String) {
+    let roots = crate::kernel::detail::confine::interpreter_roots_for_exe(exe);
+    if roots.is_empty() {
+        return (false, "解释器安装目录不在场".to_string());
+    }
+    match roots.iter().find_map(|dir| {
+        crate::kernel::detail::confine::interpreter_dir_usable(dir)
+            .err()
+            .map(|e| format!("{}（{}）", e, dir.display()))
+    }) {
+        Some(e) => (false, e),
+        None => (true, String::new()),
+    }
 }

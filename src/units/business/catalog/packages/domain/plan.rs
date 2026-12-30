@@ -80,7 +80,7 @@ pub struct PackagePlan {
 /// 目的：一个能力最终由谁提供。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Provider {
-    /// 项目内基础 profile（python / node / cc）。
+    /// 项目内基础 profile（python / node / cc；Windows 另含 pwsh）。
     Base {
         id: String,
         version: String,
