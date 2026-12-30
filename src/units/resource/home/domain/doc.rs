@@ -1,4 +1,4 @@
-//! 目的：登记处文档的清单——`data/.home` 下允许出现的八份文件（含只用于检测旧明文的 `secrets.yaml`）。
+//! 目的：登记处文档的清单——`data/.home` 下允许出现的文件（含只用于检测旧明文的 `secrets.yaml`）。
 //! 管：文档名的枚举、文件名、私密标记。
 //! 不管：内容形态与字段（在各业务单元自己的 domain）。
 //! 联动：`api::Home` 的入参；文件名只在这里写一次。
@@ -22,6 +22,8 @@ pub enum Doc {
     Modules,
     /// 目的：第三方模块的安装信任（id → 已确认版本）。
     ModuleTrust,
+    /// 目的：常驻服务操作定义的批准基线（模块 → 服务 → 已批准定义与已拒绝候选摘要）。
+    ServicesTrust,
 }
 
 impl Doc {
@@ -36,12 +38,13 @@ impl Doc {
             Doc::SecretsLegacy => "secrets.yaml",
             Doc::Modules => "modules.yaml",
             Doc::ModuleTrust => "modules-trust.yaml",
+            Doc::ServicesTrust => "services-trust.yaml",
         }
     }
 
     /// 目的：是否当私密文件对待（unix 下收紧到 0600）；其余平台由机制层空操作。
     /// 约束：含密钥的两份必须为真；其余沿用历史形态（模块启停覆盖原本就是普通权限）。
     pub fn is_private(self) -> bool {
-        !matches!(self, Doc::Modules | Doc::ModuleTrust)
+        !matches!(self, Doc::Modules | Doc::ModuleTrust | Doc::ServicesTrust)
     }
 }

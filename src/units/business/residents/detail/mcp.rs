@@ -7,7 +7,9 @@
 
 use crate::kernel::ports::{Service, ServiceHost, ServiceSpec};
 use crate::units::business::residents::api::Operation;
-use crate::units::business::residents::ports::{LaunchSpec, ServiceAdapter, ServiceInstance};
+use crate::units::business::residents::ports::{
+    LaunchSpec, OperationsRefresh, ServiceAdapter, ServiceInstance,
+};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -136,23 +138,22 @@ impl ServiceInstance for McpInstance {
         self.session.alive()
     }
 
-    fn take_refreshed_operations(&mut self) -> Option<Vec<Operation>> {
+    fn take_refreshed_operations(&mut self) -> OperationsRefresh {
         if !self.list_changed {
-            return None;
+            return OperationsRefresh::NoChange;
         }
+        // 先清掉旧的“清单变了”事实：这次 tools/list 期间若又收到通知，request() 会重新置位。
+        self.list_changed = false;
         match list_tools(
             &mut *self.session,
             &mut self.next_id,
             &mut self.list_changed,
         ) {
-            Ok(ops) => {
-                // list_tools 期间可能又收到一次 list_changed：保留标志，交给下一次。
-                Some(ops)
-            }
-            Err(_) => {
-                // 刷新没成功：保留标志，下一次调用前再试；不静默丢掉这条事实。
+            Ok(ops) => OperationsRefresh::Refreshed(ops),
+            Err(e) => {
+                // 刷新没成功：保留标志，下一次调用前再试；失败不能当成“没有变化”。
                 self.list_changed = true;
-                None
+                OperationsRefresh::Failed(e)
             }
         }
     }

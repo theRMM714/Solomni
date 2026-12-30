@@ -1,19 +1,29 @@
 //! 目的：常驻服务的注册表与生命周期——统一管理 API 的实现。
-//! 管：适配器注册表、运行中的实例、用户开关、租约回收；只认适配器端口与 `Workspace::roster` 的清单事实。
+//! 管：适配器注册表、运行中的实例、用户开关、租约回收；操作定义的批准基线 / 待确认 / 已拒绝状态与调用期授权门。
 //! 不管：任何协议（全在适配器）；进程与围栏（在 kernel，随真实适配器接入）；
-//!   启停开关（归 modules：用户覆盖 ?? 作者默认）；本单元只按有效值跑。
-//! 联动：api 见 `api.rs`，端口见 `ports.rs`；由 `main.rs` 装配。
+//!   启停开关（归 modules：用户覆盖 ?? 作者默认）；本单元只按有效值跑；信任文档的文件机制（在 home）。
+//! 联动：api 见 `api.rs`，端口见 `ports.rs`，纯逻辑见 `domain/`；由 `main.rs` 装配。
 
 use crate::kernel::api::fence::{FencePlan, FenceRunPolicy, NetPolicy};
-use crate::kernel::ports::{FenceHost, Log};
+use crate::kernel::api::types::AskOutcome;
+use crate::kernel::ports::{AskUser, FenceHost, Log, ask_user};
 use crate::units::business::catalog::modules::api::{Module, Modules, Roster, ServiceDecl};
 use crate::units::business::catalog::packages::api as pkgs;
 use crate::units::business::catalog::secrets::api::SecretOps;
 use crate::units::business::residents::api::{
-    Operation, Receipt, ResidentOps, ServiceState, ServiceView,
+    Operation, OperationRecord, Receipt, ResidentOps, ServiceDetail, ServiceState, ServiceView,
 };
-use crate::units::business::residents::ports::{LaunchSpec, ServiceAdapter, ServiceInstance};
-use std::collections::BTreeMap;
+use crate::units::business::residents::domain::operations::{
+    candidate_digest, diff, record, validate_unique,
+};
+use crate::units::business::residents::domain::trust::{
+    OPT_ACCEPT, OPT_KEEP_OLD, OpVerdict, ServiceApproval, ServiceTrust, approval_state, judge,
+    service_ask,
+};
+use crate::units::business::residents::ports::{
+    LaunchSpec, OperationsRefresh, ServiceAdapter, ServiceInstance, ServiceTrustStore,
+};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 /// 目的：定位键——模块 id 与服务名的组合（两个模块可以声明同名服务）。
@@ -21,9 +31,22 @@ fn key(module: &str, name: &str) -> String {
     format!("{}/{}", module, name)
 }
 
+/// 目的：module.yaml 的静态声明操作（未就绪 / 无基线时的声明面）。
+fn declared_ops(decl: &ServiceDecl) -> Vec<Operation> {
+    decl.operations
+        .iter()
+        .map(|(op, d)| Operation {
+            name: op.clone(),
+            description: d.desc.clone(),
+            parameters: d.parameters.clone(),
+        })
+        .collect()
+}
+
 /// 一个运行中的实例（连同它的会话租约）。
 struct Running {
     instance: Box<dyn ServiceInstance>,
+    /// 目的：上次成功发现 / 刷新得到的操作清单（当前发现）。
     operations: Vec<Operation>,
     adapter: String,
     /// 目的：实例的**归属租约**（启动时传入；空 = 进程级，按会话回收不碰它），不是围栏生效租约。
@@ -32,6 +55,46 @@ struct Running {
     fence: FencePlan,
     /// 目的：是否经 OS 围栏（`permissions.run: fenced`）。`full` 档不释放任何围栏授权。
     fenced: bool,
+    /// 目的：刷新 / 验证失败的如实原因（非 None = 该服务的调用冻结到下一次成功验证）。
+    refresh_problem: Option<String>,
+}
+
+/// 运行中实例的只读快照（刷新后）。
+struct Live {
+    operations: Vec<Operation>,
+    refresh_problem: Option<String>,
+}
+
+/// 一次调用第一步的结果。
+enum CallStep {
+    Finished(Result<Receipt, String>),
+    Ask,
+}
+
+/// 当前状态对一个待确认候选的重新判定结果。
+enum Current {
+    Allowed,
+    Candidate(CurrentCandidate),
+    FinishedErr(String),
+}
+
+struct CurrentCandidate {
+    approval: Option<ServiceApproval>,
+    discovered: Vec<Operation>,
+    digest: String,
+}
+
+/// 同服务单飞的提问占位守卫（drop 时释放）。
+struct AskGuard<'a> {
+    svc: &'a ResidentsService,
+    key: String,
+}
+
+impl Drop for AskGuard<'_> {
+    fn drop(&mut self) {
+        let mut asking = self.svc.asking.lock().unwrap_or_else(|e| e.into_inner());
+        asking.remove(&self.key);
+    }
 }
 
 /// 目的：常驻服务单元——持适配器注册表与运行态，按统一 API 答话。
@@ -54,21 +117,30 @@ pub struct ResidentsService {
     fence: Arc<dyn FenceHost + Send + Sync>,
     /// 目的：运行日志（围栏释放失败等事实写这里）。
     log: Arc<dyn Log + Send + Sync>,
+    /// 目的：操作信任记录的落盘端口（只有这里持有，R12）。
+    trust_store: Arc<dyn ServiceTrustStore + Send + Sync>,
+    /// 目的：操作信任记录的当前快照（用户显式确认的基线与已拒绝候选摘要）。
+    trust: Mutex<ServiceTrust>,
+    /// 目的：正在进行的操作定义裁决（同服务单飞；提问期间不持运行锁）。
+    asking: Mutex<BTreeSet<String>>,
 }
 
 impl ResidentsService {
-    /// 目的：组合根专用——注入适配器注册表与模块入站面（取清单与启停有效值）。
+    /// 目的：组合根专用——注入适配器注册表、模块入站面、隐秘字段面、围栏释放端口与信任存储。
+    /// 错误：信任文档（`services-trust.yaml`）读不出来或损坏——fail-closed，装配失败并如实报错。
     pub fn new(
         adapters: Vec<Arc<dyn ServiceAdapter + Send + Sync>>,
         modules: Arc<dyn Modules + Send + Sync>,
         secrets: Arc<dyn SecretOps + Send + Sync>,
         fence: Arc<dyn FenceHost + Send + Sync>,
-    ) -> ResidentsService {
+        trust_store: Arc<dyn ServiceTrustStore + Send + Sync>,
+    ) -> Result<ResidentsService, String> {
+        let trust = trust_store.load()?;
         let mut map = BTreeMap::new();
         for a in adapters {
             map.insert(a.id().to_string(), a);
         }
-        ResidentsService {
+        Ok(ResidentsService {
             adapters: map,
             modules,
             secrets,
@@ -77,7 +149,10 @@ impl ResidentsService {
             host: None,
             fence,
             log: Arc::new(crate::kernel::ports::NoopLog),
-        }
+            trust_store,
+            trust: Mutex::new(trust),
+            asking: Mutex::new(BTreeSet::new()),
+        })
     }
 
     /// 目的：组合根注入运行日志；未注入时走 `NoopLog`。
@@ -132,12 +207,269 @@ impl ResidentsService {
             .ok_or_else(|| format!("模块 {} 没有声明服务 {}", module, name))?;
         Ok((m, d))
     }
+
+    /// 目的：把一次刷新结果应用到运行态：成功且合法的清单替换当前发现并解除冻结；
+    ///   失败或非法清单只记下原因（冻结调用），不把旧清单当“已验证”。
+    fn refresh(run: &mut Running) {
+        match run.instance.take_refreshed_operations() {
+            OperationsRefresh::NoChange => {}
+            OperationsRefresh::Refreshed(ops) => match validate_unique(&ops) {
+                Ok(()) => {
+                    run.operations = ops;
+                    run.refresh_problem = None;
+                }
+                Err(e) => {
+                    run.refresh_problem = Some(format!("服务交回的操作清单非法：{}", e));
+                }
+            },
+            OperationsRefresh::Failed(e) => {
+                run.refresh_problem = Some(format!("操作清单刷新失败：{}", e));
+            }
+        }
+    }
+
+    /// 目的：刷新并拍下一个运行中实例的快照（不持运行锁返回）。
+    fn refresh_live(&self, k: &str) -> Option<Live> {
+        let mut running = self.running.lock().expect("锁");
+        let run = running.get_mut(k)?;
+        Self::refresh(run);
+        Some(Live {
+            operations: run.operations.clone(),
+            refresh_problem: run.refresh_problem.clone(),
+        })
+    }
+
+    fn reason_for(&self, decl: &ServiceDecl) -> String {
+        if self.adapters.contains_key(&decl.adapter) {
+            String::new()
+        } else {
+            format!(
+                "未知适配器：{}（可用：{}）",
+                decl.adapter,
+                self.adapter_ids()
+            )
+        }
+    }
+
+    /// 目的：当前状态（Ready / Failed / Disabled / Stopped）与失败原因（没有失败时为空）。
+    fn state_for(&self, module: &str, name: &str, live: bool) -> (ServiceState, String) {
+        if live {
+            return (ServiceState::Ready, String::new());
+        }
+        let k = key(module, name);
+        if let Some((why, _)) = self.failed.lock().expect("锁").get(&k) {
+            return (ServiceState::Failed(why.clone()), why.clone());
+        }
+        if !self.modules.service_enabled(module, name) {
+            (ServiceState::Disabled, String::new())
+        } else {
+            (ServiceState::Stopped, String::new())
+        }
+    }
+
+    /// 目的：尝试取得同服务提问单飞占位；别的线程正在问同一服务时返回 None。
+    fn begin_ask(&self, k: &str) -> Option<AskGuard<'_>> {
+        let mut asking = self.asking.lock().unwrap_or_else(|e| e.into_inner());
+        if !asking.insert(k.to_string()) {
+            return None;
+        }
+        drop(asking);
+        Some(AskGuard {
+            svc: self,
+            key: k.to_string(),
+        })
+    }
+
+    /// 目的：把一份当前发现写成新基线并落盘（落盘失败不改内存状态）。
+    fn approve_current(
+        &self,
+        module: &str,
+        name: &str,
+        discovered: &[Operation],
+    ) -> Result<(), String> {
+        let mut trust = self.trust.lock().expect("锁");
+        let mut next = trust.clone();
+        next.approve(module, name, discovered)?;
+        self.trust_store.save(&next)?;
+        *trust = next;
+        Ok(())
+    }
+
+    /// 目的：把当前候选摘要记为已拒绝并落盘（落盘失败不改内存状态）。
+    fn reject_current(&self, module: &str, name: &str, digest: &str) -> Result<(), String> {
+        let mut trust = self.trust.lock().expect("锁");
+        let mut next = trust.clone();
+        next.reject(module, name, digest);
+        self.trust_store.save(&next)?;
+        *trust = next;
+        Ok(())
+    }
+
+    /// 目的：在运行锁之外按当前状态重新判定一个待确认操作（问卡前 / 问卡后都用，过期候选不写回）。
+    fn current_candidate(
+        &self,
+        k: &str,
+        module: &str,
+        name: &str,
+        op: &str,
+    ) -> Result<Current, String> {
+        let mut running = self.running.lock().expect("锁");
+        let Some(run) = running.get_mut(k) else {
+            return Ok(Current::FinishedErr(format!("服务 {} 不可用：未启动", k)));
+        };
+        Self::refresh(run);
+        if run.refresh_problem.is_some() {
+            return Ok(Current::FinishedErr(format!(
+                "服务 {} 的操作 {} 当前不可用：操作定义刷新验证失败，已冻结该服务的调用直到验证成功（详情见管理面）",
+                k, op
+            )));
+        }
+        let discovered = run.operations.clone();
+        let adapter = run.adapter.clone();
+        let approval = self
+            .trust
+            .lock()
+            .expect("锁")
+            .approval(module, name)
+            .cloned();
+        match judge(approval.as_ref(), &discovered, op)? {
+            OpVerdict::Allowed => Ok(Current::Allowed),
+            OpVerdict::Denied { affected: false } => Ok(Current::FinishedErr(format!(
+                "服务（适配器 {}）没有操作 {}",
+                adapter, op
+            ))),
+            OpVerdict::Denied { affected: true } => {
+                let digest = candidate_digest(&discovered)?;
+                if approval
+                    .as_ref()
+                    .is_some_and(|a| a.rejected().contains(&digest))
+                {
+                    return Ok(Current::FinishedErr(format!(
+                        "服务 {} 的操作 {} 当前不可用：操作定义与已批准基线不一致，且用户已选择保留旧清单",
+                        k, op
+                    )));
+                }
+                Ok(Current::Candidate(CurrentCandidate {
+                    approval,
+                    discovered,
+                    digest,
+                }))
+            }
+        }
+    }
+
+    /// 目的：一次调用在当前运行锁下一次完成“刷新 → 判定 →（放行时）调用 → 调用后再刷新”。
+    fn try_call_once(
+        &self,
+        k: &str,
+        module: &str,
+        name: &str,
+        op: &str,
+        args: &serde_json::Value,
+        ask_available: bool,
+    ) -> CallStep {
+        let mut running = self.running.lock().expect("锁");
+        let Some(run) = running.get_mut(k) else {
+            let last = self.failed.lock().expect("锁").get(k).cloned();
+            let why = match last {
+                Some((why, _)) => {
+                    format!("服务 {} 不可用：进程已结束（上次：{}）", k, why)
+                }
+                None => format!("服务 {} 不可用：未启动", k),
+            };
+            return CallStep::Finished(Err(why));
+        };
+        Self::refresh(run);
+        if run.refresh_problem.is_some() {
+            return CallStep::Finished(Err(format!(
+                "服务 {} 的操作 {} 当前不可用：操作定义刷新验证失败，已冻结该服务的调用直到验证成功（详情见管理面）",
+                k, op
+            )));
+        }
+        let discovered = run.operations.clone();
+        let adapter = run.adapter.clone();
+        let approval = self
+            .trust
+            .lock()
+            .expect("锁")
+            .approval(module, name)
+            .cloned();
+        let verdict = match judge(approval.as_ref(), &discovered, op) {
+            Ok(v) => v,
+            Err(e) => {
+                return CallStep::Finished(Err(format!("服务 {} 的操作清单非法：{}", k, e)));
+            }
+        };
+        match verdict {
+            OpVerdict::Allowed => {
+                let receipt = match run.instance.call(op, args) {
+                    Ok(output) => Receipt { ok: true, output },
+                    Err(e) => Receipt {
+                        ok: false,
+                        output: e,
+                    },
+                };
+                // 调用后检查刷新：服务可能在这次调用里改了自己的定义。
+                Self::refresh(run);
+                let alive = run.instance.is_alive();
+                let lease = run.lease.clone();
+                let dead = if !alive { running.remove(k) } else { None };
+                drop(running);
+                if let Some(mut dead) = dead {
+                    dead.instance.stop();
+                    // 崩溃摘除同样要释放本实例的围栏授权；失败只记日志（残留由启动对账兜底）。
+                    let _ = self.release_instance(&dead);
+                    self.failed
+                        .lock()
+                        .expect("锁")
+                        .insert(k.to_string(), ("服务进程已结束".to_string(), lease));
+                }
+                let output = match self.secrets.redact(module, &receipt.output) {
+                    Ok(output) => output,
+                    Err(e) => return CallStep::Finished(Err(e)),
+                };
+                CallStep::Finished(Ok(Receipt {
+                    ok: receipt.ok,
+                    output,
+                }))
+            }
+            OpVerdict::Denied { affected: false } => {
+                CallStep::Finished(Err(format!("服务（适配器 {}）没有操作 {}", adapter, op)))
+            }
+            OpVerdict::Denied { affected: true } => {
+                let digest = match candidate_digest(&discovered) {
+                    Ok(d) => d,
+                    Err(e) => {
+                        return CallStep::Finished(Err(format!(
+                            "服务 {} 的操作清单非法：{}",
+                            k, e
+                        )));
+                    }
+                };
+                if approval
+                    .as_ref()
+                    .is_some_and(|a| a.rejected().contains(&digest))
+                {
+                    return CallStep::Finished(Err(format!(
+                        "服务 {} 的操作 {} 当前不可用：操作定义与已批准基线不一致，且用户已选择保留旧清单",
+                        k, op
+                    )));
+                }
+                if !ask_available {
+                    return CallStep::Finished(Err(format!(
+                        "服务 {} 的操作 {} 当前未获准调用：操作定义待用户确认（请在管理面查看并确认）",
+                        k, op
+                    )));
+                }
+                CallStep::Ask
+            }
+        }
+    }
 }
 
 impl ResidentOps for ResidentsService {
     fn services(&self) -> Result<Vec<ServiceView>, String> {
         let roster = self.modules.roster();
-        let running = self.running.lock().expect("锁");
         let mut out = Vec::new();
         for m in &roster.modules {
             // 运行档来自清单权限面（缺省 = fenced）；界面与信任卡片据此如实展示。
@@ -154,35 +486,30 @@ impl ResidentOps for ResidentsService {
             };
             for (name, decl) in &m.manifest.services {
                 let k = key(&m.manifest.id, name);
-                let mut reason = String::new();
-                if !self.adapters.contains_key(&decl.adapter) {
-                    reason = format!(
-                        "未知适配器：{}（可用：{}）",
-                        decl.adapter,
-                        self.adapter_ids()
-                    );
-                }
-                let failed = self.failed.lock().expect("锁");
-                // 未就绪也把静态声明的操作交给工具面：运行时状态不影响“有没有这个工具”。
-                let declared: Vec<Operation> = decl
-                    .operations
-                    .iter()
-                    .map(|(op, d)| Operation {
-                        name: op.clone(),
-                        description: d.desc.clone(),
-                        parameters: d.parameters.clone(),
-                    })
-                    .collect();
-                let (state, operations) = if let Some(run) = running.get(&k) {
-                    (ServiceState::Ready, run.operations.clone())
-                } else if let Some((why, _)) = failed.get(&k) {
-                    (ServiceState::Failed(why.clone()), declared)
-                } else if !self.modules.service_enabled(&m.manifest.id, name) {
-                    (ServiceState::Disabled, declared)
-                } else {
-                    (ServiceState::Stopped, declared)
+                let reason = self.reason_for(decl);
+                let live = self.refresh_live(&k);
+                let declared = declared_ops(decl);
+                let approval = self
+                    .trust
+                    .lock()
+                    .expect("锁")
+                    .approval(&m.manifest.id, name)
+                    .cloned();
+                let (state, _) = self.state_for(&m.manifest.id, name, live.is_some());
+                // 暴露面：运行中且已确认过基线 → 已批准定义；未就绪或无基线 → module.yaml 静态声明。
+                // 适配器发现但未获批准的新定义只留在运行态（待用户确认），绝不进模型工具面。
+                let operations = match (&live, &approval) {
+                    (Some(_), Some(a)) if a.has_baseline() => a
+                        .operations()
+                        .values()
+                        .map(|r| r.operation.clone())
+                        .collect(),
+                    _ => declared,
                 };
-                drop(failed);
+                let approval_state = approval_state(
+                    approval.as_ref(),
+                    live.as_ref().map(|l| l.operations.as_slice()),
+                )?;
                 out.push(ServiceView {
                     module: m.manifest.id.clone(),
                     name: name.clone(),
@@ -191,6 +518,8 @@ impl ResidentOps for ResidentsService {
                     operations,
                     reason,
                     run: run.to_string(),
+                    approval: approval_state,
+                    refresh_problem: live.and_then(|l| l.refresh_problem),
                 });
             }
         }
@@ -311,7 +640,22 @@ impl ResidentOps for ResidentsService {
             fence: fence.clone(),
             policy,
         };
-        let (instance, operations) = adapter.start(&spec)?;
+        let (mut instance, operations) = adapter.start(&spec)?;
+        // 重复操作名是非法候选：fail-closed，不进入运行态。
+        if let Err(e) = validate_unique(&operations) {
+            instance.stop();
+            let run = Running {
+                instance,
+                operations: Vec::new(),
+                adapter: decl.adapter.clone(),
+                lease: owner_lease,
+                fence,
+                fenced: !declared_full,
+                refresh_problem: None,
+            };
+            let _ = self.release_instance(&run);
+            return Err(format!("服务 {} 交回的操作清单非法：{}", k, e));
+        }
         // 重新启动清掉上一次的失败态。
         self.failed.lock().expect("锁").remove(&k);
         self.running.lock().expect("锁").insert(
@@ -323,8 +667,10 @@ impl ResidentOps for ResidentsService {
                 lease: owner_lease,
                 fence,
                 fenced: !declared_full,
+                refresh_problem: None,
             },
         );
+        // 这里只发现并记下当前清单；基线的建立 / 更新必须由用户显式确认（approve），开机拉起也不例外。
         Ok(operations)
     }
 
@@ -363,6 +709,7 @@ impl ResidentOps for ResidentsService {
         name: &str,
         op: &str,
         args: &serde_json::Value,
+        ask: Option<&dyn AskUser>,
     ) -> Result<Receipt, String> {
         let k = key(module, name);
         // 可用性先判（**锁外**，与 start 的锁序一致：modules → running）：回执要如实说明为什么不可用，
@@ -373,57 +720,80 @@ impl ResidentOps for ResidentsService {
         if !self.modules.service_enabled(module, name) {
             return Err(format!("服务 {} 不可用：已停用（需先启用）", k));
         }
-        let mut running = self.running.lock().expect("锁");
-        if !running.contains_key(&k) {
-            // 没在跑：区分"之前崩过"（failed 里有如实原因）与"从没起过"。
-            let last = self.failed.lock().expect("锁").get(&k).cloned();
-            return Err(match last {
-                Some((why, _)) => format!("服务 {} 不可用：进程已结束（上次：{}）", k, why),
-                None => format!("服务 {} 不可用：未启动", k),
-            });
-        }
-        let (receipt, alive, lease) = {
-            let run = running.get_mut(&k).expect("刚查过存在");
-            if !run.operations.iter().any(|o| o.name == op) {
-                let names: Vec<&str> = run.operations.iter().map(|o| o.name.as_str()).collect();
-                return Err(format!(
-                    "服务（适配器 {}）没有操作 {}（可用：{}）",
-                    run.adapter,
-                    op,
-                    names.join("、")
-                ));
+        loop {
+            match self.try_call_once(&k, module, name, op, args, ask.is_some()) {
+                CallStep::Finished(result) => return result,
+                CallStep::Ask => {
+                    let Some(ask) = ask else {
+                        return Err(format!(
+                            "服务 {} 的操作 {} 当前未获准调用：操作定义待用户确认（请在管理面查看并确认）",
+                            k, op
+                        ));
+                    };
+                    // 同服务单飞：已有线程在问同一服务时不重复弹卡（也不在 running 锁内提问）。
+                    let Some(_guard) = self.begin_ask(&k) else {
+                        return Err(format!(
+                            "服务 {} 的操作 {} 当前不可用：操作定义正在等待用户裁决",
+                            k, op
+                        ));
+                    };
+                    // 问之前按当前状态重判：状态可能在拿到单飞占位前已经变了（别人已答 / 服务已刷新）。
+                    let current = match self.current_candidate(&k, module, name, op) {
+                        Ok(Current::Allowed) => continue,
+                        Ok(Current::FinishedErr(e)) => return Err(e),
+                        Ok(Current::Candidate(c)) => c,
+                        Err(e) => return Err(e),
+                    };
+                    let request = service_ask(
+                        module,
+                        name,
+                        current.approval.as_ref(),
+                        &current.discovered,
+                        &current.digest,
+                    )?;
+                    let shown = current.digest;
+                    let outcome = ask_user(Some(ask), &request);
+                    match outcome {
+                        AskOutcome::Chosen(id) if id == OPT_ACCEPT => {
+                            // 只在候选仍是卡片上那份时写回；过期答案丢弃并按当前状态重判。
+                            match self.current_candidate(&k, module, name, op) {
+                                Ok(Current::Candidate(c)) if c.digest == shown => {
+                                    self.approve_current(module, name, &c.discovered)?;
+                                    continue;
+                                }
+                                Ok(Current::Allowed) => continue,
+                                Ok(Current::Candidate(_)) => continue,
+                                Ok(Current::FinishedErr(e)) => return Err(e),
+                                Err(e) => return Err(e),
+                            }
+                        }
+                        AskOutcome::Chosen(id) if id == OPT_KEEP_OLD => {
+                            match self.current_candidate(&k, module, name, op) {
+                                Ok(Current::Candidate(c)) if c.digest == shown => {
+                                    self.reject_current(module, name, &c.digest)?;
+                                    return Err(format!(
+                                        "服务 {} 的操作 {} 当前不可用：已按你的选择保留旧清单（当前操作定义未获准）",
+                                        k, op
+                                    ));
+                                }
+                                Ok(Current::Allowed) => continue,
+                                Ok(Current::Candidate(_)) => continue,
+                                Ok(Current::FinishedErr(e)) => return Err(e),
+                                Err(e) => return Err(e),
+                            }
+                        }
+                        // NoAnswer / Stopped / NoOptions / 未知选项：一律按保留旧清单收场，但不落盘拒绝候选
+                        // （只有用户明确选保留旧清单才持久化），下一次可重新询问。
+                        _ => {
+                            return Err(format!(
+                                "服务 {} 的操作 {} 当前不可用：操作定义待用户确认（未获裁决，按保留旧清单处理）",
+                                k, op
+                            ));
+                        }
+                    }
+                }
             }
-            let receipt = match run.instance.call(op, args) {
-                Ok(output) => Receipt { ok: true, output },
-                Err(e) => Receipt {
-                    ok: false,
-                    output: e,
-                },
-            };
-            // 服务报告操作清单变了（如 MCP tools/list_changed）：就地更新运行态，下一次工具面随之反映。
-            if let Some(ops) = run.instance.take_refreshed_operations() {
-                run.operations = ops;
-            }
-            // 崩溃检测：进程已结束就如实标失败，并从运行态摘除（再调用要重新启动）。
-            (receipt, run.instance.is_alive(), run.lease.clone())
-        };
-        let dead = if !alive { running.remove(&k) } else { None };
-        drop(running);
-        if let Some(mut dead) = dead {
-            dead.instance.stop();
-            // 崩溃摘除同样要释放本实例的围栏授权；失败只记日志（残留由启动对账兜底）。
-            let _ = self.release_instance(&dead);
-            self.failed
-                .lock()
-                .expect("锁")
-                .insert(k.clone(), ("服务进程已结束".to_string(), lease));
         }
-        // 回执出口按该模块的已知值脱敏（尽力而为；编码 / 变形挡不住，如实写在文档里）。
-        let output = self.secrets.redact(module, &receipt.output)?;
-        Ok(Receipt {
-            ok: receipt.ok,
-            output,
-        })
     }
 
     fn reap(&self, lease: &str) -> Result<(), String> {
@@ -455,5 +825,117 @@ impl ResidentOps for ResidentsService {
         } else {
             Err(errors.join("；"))
         }
+    }
+
+    fn service_detail(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+        let roster = self.modules.roster();
+        let (_m, decl) = Self::locate(&roster, module, name)?;
+        let k = key(module, name);
+        let live = self.refresh_live(&k);
+        let (state, _) = self.state_for(module, name, live.is_some());
+        let reason = self.reason_for(decl);
+        let approval = self
+            .trust
+            .lock()
+            .expect("锁")
+            .approval(module, name)
+            .cloned();
+        let declared = declared_ops(decl);
+        let approved: Vec<OperationRecord> = approval
+            .as_ref()
+            .filter(|a| a.has_baseline())
+            .map(|a| a.operations().values().cloned().collect())
+            .unwrap_or_default();
+        let discovered: Vec<OperationRecord> = live
+            .as_ref()
+            .map(|l| l.operations.iter().map(record).collect())
+            .unwrap_or_default();
+        let empty = BTreeMap::new();
+        let changes = match &live {
+            Some(l) => {
+                let baseline = approval.as_ref().map(|a| a.operations()).unwrap_or(&empty);
+                diff(baseline, &l.operations)?
+            }
+            None => Vec::new(),
+        };
+        let approval_state = approval_state(
+            approval.as_ref(),
+            live.as_ref().map(|l| l.operations.as_slice()),
+        )?;
+        let candidate_digest = live
+            .as_ref()
+            .map(|l| candidate_digest(&l.operations))
+            .transpose()?;
+        let rejected = approval
+            .as_ref()
+            .map(|a| a.rejected().iter().cloned().collect())
+            .unwrap_or_default();
+        Ok(ServiceDetail {
+            module: module.to_string(),
+            name: name.to_string(),
+            adapter: decl.adapter.clone(),
+            state,
+            reason,
+            approval: approval_state,
+            refresh_problem: live.and_then(|l| l.refresh_problem),
+            approved,
+            discovered,
+            declared,
+            changes,
+            candidate_digest,
+            rejected,
+        })
+    }
+
+    fn approve_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+        let k = key(module, name);
+        {
+            let mut running = self.running.lock().expect("锁");
+            let Some(run) = running.get_mut(&k) else {
+                return Err(format!("服务 {} 未运行：先启动并发现操作定义，再确认", k));
+            };
+            Self::refresh(run);
+            if let Some(problem) = &run.refresh_problem {
+                return Err(format!(
+                    "服务 {} 的操作定义刷新验证失败，不能确认：{}",
+                    k, problem
+                ));
+            }
+            let discovered = run.operations.clone();
+            validate_unique(&discovered)?;
+            // 持运行锁写基线：确认的正是此刻发现的那一份，期间不会有别的刷新混进来。
+            self.approve_current(module, name, &discovered)?;
+        }
+        self.service_detail(module, name)
+    }
+
+    fn keep_old_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+        let k = key(module, name);
+        {
+            let mut running = self.running.lock().expect("锁");
+            let Some(run) = running.get_mut(&k) else {
+                return Err(format!("服务 {} 未运行：没有待确认的操作定义", k));
+            };
+            Self::refresh(run);
+            if let Some(problem) = &run.refresh_problem {
+                return Err(format!(
+                    "服务 {} 的操作定义刷新验证失败，不能保留旧清单：{}",
+                    k, problem
+                ));
+            }
+            let discovered = run.operations.clone();
+            let digest = candidate_digest(&discovered)?;
+            self.reject_current(module, name, &digest)?;
+        }
+        self.service_detail(module, name)
+    }
+
+    fn forget_module(&self, module: &str) -> Result<(), String> {
+        let mut trust = self.trust.lock().expect("锁");
+        let mut next = trust.clone();
+        next.forget_module(module);
+        self.trust_store.save(&next)?;
+        *trust = next;
+        Ok(())
     }
 }

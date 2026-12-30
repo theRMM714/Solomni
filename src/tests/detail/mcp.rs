@@ -6,7 +6,7 @@
 use crate::kernel::ports::ServiceHost;
 use crate::tests::doubles::{RecordingLog, ScriptedHost};
 use crate::units::business::residents::detail::McpAdapter;
-use crate::units::business::residents::ports::{LaunchSpec, ServiceAdapter};
+use crate::units::business::residents::ports::{LaunchSpec, OperationsRefresh, ServiceAdapter};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -148,15 +148,15 @@ fn mcp_adapter_talks_to_a_real_stdio_server() {
     assert!(book.list().is_empty(), "收掉时要注销账上那条");
 }
 
-/// 服务报告 tools/list_changed：下一次调用前刷新操作清单，并交回新清单（没有变化 = None）。
+/// 服务报告 tools/list_changed：下一次调用前刷新操作清单，并交回新清单（说明与参数变化原样收下；没有变化 = NoChange）。
 #[test]
 fn mcp_refreshes_operations_on_list_changed() {
     let host = Arc::new(ScriptedHost::new(vec![
         r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05"}}"#,
-        r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"echo"}]}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"echo","description":"旧说明","inputSchema":{"type":"object","properties":{"x":{"type":"integer"}}}}]}}"#,
         r#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"#,
         r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"ok"}]}}"#,
-        r#"{"jsonrpc":"2.0","id":4,"result":{"tools":[{"name":"echo"},{"name":"add"}]}}"#,
+        r#"{"jsonrpc":"2.0","id":4,"result":{"tools":[{"name":"echo","description":"新说明","inputSchema":{"type":"object","properties":{"y":{"type":"string"}},"required":["y"]}},{"name":"add"}]}}"#,
     ]));
     let adapter = McpAdapter::new(
         host.clone() as Arc<dyn ServiceHost + Send + Sync>,
@@ -167,14 +167,74 @@ fn mcp_refreshes_operations_on_list_changed() {
 
     let out = instance.call("echo", &json!({})).expect("调用");
     assert_eq!(out, "ok");
-    let refreshed = instance
-        .take_refreshed_operations()
-        .expect("list_changed 后要交回新清单");
+    let refreshed = match instance.take_refreshed_operations() {
+        OperationsRefresh::Refreshed(ops) => ops,
+        other => panic!("list_changed 后要交回新清单：{:?}", other),
+    };
     let names: Vec<&str> = refreshed.iter().map(|o| o.name.as_str()).collect();
     assert_eq!(names, vec!["echo", "add"]);
-    assert!(
-        instance.take_refreshed_operations().is_none(),
+    assert_eq!(refreshed[0].description, "新说明", "说明变化要随新清单交回");
+    assert_eq!(
+        refreshed[0]
+            .parameters
+            .as_ref()
+            .and_then(|s| s.get("required"))
+            .and_then(|v| v.as_array())
+            .map(|a| a.len()),
+        Some(1),
+        "参数契约变化要原样收下：{:?}",
+        refreshed[0].parameters
+    );
+    assert_eq!(
+        instance.take_refreshed_operations(),
+        OperationsRefresh::NoChange,
         "没有新变化就不该再交一次"
+    );
+}
+
+/// 刷新失败不能当成“没有变化”：如实报 Failed，并在成功前保持可重试；重试成功交回新清单。
+#[test]
+fn mcp_reports_refresh_failure_and_retries() {
+    let host = Arc::new(ScriptedHost::new(vec![
+        r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05"}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"echo","description":"旧说明"}]}}"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"#,
+        r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"ok"}]}}"#,
+        r#"{"jsonrpc":"2.0","id":4,"error":{"code":-32603,"message":"临时故障"}}"#,
+        r#"{"jsonrpc":"2.0","id":5,"result":{"tools":[{"name":"echo","description":"恢复后的说明","inputSchema":{"type":"object","properties":{"z":{"type":"boolean"}}}}]}}"#,
+    ]));
+    let adapter = McpAdapter::new(
+        host.clone() as Arc<dyn ServiceHost + Send + Sync>,
+        Arc::new(crate::kernel::ports::NoopLog),
+    );
+    let (mut instance, faces) = adapter.start(&launch()).expect("握手");
+    assert_eq!(faces.len(), 1);
+    let out = instance.call("echo", &json!({})).expect("调用");
+    assert_eq!(out, "ok");
+    match instance.take_refreshed_operations() {
+        OperationsRefresh::Failed(why) => assert!(why.contains("临时故障"), "{}", why),
+        other => panic!("刷新失败要如实报 Failed：{:?}", other),
+    }
+    let refreshed = match instance.take_refreshed_operations() {
+        OperationsRefresh::Refreshed(ops) => ops,
+        other => panic!("失败后保留标志，下一次要重试并成功：{:?}", other),
+    };
+    assert_eq!(refreshed[0].description, "恢复后的说明");
+    assert_eq!(
+        refreshed[0]
+            .parameters
+            .as_ref()
+            .and_then(|s| s.get("properties"))
+            .and_then(|p| p.get("z"))
+            .and_then(|z| z.get("type"))
+            .and_then(|t| t.as_str()),
+        Some("boolean"),
+        "恢复后的参数契约要收下：{:?}",
+        refreshed[0].parameters
+    );
+    assert_eq!(
+        instance.take_refreshed_operations(),
+        OperationsRefresh::NoChange
     );
 }
 

@@ -273,6 +273,7 @@ pub(crate) fn route_with_transport(
     let sid = m.param("sid");
     let id = m.param("id");
     let name = m.param("name");
+    let resident_module = m.param("module");
 
     match m.route.id {
         "index" => static_asset("index.html"),
@@ -326,6 +327,10 @@ pub(crate) fn route_with_transport(
         // 目录：这个调用者此刻能做什么（含可用性）。前端据此渲染，不写第二份动作清单。
         "module.config" => match module_config_json(faces, &id) {
             Ok(v) => ok_json(v),
+            Err(e) => complaint(400, e),
+        },
+        "resident.detail" => match faces.residents.service_detail(&resident_module, &name) {
+            Ok(detail) => ok_json(json!({ "service": detail.to_json() })),
             Err(e) => complaint(400, e),
         },
         "commands" => {
@@ -823,16 +828,20 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
             // 来源目录：让用户知道自己在信任哪个文件夹里的代码。
             "source": format!("modules/{}", m.manifest.id),
         })).collect::<Vec<_>>(),
-        // 常驻服务的**运行态**：模块下的服务开关要显示“在不在跑”（模块声明在 modules[].services）。
+        // 常驻服务的**状态摘要**：模块下的服务开关要显示“在不在跑”与操作定义的批准状态。
+        // 完整操作定义 / 差异按需读 GET /api/residents/{module}/{name}，不塞进状态快照。
         "services": faces.residents.services()?.iter().map(|s| json!({
             "module": s.module.clone(),
             "name": s.name.clone(),
             "adapter": s.adapter.clone(),
             "state": s.state.label(),
             "reason": s.reason.clone(),
-            "operations": s.operations.iter().map(|o| o.name.clone()).collect::<Vec<_>>(),
             // 运行档按清单真实权限面显示：fenced = 模块作用域围栏；none = 显式 run: full 宿主权限。
             "sandbox": if s.run == "full" { "none" } else { "fenced" },
+            "approval": s.approval.label(),
+            "approval_code": s.approval.code(),
+            "pending": s.approval.pending(),
+            "refresh_problem": s.refresh_problem,
         })).collect::<Vec<_>>(),
         "rejected": roster.rejected,
         // 本机工具围栏的实际能力（如实显示，不假装）：哪些维度真的被强制了。

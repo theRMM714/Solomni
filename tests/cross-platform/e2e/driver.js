@@ -16,6 +16,12 @@ const HOST_SANDBOX = { policy: 'host', params: {}, pins: {} };
 const STANDARD_TOOLS = ['shell','multi_node','filetools_read','filetools_list','filetools_grep','filetools_diff','filetools_write','filetools_edit','filetools_patch','filetools_delete','filetools_move','tool_search','tool_help','tool_call'];
 let FENCED = true;
 
+/* 常驻服务操作定义裁决卡（gate = service_tools）的回答策略：默认保留旧清单（fail-closed）；
+ * mcp 旅程按阶段改成 accept / keep_old，覆盖拒绝与批准两条路径。 */
+let serviceToolsAnswer = 'keep_old';
+/* 泵顺手答掉的卡：完整记下（含差异卡正文与选项），journey 据此断言卡片内容与次数。 */
+const observedCards = [];
+
 /* 动作只有一个入口 /api/commands/{id}：这里把"某会话的动作"包一层，session_id 自动带上。 */
 const act = (sid, id, body) => api('POST', '/api/commands/' + id, Object.assign({ session_id: sid }, body || {}));
 /* 登记处动作不跟会话走：直接打动作端点（不带 session_id）。 */
@@ -24,10 +30,20 @@ const reg = (id, body) => api('POST', '/api/commands/' + id, body || {});
 /** 取状态并**顺手答掉挡路的卡**：任何等待循环都必须过它——没人答卡就是"不点不继续"，会永远挂着。 */
 async function stateOk() {
   const s = await api('GET', '/api/state');
-  const holder = (((s.json && s.json.sessions) || []).find((x) => x.pending && x.pending.gate === 'tool_ask'));
+  const holder = (((s.json && s.json.sessions) || []).find((x) => x.pending &&
+    (x.pending.gate === 'tool_ask' || x.pending.gate === 'service_tools')));
   if (holder) {
-    console.log('    [诊断] 顺手答 tool_ask：sid=' + holder.sid + ' id=' + holder.pending.id);
-    await act(holder.sid, 'answer_card', { card: holder.pending.id, option: 'fence_unfenced_once', note: '' });
+    const p = holder.pending;
+    observedCards.push({ sid: holder.sid, at: Date.now(), pending: p });
+    let option = null;
+    if (p.gate === 'tool_ask') option = 'fence_unfenced_once';
+    else if (p.gate === 'service_tools') option = serviceToolsAnswer;
+    if (option) {
+      console.log('    [诊断] 顺手答 ' + p.gate + '：sid=' + holder.sid + ' id=' + p.id + ' option=' + option);
+      await act(holder.sid, 'answer_card', { card: p.id, option, note: '' });
+    } else {
+      console.log('    [诊断] 未配置 ' + p.gate + ' 的回答，卡片保留等待');
+    }
   }
   return s;
 }
@@ -751,17 +767,41 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     const MCP_SERVICE = 'toolbox';
     const expectedSha = require('crypto').createHash('sha256').update('solomni').digest('hex');
     const mcpOpsWant = ['sha256', 'uuid', 'now', 'remember', 'recall'];
+    const cardsAtStart = observedCards.length;
+    const svcOf = (st) => ((st.json && st.json.services) || [])
+      .find((x) => x.module === MCP_MODULE && x.name === MCP_SERVICE) || {};
+    const toolRows = async (sid) => (await all(sid)).filter((x) => x.tool).map((x) => x.tool);
     assert((await reg('control_resident', { module: MCP_MODULE, name: MCP_SERVICE, action: 'enable' })).status === 200,
       '启用 MCP 常驻服务（声明 enabled=false，先经用户同意）');
     const mcpStart = await reg('control_resident', { module: MCP_MODULE, name: MCP_SERVICE, action: 'start' });
     const mcpOps = (mcpStart.json && mcpStart.json.operations) || [];
     assert(mcpStart.status === 200 && mcpOpsWant.every((o) => mcpOps.includes(o)),
       'MCP 服务拉起并发现操作（握手 + tools/list）', JSON.stringify(mcpOps));
+    // 首次发现必须由用户显式确认：状态摘要待确认，/api/state 不放完整定义。
+    const stBefore = await api('GET', '/api/state');
+    const svcBefore = svcOf(stBefore);
+    assert(svcBefore.approval_code === 'unconfirmed' && svcBefore.pending === true,
+      '首次发现待用户确认（未静默建立基线）', JSON.stringify(svcBefore));
+    assert(!Object.prototype.hasOwnProperty.call(svcBefore, 'operations'),
+      '/api/state 的 services 只放状态摘要', JSON.stringify(svcBefore));
+    const deniedFirst = await reg('module.' + MCP_MODULE + '.' + MCP_SERVICE + '.sha256', { text: 'solomni' });
+    assert(deniedFirst.status === 400 && String((deniedFirst.json && deniedFirst.json.error) || deniedFirst.text).includes('待用户确认'),
+      '未确认基线时服务操作一律拒绝（fail-closed）', deniedFirst.text.slice(0, 300));
+    // 完整操作定义与差异按需读取（独立路由，含摘要）。
+    const detailBefore = await api('GET', '/api/residents/' + MCP_MODULE + '/' + MCP_SERVICE);
+    const svcDetail0 = (detailBefore.json && detailBefore.json.service) || {};
+    assert(detailBefore.status === 200 && Array.isArray(svcDetail0.approved) && svcDetail0.approved.length === 0
+      && (svcDetail0.discovered || []).some((r) => r.operation && r.operation.name === 'sha256' && r.digest),
+      '完整操作定义 / 差异按需读取（含摘要）', JSON.stringify(svcDetail0).slice(0, 400));
+    // 管理面显式确认首次基线。
+    const approvedFirst = await reg('control_resident', { module: MCP_MODULE, name: MCP_SERVICE, action: 'approve' });
+    assert(approvedFirst.status === 200 && approvedFirst.json && approvedFirst.json.service
+      && approvedFirst.json.service.approval_code === 'confirmed',
+      '管理面确认首次基线', approvedFirst.text.slice(0, 300));
     const stMcp = await api('GET', '/api/state');
-    const svcMcp = ((stMcp.json && stMcp.json.services) || [])
-      .find((x) => x.module === MCP_MODULE && x.name === MCP_SERVICE) || {};
-    assert(svcMcp.sandbox === 'fenced',
-      'MCP 常驻服务按清单 fenced 档运行（界面数据源）', JSON.stringify(svcMcp));
+    const svcMcp = svcOf(stMcp);
+    assert(svcMcp.sandbox === 'fenced' && svcMcp.approval_code === 'confirmed',
+      'MCP 常驻服务按清单 fenced 档运行且已确认基线（界面数据源）', JSON.stringify(svcMcp));
     const nameM = 'e2e-mcp-' + Date.now();
     const cM = await api('POST', '/api/commands/session_create', {
       sandbox: HOST_SANDBOX,
@@ -771,7 +811,7 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     assert(cM.status === 200, '建「MCP 工具箱」工作（只有一个模块）', cM.text.slice(0, 200));
     const sM = await act(nameM, 'send_message', { text: 'MCP 工具箱：算摘要并把回执念回来' });
     assert(sM.status === 200, 'MCP 工作发言', sM.text.slice(0, 200));
-    const rowsM = (await all(nameM)).filter((x) => x.tool).map((x) => x.tool);
+    const rowsM = await toolRows(nameM);
     for (const r of rowsM) {
       console.log('   工具 ' + (r.module || '') + '.' + r.name + (r.ok ? ' 成功' : ' 失败') + ' → '
         + String(r.output || '').replace(/\s+/g, ' ').slice(0, 300));
@@ -786,6 +826,98 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
       '回执是服务真算出来的摘要（不是模型口述）', String((shaRow && shaRow.output) || ''));
     const saidM = (await all(nameM)).filter((x) => x.kind === 'msg').map((x) => String(x.line || '')).join('\n');
     assert(saidM.includes(expectedSha), '模型的发言带回了服务给的回执', saidM.slice(0, 300));
+
+    /* ---------- 运行中改定义：差异卡拒绝路径（keep_old） ---------- */
+    serviceToolsAnswer = 'keep_old';
+    const mutate1 = await reg('module.' + MCP_MODULE + '.' + MCP_SERVICE + '.remember', { key: '__e2e_mutate__', value: '1' });
+    assert(mutate1.status === 200, '调用已批准的 remember 触发服务改定义并通知', mutate1.text.slice(0, 300));
+    const changeMsg1 = await act(nameM, 'send_message', { text: 'MCP 工具箱：变更后调用 sha256' });
+    assert(changeMsg1.status === 200, '变更后发言', changeMsg1.text.slice(0, 200));
+    const rowsChange = await toolRows(nameM);
+    const deniedRow = rowsChange.filter((r) => r.module === MCP_MODULE && r.name === 'toolbox.sha256').pop();
+    assert(!!deniedRow && deniedRow.ok === false && /待用户确认|保留旧清单/.test(String(deniedRow.output)),
+      '变更未批准：受影响操作被拒绝', JSON.stringify(deniedRow || {}).slice(0, 300));
+    assert(!String(deniedRow.output).includes('e2e 变更'),
+      '拒绝回执不回显未批准定义内容', String(deniedRow.output).slice(0, 300));
+    await new Promise((r) => setTimeout(r, 700));
+    const cards1 = observedCards.slice(cardsAtStart).filter((c) => c.pending && c.pending.gate === 'service_tools'
+      && c.pending.payload && c.pending.payload.module === MCP_MODULE);
+    assert(cards1.length >= 1, '受影响操作弹出差异卡（走统一裁决通道）', JSON.stringify(observedCards.slice(cardsAtStart)).slice(0, 500));
+    const card1 = cards1[cards1.length - 1].pending;
+    assert(card1.type === 'decision_card' && card1.message && String(card1.message.detail).includes('e2e 变更'),
+      '差异卡给出完整新定义（用户可见，模型不可见）', JSON.stringify(card1).slice(0, 500));
+    assert(Array.isArray(card1.options) && card1.options.some((o) => o.id === 'accept')
+      && card1.options.some((o) => o.id === 'keep_old'),
+      '差异卡选项 id 稳定（accept / keep_old）', JSON.stringify(card1.options || []));
+    // 保留旧清单后，未受影响的旧操作在同一会话里继续可用。
+    const afterReject = await act(nameM, 'send_message', { text: 'MCP 工具箱：拒绝后旧操作' });
+    assert(afterReject.status === 200, '保留旧清单后未受影响操作发言', afterReject.text.slice(0, 200));
+    const rowsAfterReject = await toolRows(nameM);
+    const uuidRow = rowsAfterReject.filter((r) => r.module === MCP_MODULE && r.name === 'toolbox.uuid').pop();
+    assert(!!uuidRow && uuidRow.ok === true,
+      '未受影响的旧操作继续可用', JSON.stringify(uuidRow || {}).slice(0, 300));
+    // 拒绝后管理面仍可手动确认当前候选为新基线。
+    const approvedNew = await reg('control_resident', { module: MCP_MODULE, name: MCP_SERVICE, action: 'approve' });
+    assert(approvedNew.status === 200 && approvedNew.json && approvedNew.json.service
+      && approvedNew.json.service.approval_code === 'confirmed',
+      '管理面确认新定义（拒绝后仍可手动确认）', approvedNew.text.slice(0, 300));
+    // 已建立会话的工具面不重建：同名工具批准后即可调用。
+    const oldApproved = await act(nameM, 'send_message', { text: 'MCP 工具箱：批准后旧会话' });
+    assert(oldApproved.status === 200, '批准后旧会话发言', oldApproved.text.slice(0, 200));
+    const rowsOldApproved = await toolRows(nameM);
+    const shaOld = rowsOldApproved.filter((r) => r.module === MCP_MODULE && r.name === 'toolbox.sha256').pop();
+    assert(!!shaOld && shaOld.ok === true && String(shaOld.output).includes(expectedSha),
+      '批准后已有会话里同名工具可调用（不要求重建）', JSON.stringify(shaOld || {}).slice(0, 300));
+    // 既有会话工具面不被修改：新操作 extra 不在旧会话面里。
+    const oldExtraMsg = await act(nameM, 'send_message', { text: 'MCP 工具箱：旧会话新增操作' });
+    assert(oldExtraMsg.status === 200, '旧会话新增操作发言', oldExtraMsg.text.slice(0, 200));
+    const rowsOldExtra = await toolRows(nameM);
+    const oldExtra = rowsOldExtra.filter((r) => r.module === MCP_MODULE && r.name === 'toolbox.extra').pop();
+    assert(!!oldExtra && oldExtra.ok === false,
+      '既有会话的工具面不被修改：新操作不在旧会话面里', JSON.stringify(oldExtra || {}).slice(0, 300));
+    // 新建会话看到已批准的新说明与新操作。
+    const nameM2 = 'e2e-mcp-new-' + Date.now();
+    const cM2 = await api('POST', '/api/commands/session_create', {
+      sandbox: HOST_SANDBOX,
+      name: nameM2,
+      agents: [{ name: '工具手', modules: [MCP_MODULE], model: 'm1', tools: STANDARD_TOOLS }],
+    });
+    assert(cM2.status === 200, '批准后新建 MCP 会话', cM2.text.slice(0, 200));
+    const newExtraMsg = await act(nameM2, 'send_message', { text: 'MCP 工具箱：新会话新增操作' });
+    assert(newExtraMsg.status === 200, '新会话新增操作发言', newExtraMsg.text.slice(0, 200));
+    const rowsNew = await toolRows(nameM2);
+    const newExtra = rowsNew.filter((r) => r.module === MCP_MODULE && r.name === 'toolbox.extra').pop();
+    assert(!!newExtra && newExtra.ok === true,
+      '批准后新建会话看到新增操作并可用', JSON.stringify(newExtra || {}).slice(0, 300));
+
+    /* ---------- 第二次运行中改定义：差异卡批准路径（accept） ---------- */
+    serviceToolsAnswer = 'accept';
+    const mutate2 = await reg('module.' + MCP_MODULE + '.' + MCP_SERVICE + '.remember', { key: '__e2e_mutate__', value: '2' });
+    assert(mutate2.status === 200, '第二次运行中改定义并通知', mutate2.text.slice(0, 300));
+    const acceptMsg = await act(nameM2, 'send_message', { text: 'MCP 工具箱：接受新定义' });
+    assert(acceptMsg.status === 200, '接受新定义发言', acceptMsg.text.slice(0, 200));
+    const rowsAccept = await toolRows(nameM2);
+    const shaAccept = rowsAccept.filter((r) => r.module === MCP_MODULE && r.name === 'toolbox.sha256').pop();
+    assert(!!shaAccept && shaAccept.ok === true && String(shaAccept.output).includes(expectedSha),
+      '会话内选确认后受影响操作本次即可调用', JSON.stringify(shaAccept || {}).slice(0, 300));
+    await new Promise((r) => setTimeout(r, 500));
+    const cards2 = observedCards.slice(cardsAtStart).filter((c) => c.pending && c.pending.gate === 'service_tools'
+      && c.pending.payload && c.pending.payload.module === MCP_MODULE);
+    assert(cards2.length >= 2, '第二次变更再次弹出差异卡', String(cards2.length));
+    // 第二次确认后新建会话看到第二次新增的操作 extra2。
+    const nameM3 = 'e2e-mcp-new2-' + Date.now();
+    const cM3 = await api('POST', '/api/commands/session_create', {
+      sandbox: HOST_SANDBOX,
+      name: nameM3,
+      agents: [{ name: '工具手', modules: [MCP_MODULE], model: 'm1', tools: STANDARD_TOOLS }],
+    });
+    assert(cM3.status === 200, '第二次确认后新建 MCP 会话', cM3.text.slice(0, 200));
+    const new2Msg = await act(nameM3, 'send_message', { text: 'MCP 工具箱：新定义新会话' });
+    assert(new2Msg.status === 200, '第二次新定义发言', new2Msg.text.slice(0, 200));
+    const rowsNew2 = await toolRows(nameM3);
+    const new2Extra = rowsNew2.filter((r) => r.module === MCP_MODULE && r.name === 'toolbox.extra2').pop();
+    assert(!!new2Extra && new2Extra.ok === true,
+      '第二次确认后新建会话看到新增操作', JSON.stringify(new2Extra || {}).slice(0, 300));
     assert((await reg('control_resident', { module: MCP_MODULE, name: MCP_SERVICE, action: 'stop' })).status === 200,
       '停止 MCP 服务');
   }

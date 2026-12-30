@@ -150,10 +150,38 @@ http.createServer((req, res) => {
       // MCP 常驻服务（L4）：操作以「模块 + 服务名.操作名」寻址；回执来自真进程，夹具只转述。
       // 工具卡只给 id 与摘要，**参数契约按需向 tool_help 要**（不再假设它常驻系统提示词）。
       // 模型必须先查 help 看到 text 的说明，再调真服务；收尾用纯正文把服务给的摘要原样念回来。
-      if (!allUser.includes('要摘要的文本')) {
+      // 变更 / 批准 / 接受等场景按**本轮任务原话**选动作：工具结果落地后本轮任务已算做完（收尾正文），
+      // 否则同一条用户原话会在后续轮里再次触发调用。
+      let taskText = user;
+      let taskIdx = -1;
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const m = msgs[i];
+        if (m.role === 'user' && !(m.content || '').includes('[工具结果]')) {
+          taskText = m.content || '';
+          taskIdx = i;
+          break;
+        }
+      }
+      const sawTurn = user.includes('[工具结果]') || (taskIdx >= 0 && msgs.slice(taskIdx + 1).some((m) => m.role === 'tool'));
+      const callOp = (name, args) => JSON.stringify({ type: 'tool', module: 'mcp-toolbox', name: 'toolbox.' + name, args: args || {} });
+      if (taskText.includes('MCP 工具箱：变更后调用')) {
+        content = sawTurn ? '变更后的调用已结束。' : callOp('sha256', { text: 'solomni' });
+      } else if (taskText.includes('MCP 工具箱：拒绝后旧操作')) {
+        content = sawTurn ? '未受影响的旧操作仍可用。' : callOp('uuid', {});
+      } else if (taskText.includes('MCP 工具箱：批准后旧会话')) {
+        content = sawTurn ? '批准后同名工具可调用。' : callOp('sha256', { text: 'solomni' });
+      } else if (taskText.includes('MCP 工具箱：旧会话新增操作')) {
+        content = sawTurn ? '旧会话看不到新增操作。' : callOp('extra', {});
+      } else if (taskText.includes('MCP 工具箱：新会话新增操作')) {
+        content = sawTurn ? '新会话看到新增操作。' : callOp('extra', {});
+      } else if (taskText.includes('MCP 工具箱：接受新定义')) {
+        content = sawTurn ? '接受新定义后调用成功。' : callOp('sha256', { text: 'solomni' });
+      } else if (taskText.includes('MCP 工具箱：新定义新会话')) {
+        content = sawTurn ? '新会话看到第二次新增操作。' : callOp('extra2', {});
+      } else if (!allUser.includes('要摘要的文本')) {
         content = env('tool_help', { id: 'mcp-toolbox.toolbox.sha256' });
       } else if (!allUser.includes(SHA_SOLOMNI)) {
-        content = JSON.stringify({ type: 'tool', module: 'mcp-toolbox', name: 'toolbox.sha256', args: { text: 'solomni' } });
+        content = callOp('sha256', { text: 'solomni' });
       } else {
         content = '服务算出的摘要：' + SHA_SOLOMNI;
       }

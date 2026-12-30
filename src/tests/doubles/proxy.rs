@@ -259,4 +259,11 @@ pub(crate) struct FakeServiceAdapter {
     pub(crate) policies: Mutex<Vec<crate::kernel::api::fence::FenceRunPolicy>>,
     /// 目的：每次 start 收到的围栏描述符（断言授予、租约、tag）。
     pub(crate) fences: Mutex<Vec<crate::kernel::api::fence::FencePlan>>,
+    /// 目的：start 时交给生命周期侧的操作清单（脚本化发现；默认只有 echo）。
+    pub(crate) start_ops: Mutex<Vec<crate::units::business::residents::api::Operation>>,
+    /// 目的：下一次 take_refreshed_operations 的结果（脚本化刷新；测试按需要设置）。
+    pub(crate) refresh: Arc<Mutex<crate::units::business::residents::ports::OperationsRefresh>>,
+    /// 目的：下一次实例调用开始时替换 refresh 的结果（模拟调用期间服务通知清单变化）。
+    pub(crate) on_call:
+        Arc<Mutex<Option<crate::units::business::residents::ports::OperationsRefresh>>>,
 }

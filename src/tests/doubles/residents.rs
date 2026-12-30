@@ -1,10 +1,27 @@
-//! 目的：常驻服务、日志与隐秘的替身——注入服务面、记录日志、内存隐秘表。
-//! 管：服务启动与调用、停不下来的适配器、日志记录、隐秘读写。
+//! 目的：常驻服务、日志与隐秘的替身——注入服务面、记录日志、内存隐秘表与操作信任存储。
+//! 管：服务启动与调用、可脚本化的清单刷新、停不下来的适配器、日志记录、隐秘读写、操作信任落盘与提问端口替身。
 //! 不管：真实服务进程（`src/units/business/residents/detail/`）。
-//! 联动：`src/units/business/residents/ports.rs` 与 `src/units/secrets/ports.rs`。
+//! 联动：`src/units/business/residents/ports.rs`、`domain/trust.rs` 与 `src/units/secrets/ports.rs`；替身矩阵见 rules/testing/doubles.md。
 
 use super::*;
+use crate::kernel::api::types::{Ask, AskOutcome};
+use crate::kernel::ports::AskUser;
 use crate::units::business::catalog::secrets::api::{VaultEntries, VaultError};
+use crate::units::business::residents::api::Operation;
+use crate::units::business::residents::ports::OperationsRefresh;
+
+/// 目的：默认的发现操作（echo，带 JSON Schema：工具面“原样声明”的断言要用它）。
+pub(crate) fn fake_echo_operation() -> Operation {
+    Operation {
+        name: "echo".to_string(),
+        description: "回显参数".to_string(),
+        parameters: Some(serde_json::json!({
+            "type": "object",
+            "properties": { "x": { "type": "integer", "description": "一个整数" } },
+            "required": ["x"]
+        })),
+    }
+}
 
 impl FakeServiceAdapter {
     pub(crate) fn new() -> FakeServiceAdapter {
@@ -15,21 +32,45 @@ impl FakeServiceAdapter {
             roots: Mutex::new(Vec::new()),
             policies: Mutex::new(Vec::new()),
             fences: Mutex::new(Vec::new()),
+            start_ops: Mutex::new(vec![fake_echo_operation()]),
+            refresh: Arc::new(Mutex::new(OperationsRefresh::NoChange)),
+            on_call: Arc::new(Mutex::new(None)),
         }
     }
     /// 目的：start 时收到的注入项（断言 secrets 注入用）。
     pub(crate) fn envs(&self) -> Vec<(String, String)> {
         self.envs.lock().expect("锁").clone()
     }
+    /// 目的：设置 start 时交回的操作清单（脚本化发现）。
+    pub(crate) fn set_start_operations(&self, ops: Vec<Operation>) {
+        *self.start_ops.lock().expect("锁") = ops;
+    }
+    /// 目的：让下一次刷新交回一份新操作清单（消费一次后回到未变化）。
+    pub(crate) fn change_operations(&self, ops: Vec<Operation>) {
+        *self.refresh.lock().expect("锁") = OperationsRefresh::Refreshed(ops);
+    }
+    /// 目的：让刷新持续失败（直到用 change_operations 给出一次成功验证）。
+    pub(crate) fn fail_refresh(&self, why: &str) {
+        *self.refresh.lock().expect("锁") = OperationsRefresh::Failed(why.to_string());
+    }
+    /// 目的：下一次实例调用开始时替换刷新状态（模拟调用期间收到通知 / 刷新失败）。
+    pub(crate) fn refresh_on_next_call(&self, reply: OperationsRefresh) {
+        *self.on_call.lock().expect("锁") = Some(reply);
+    }
 }
 
 struct FakeServiceInstance {
     calls: Arc<Mutex<Vec<String>>>,
     env: Vec<(String, String)>,
+    refresh: Arc<Mutex<OperationsRefresh>>,
+    on_call: Arc<Mutex<Option<OperationsRefresh>>>,
 }
 
 impl crate::units::business::residents::ports::ServiceInstance for FakeServiceInstance {
     fn call(&mut self, op: &str, args: &serde_json::Value) -> Result<String, String> {
+        if let Some(reply) = self.on_call.lock().expect("锁").take() {
+            *self.refresh.lock().expect("锁") = reply;
+        }
         self.calls.lock().expect("锁").push(format!("call:{}", op));
         let env: Vec<String> = self
             .env
@@ -40,6 +81,19 @@ impl crate::units::business::residents::ports::ServiceInstance for FakeServiceIn
     }
     fn stop(&mut self) {
         self.calls.lock().expect("锁").push("stop".to_string());
+    }
+    fn take_refreshed_operations(&mut self) -> OperationsRefresh {
+        let mut state = self.refresh.lock().expect("锁");
+        match &*state {
+            OperationsRefresh::Refreshed(_) => {
+                let out = state.clone();
+                *state = OperationsRefresh::NoChange;
+                out
+            }
+            // 失败保持可重试：下一次检查仍是失败，直到测试给出一次成功的清单。
+            OperationsRefresh::Failed(_) => state.clone(),
+            OperationsRefresh::NoChange => OperationsRefresh::NoChange,
+        }
     }
 }
 
@@ -53,7 +107,7 @@ impl crate::units::business::residents::ports::ServiceAdapter for FakeServiceAda
     ) -> Result<
         (
             Box<dyn crate::units::business::residents::ports::ServiceInstance>,
-            Vec<crate::units::business::residents::api::Operation>,
+            Vec<Operation>,
         ),
         String,
     > {
@@ -73,22 +127,15 @@ impl crate::units::business::residents::ports::ServiceAdapter for FakeServiceAda
             Box::new(FakeServiceInstance {
                 calls: Arc::clone(&self.calls),
                 env: spec.env.clone(),
+                refresh: Arc::clone(&self.refresh),
+                on_call: Arc::clone(&self.on_call),
             }),
-            vec![crate::units::business::residents::api::Operation {
-                name: "echo".to_string(),
-                description: "回显参数".to_string(),
-                // 带一份 JSON Schema：工具面"原样声明"的断言要用它。
-                parameters: Some(serde_json::json!({
-                    "type": "object",
-                    "properties": { "x": { "type": "integer", "description": "一个整数" } },
-                    "required": ["x"]
-                })),
-            }],
+            self.start_ops.lock().expect("锁").clone(),
         ))
     }
 }
 
-/// 目的：一启动就"死"的假适配器——实例调用恒失败且 is_alive = false（崩溃检测用例用）。
+/// 目的：一启动就“死”的假适配器——实例调用恒失败且 is_alive = false（崩溃检测用例用）。
 pub(crate) struct DyingServiceAdapter;
 
 impl crate::units::business::residents::ports::ServiceAdapter for DyingServiceAdapter {
@@ -101,13 +148,13 @@ impl crate::units::business::residents::ports::ServiceAdapter for DyingServiceAd
     ) -> Result<
         (
             Box<dyn crate::units::business::residents::ports::ServiceInstance>,
-            Vec<crate::units::business::residents::api::Operation>,
+            Vec<Operation>,
         ),
         String,
     > {
         Ok((
             Box::new(DyingServiceInstance),
-            vec![crate::units::business::residents::api::Operation {
+            vec![Operation {
                 name: "boom".to_string(),
                 description: String::new(),
                 parameters: None,
@@ -128,7 +175,145 @@ impl crate::units::business::residents::ports::ServiceInstance for DyingServiceI
     }
 }
 
-/// 目的：记录型日志 Spy——按顺序记下 (级别, 位置, 文案)，供"事实被记进日志"的断言。
+// ---------- 常驻服务操作信任（ServiceTrustStore 的内存替身） ----------
+/// 目的：ServiceTrustStore 的内存替身——可观察写入次数，可注入保存失败。
+#[derive(Default)]
+pub(crate) struct InMemoryServiceTrust {
+    pub(crate) state: Mutex<crate::units::business::residents::domain::trust::ServiceTrust>,
+    pub(crate) saves: Mutex<usize>,
+    pub(crate) fail_save: Mutex<Option<String>>,
+}
+
+impl InMemoryServiceTrust {
+    pub(crate) fn new() -> InMemoryServiceTrust {
+        InMemoryServiceTrust::default()
+    }
+    pub(crate) fn saves(&self) -> usize {
+        *self.saves.lock().expect("锁")
+    }
+    pub(crate) fn fail_save(&self, why: &str) {
+        *self.fail_save.lock().expect("锁") = Some(why.to_string());
+    }
+    pub(crate) fn clear_fail_save(&self) {
+        *self.fail_save.lock().expect("锁") = None;
+    }
+}
+
+impl crate::units::business::residents::ports::ServiceTrustStore for InMemoryServiceTrust {
+    fn load(
+        &self,
+    ) -> Result<crate::units::business::residents::domain::trust::ServiceTrust, String> {
+        Ok(self.state.lock().expect("锁").clone())
+    }
+    fn save(
+        &self,
+        state: &crate::units::business::residents::domain::trust::ServiceTrust,
+    ) -> Result<(), String> {
+        if let Some(why) = self.fail_save.lock().expect("锁").clone() {
+            return Err(why);
+        }
+        *self.state.lock().expect("锁") = state.clone();
+        *self.saves.lock().expect("锁") += 1;
+        Ok(())
+    }
+}
+
+/// 目的：永远读不出信任记录的存储替身（装配期损坏文档 fail-closed 用例）。
+pub(crate) struct FailingServiceTrust;
+
+impl crate::units::business::residents::ports::ServiceTrustStore for FailingServiceTrust {
+    fn load(
+        &self,
+    ) -> Result<crate::units::business::residents::domain::trust::ServiceTrust, String> {
+        Err("services-trust.yaml 非法：模拟损坏".to_string())
+    }
+    fn save(
+        &self,
+        _state: &crate::units::business::residents::domain::trust::ServiceTrust,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+// ---------- AskUser 端口替身（常驻服务差异卡） ----------
+/// 目的：脚本化提问端口——记录每张问卡，按预设结果作答；可选在提问时触发一次回调（模拟裁决期间状态变化）。
+pub(crate) struct ScriptedAsk {
+    outcome: Mutex<AskOutcome>,
+    asks: Mutex<Vec<Ask>>,
+}
+
+impl ScriptedAsk {
+    pub(crate) fn new(outcome: AskOutcome) -> ScriptedAsk {
+        ScriptedAsk {
+            outcome: Mutex::new(outcome),
+            asks: Mutex::new(Vec::new()),
+        }
+    }
+    pub(crate) fn asks(&self) -> Vec<Ask> {
+        self.asks.lock().expect("锁").clone()
+    }
+}
+
+impl AskUser for ScriptedAsk {
+    fn ask(&self, ask: &Ask) -> AskOutcome {
+        self.asks.lock().expect("锁").push(ask.clone());
+        self.outcome.lock().expect("锁").clone()
+    }
+    fn halt(&self, _why: &str) {}
+}
+
+/// 目的：阻塞型提问端口——ask 一直等到测试 release 才返回（验证提问期间不持运行锁 / 同服务单飞）。
+pub(crate) struct BlockingAsk {
+    asks: Mutex<Vec<Ask>>,
+    entered: Mutex<bool>,
+    released: Mutex<bool>,
+    outcome: Mutex<AskOutcome>,
+    cv: std::sync::Condvar,
+}
+
+impl BlockingAsk {
+    pub(crate) fn new() -> BlockingAsk {
+        BlockingAsk {
+            asks: Mutex::new(Vec::new()),
+            entered: Mutex::new(false),
+            released: Mutex::new(false),
+            outcome: Mutex::new(AskOutcome::NoAnswer),
+            cv: std::sync::Condvar::new(),
+        }
+    }
+    /// 目的：等到有调用线程真的进了 ask（卡片已发出、正阻塞等答）。
+    pub(crate) fn wait_entered(&self) {
+        let mut entered = self.entered.lock().expect("锁");
+        while !*entered {
+            entered = self.cv.wait(entered).expect("锁");
+        }
+    }
+    /// 目的：放行阻塞中的 ask，并指定它拿到的结果。
+    pub(crate) fn release(&self, outcome: AskOutcome) {
+        *self.outcome.lock().expect("锁") = outcome;
+        *self.released.lock().expect("锁") = true;
+        self.cv.notify_all();
+    }
+    pub(crate) fn asks(&self) -> Vec<Ask> {
+        self.asks.lock().expect("锁").clone()
+    }
+}
+
+impl AskUser for BlockingAsk {
+    fn ask(&self, ask: &Ask) -> AskOutcome {
+        self.asks.lock().expect("锁").push(ask.clone());
+        *self.entered.lock().expect("锁") = true;
+        self.cv.notify_all();
+        let mut released = self.released.lock().expect("锁");
+        while !*released {
+            released = self.cv.wait(released).expect("锁");
+        }
+        self.outcome.lock().expect("锁").clone()
+    }
+    fn halt(&self, _why: &str) {}
+}
+
+/// 目的：记录型日志 Spy——按顺序记下 (级别, 位置, 文案)，供“事实被记进日志”的断言。
 #[derive(Default)]
 pub(crate) struct RecordingLog {
     pub(crate) lines: std::sync::Mutex<Vec<(String, String, String)>>,

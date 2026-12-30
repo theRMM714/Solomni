@@ -339,41 +339,50 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     // 登记处与 secrets 是同一 catalog 子业务：secrets 装配后把同一份面挂上，provider 通道现取 key。
     registry.attach_secrets(Arc::clone(&secrets));
 
-    // **常驻服务单元**：真实协议适配器（MCP stdio 走守门进程的长驻会话）+ 模块入站面 + 隐秘字段面。
+    // **常驻服务单元**：真实协议适配器（MCP stdio 走守门进程的长驻会话）+ 模块入站面 + 隐秘字段面 + 操作信任落盘。
+    let service_trust = Arc::new(
+        crate::units::business::residents::detail::YamlServiceTrust::new(
+            crate::entry::assembly::home_docs(&root),
+        ),
+    );
     let residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync> =
-        Arc::new(
-            crate::entry::assembly::residents(
-                vec![
-                    Arc::new(crate::units::business::residents::detail::McpAdapter::new(
-                        Arc::new(
-                            crate::kernel::detail::ServiceProcesses::new(
-                                std::env::current_exe().unwrap_or_default(),
-                                root.clone(),
-                                crate::units::pure::layout::api::state(&root),
-                                authority.flag(),
-                                std::sync::Arc::clone(&book),
-                            )
-                            .with_mode(std::sync::Arc::clone(&sandbox_mode))
-                            .with_log(std::sync::Arc::clone(&log)),
-                        ),
-                        std::sync::Arc::clone(&log),
-                    ))
-                        as Arc<
-                            dyn crate::units::business::residents::ports::ServiceAdapter
-                                + Send
-                                + Sync,
-                        >,
-                ],
-                Arc::clone(&modules),
-                Arc::clone(&secrets),
-                Arc::clone(&fence_host),
-            )
-            .with_host_runtime(
-                Arc::clone(&packages),
-                Arc::new(crate::kernel::detail::HostProbeAdapter),
-            )
-            .with_log(Arc::clone(&log)),
-        );
+        match crate::entry::assembly::residents(
+            vec![
+                Arc::new(crate::units::business::residents::detail::McpAdapter::new(
+                    Arc::new(
+                        crate::kernel::detail::ServiceProcesses::new(
+                            std::env::current_exe().unwrap_or_default(),
+                            root.clone(),
+                            crate::units::pure::layout::api::state(&root),
+                            authority.flag(),
+                            std::sync::Arc::clone(&book),
+                        )
+                        .with_mode(std::sync::Arc::clone(&sandbox_mode))
+                        .with_log(std::sync::Arc::clone(&log)),
+                    ),
+                    std::sync::Arc::clone(&log),
+                ))
+                    as Arc<
+                        dyn crate::units::business::residents::ports::ServiceAdapter + Send + Sync,
+                    >,
+            ],
+            Arc::clone(&modules),
+            Arc::clone(&secrets),
+            Arc::clone(&fence_host),
+            service_trust,
+        ) {
+            Ok(r) => Arc::new(
+                r.with_host_runtime(
+                    Arc::clone(&packages),
+                    Arc::new(crate::kernel::detail::HostProbeAdapter),
+                )
+                .with_log(Arc::clone(&log)),
+            ),
+            Err(e) => {
+                eprintln!("[装配失败] {}", e);
+                std::process::exit(1);
+            }
+        };
 
     // 依赖补齐面先建出来：runtime 的核心（选虚拟根要读清单）与呈现层（setup 路由）各持同一份。
     let provision: Arc<dyn crate::units::business::provision::api::Provision + Send + Sync> =

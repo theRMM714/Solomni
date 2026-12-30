@@ -81,8 +81,6 @@ pub trait AskUser: Send + Sync {
     /// 参数：`ask` = 谁在问 + 消息三段 + 选项集 + 机制载荷；选项集**不得为空**（契约禁止置灰）。
     /// 返回：**这次照哪个选项办、或为什么没办**——用户答的、没人答的、用户停止的、
     ///   构不出可用选项的，各自如实分开（见 `AskOutcome`）；"为什么"由端口自己落进会话。
-    // 这套机制只在 Windows 的容器围栏里用（unix 没有 prepare_fence 这一步）：unix 侧无使用点，如实放行死代码。
-    #[allow(dead_code)]
     fn ask(&self, ask: &Ask) -> AskOutcome;
 
     /// 目的：停掉这个会话（发起方决定不再继续时用，例如构不出可用选项之后）。
@@ -94,8 +92,6 @@ pub trait AskUser: Send + Sync {
 /// 目的：一次提问的**统一入口**——有前端就问它，没前端就回"没人答"（发起方按失败处置）。
 /// 约束：没有默认项这一说：没人答就是失败，不静默改写；
 ///   发起方只该用 `AskOutcome::decided` 取结果，不必逐态 match。
-// 这套机制只在 Windows 的容器围栏里用（unix 没有 prepare_fence 这一步）：unix 侧无使用点，如实放行死代码。
-#[allow(dead_code)]
 pub fn ask_user(port: Option<&dyn AskUser>, ask: &Ask) -> AskOutcome {
     match port {
         Some(p) => p.ask(ask),

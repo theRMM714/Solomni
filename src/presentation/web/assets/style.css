@@ -690,6 +690,18 @@ body {
 .mod-svc-list { display: flex; flex-direction: column; gap: var(--sp-1); padding-left: var(--sp-3); }
 .mod-svc-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .mod-svc-name { font-size: var(--fs-s); color: var(--color-text-dim); word-break: break-all; }
+.mod-svc-row .link-btn { margin-left: auto; }
+.mod-svc-pre {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-size: var(--fs-s);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 260px;
+  overflow: auto;
+}
 /* 左右滑动开关：真按钮（role=switch），轨道 36x20 + 圆钮 16；开 = accent，关 = surface-3。 */
 .mod-switch {
   display: inline-flex; align-items: center; gap: var(--sp-1); flex: none;

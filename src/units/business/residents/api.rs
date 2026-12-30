@@ -1,7 +1,10 @@
 //! 目的：常驻服务的入站面——统一管理 API（协议中立：核心不认识 MCP / ACP）。
-//! 管：ResidentOps 与它的 DTO（服务视图、操作、状态、回执）；未注入时的空实现 NoResidents。
-//! 不管：适配器端口（在 `ports.rs`，不进 api）；具体协议；模块声明的解析（在 workspace）。
+//! 管：ResidentOps 与它的 DTO（服务视图、操作、操作定义详情、批准状态、状态、回执）；未注入时的空实现 NoResidents。
+//! 不管：适配器端口（在 `ports.rs`，不进 api）；具体协议；模块声明的解析（在 workspace）；信任记录的落盘（在 `ports.rs` / `detail/`）。
 //! 联动：实现见 `service.rs`；由 `main.rs` 装配进 `presentation::faces::Faces`，呈现层只经 `ResidentOps` 调用。
+
+use crate::kernel::ports::AskUser;
+use serde::{Deserialize, Serialize};
 
 /// 目的：一次服务操作的事实回执（ok = 成功；output 由适配器给出）。
 #[derive(Debug)]
@@ -13,11 +16,104 @@ pub struct Receipt {
 /// 目的：一个由常驻服务提供的操作（名字 + 说明 + 可选参数契约）。
 /// 约束：`parameters` 是服务给的 **JSON Schema 原样**（MCP 的 `inputSchema`）；核心不解释、不校验它——
 ///   服务是参数的权威，核心只把它声明给模型（原生槽位原样发、信封通道渲染摘要）。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Operation {
     pub name: String,
     pub description: String,
+    #[serde(default)]
     pub parameters: Option<serde_json::Value>,
+}
+
+/// 目的：一个操作连同它完整定义的摘要（落进信任文档、也用于差异展示）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OperationRecord {
+    /// 目的：完整定义（name / description / parameters）规范化 JSON 的 SHA-256。
+    pub digest: String,
+    pub operation: Operation,
+}
+
+/// 目的：一个常驻服务的操作定义批准状态（状态摘要给管理面看，不携带定义正文）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApprovalState {
+    /// 还没有经用户确认过的基线（首次启动 / 启用后的待确认）。
+    Unconfirmed,
+    /// 有已批准基线，且当前发现与它一致（或服务未运行、无法比较）。
+    Confirmed,
+    /// 当前发现与已批准基线不同，等待用户决定（该候选未被拒绝过）。
+    Pending,
+    /// 当前发现与基线不同，且这个候选已被用户明确保留旧清单。
+    KeptOld,
+}
+
+impl ApprovalState {
+    /// 目的：给人看的批准状态名。
+    pub fn label(&self) -> &'static str {
+        match self {
+            ApprovalState::Unconfirmed => "待确认（未建立基线）",
+            ApprovalState::Confirmed => "已确认",
+            ApprovalState::Pending => "待确认（发现变更）",
+            ApprovalState::KeptOld => "已保留旧清单",
+        }
+    }
+
+    /// 目的：稳定的机器可读码（Web 状态与测试按它判定）。
+    pub fn code(&self) -> &'static str {
+        match self {
+            ApprovalState::Unconfirmed => "unconfirmed",
+            ApprovalState::Confirmed => "confirmed",
+            ApprovalState::Pending => "pending",
+            ApprovalState::KeptOld => "kept_old",
+        }
+    }
+
+    /// 目的：是否处于“用户还没做主”的状态（首次未确认或发现变更待确认）。
+    pub fn pending(&self) -> bool {
+        matches!(self, ApprovalState::Unconfirmed | ApprovalState::Pending)
+    }
+}
+
+/// 目的：一个操作相对已批准基线的变化类别。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeKind {
+    Added,
+    Removed,
+    Changed,
+    Unchanged,
+}
+
+impl ChangeKind {
+    /// 目的：给人看的变化类别名。
+    pub fn label(&self) -> &'static str {
+        match self {
+            ChangeKind::Added => "新增",
+            ChangeKind::Removed => "删除",
+            ChangeKind::Changed => "变更",
+            ChangeKind::Unchanged => "未变",
+        }
+    }
+
+    /// 目的：稳定的机器可读码（Web 与 CLI 的 JSON 按它判定）。
+    pub fn code(&self) -> &'static str {
+        match self {
+            ChangeKind::Added => "added",
+            ChangeKind::Removed => "removed",
+            ChangeKind::Changed => "changed",
+            ChangeKind::Unchanged => "unchanged",
+        }
+    }
+}
+
+/// 目的：一个操作在已批准基线与当前发现之间的差异（带前后完整定义）。
+#[derive(Debug, Clone)]
+pub struct OperationChange {
+    pub name: String,
+    pub kind: ChangeKind,
+    /// 目的：说明文字是否变了（仅 Changed 时可能为真）。
+    pub description_changed: bool,
+    /// 目的：参数契约是否变了（仅 Changed 时可能为真）。
+    pub parameters_changed: bool,
+    pub before: Option<OperationRecord>,
+    pub after: Option<OperationRecord>,
 }
 
 /// 目的：一个常驻服务此刻的状态。
@@ -55,33 +151,116 @@ pub struct ServiceView {
     pub name: String,
     pub adapter: String,
     pub state: ServiceState,
+    /// 目的：**暴露面**（模型工具面读它）：服务就绪且已有批准基线时是已批准的操作定义；
+    ///   未就绪或无基线时是 module.yaml 的静态声明。适配器发现但未获批准的定义绝不在这里。
     pub operations: Vec<Operation>,
     /// 目的：不可用时的如实原因（未知适配器 / 缺声明等）；可用时为空串。
     pub reason: String,
     /// 目的：运行档——`fenced`（经模块作用域本机围栏）或 `full`（显式宿主权限）。
     pub run: String,
+    /// 目的：操作定义的批准状态摘要。
+    pub approval: ApprovalState,
+    /// 目的：操作定义刷新 / 验证失败的如实原因（非 None = 该服务的调用已冻结）；正常时 None。
+    pub refresh_problem: Option<String>,
+}
+
+/// 目的：一个常驻服务操作定义的完整按需视图（管理面查看完整定义 / 差异用；不进状态快照）。
+#[derive(Debug, Clone)]
+pub struct ServiceDetail {
+    pub module: String,
+    pub name: String,
+    pub adapter: String,
+    pub state: ServiceState,
+    pub reason: String,
+    pub approval: ApprovalState,
+    pub refresh_problem: Option<String>,
+    /// 目的：已批准基线（空 = 未确认过，或用户明确保留的旧清单为空）。
+    pub approved: Vec<OperationRecord>,
+    /// 目的：当前发现（服务运行中才有；否则为空）。
+    pub discovered: Vec<OperationRecord>,
+    /// 目的：module.yaml 的静态声明操作。
+    pub declared: Vec<Operation>,
+    /// 目的：已批准基线 ↔ 当前发现的差异（服务未运行时为空）。
+    pub changes: Vec<OperationChange>,
+    /// 目的：当前发现的候选摘要（服务运行中才有）。
+    pub candidate_digest: Option<String>,
+    /// 目的：用户明确保留过旧清单的候选摘要（同一候选不再重复弹卡）。
+    pub rejected: Vec<String>,
+}
+
+impl ServiceDetail {
+    /// 目的：详情视图的 JSON 形态（管理面按需读取的线格式；不进状态快照）。
+    /// 约束：完整定义、差异与前后摘要都给出；这是人看的接口，不能拿来当模型回执。
+    pub fn to_json(&self) -> serde_json::Value {
+        let changes: Vec<serde_json::Value> = self
+            .changes
+            .iter()
+            .map(|c| {
+                serde_json::json!({
+                    "name": c.name,
+                    "kind": c.kind.label(),
+                    "kind_code": c.kind.code(),
+                    "description_changed": c.description_changed,
+                    "parameters_changed": c.parameters_changed,
+                    "before": c.before,
+                    "after": c.after,
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "module": self.module,
+            "name": self.name,
+            "adapter": self.adapter,
+            "state": self.state.label(),
+            "reason": self.reason,
+            "approval": self.approval.label(),
+            "approval_code": self.approval.code(),
+            "pending": self.approval.pending(),
+            "refresh_problem": self.refresh_problem,
+            "approved": self.approved,
+            "discovered": self.discovered,
+            "declared": self.declared,
+            "changes": changes,
+            "candidate_digest": self.candidate_digest,
+            "rejected": self.rejected,
+        })
+    }
 }
 
 /// 目的：常驻服务的**唯一管理 API**——整个项目只从这里调用。
 /// 参数：module + name 定位声明；start 的 lease 是本次实例的会话租约（空 = 无会话，进程级）。
-/// 返回：start 给出发现到的操作；call 给出事实回执；其余给出成没成。
-/// 约束：协议语义全在适配器；本 API 只表达「服务、操作、状态、租约」，不出现任何协议词。
+/// 返回：start 给出发现到的操作；call 给出事实回执；其余给出成没成 / 视图 / 详情。
+/// 约束：协议语义全在适配器；本 API 只表达「服务、操作、状态、租约、批准」，不出现任何协议词。
 pub trait ResidentOps: Send + Sync {
     fn services(&self) -> Result<Vec<ServiceView>, String>;
     fn start(&self, module: &str, name: &str, lease: &str) -> Result<Vec<Operation>, String>;
     fn stop(&self, module: &str, name: &str) -> Result<(), String>;
     /// 目的：按有效启停把应开的服务都拉起（产品启动时调一次）；返回如实的结果行；默认空实现。
+    /// 约束：开机自动拉起绝不建立或更新操作基线——发现结果与基线不一致时保持待确认。
     fn start_enabled(&self) -> Vec<String> {
         Vec::new()
     }
+    /// 目的：调用一个服务操作；`ask` = 发起方（会话内工具层）的提问端口，用于待确认候选的差异卡。
+    /// 约束：待确认 / 未批准 / 刷新验证失败一律拒绝；`ask` 为 None（管理面 / CLI）时不做裁决、只如实拒绝。
     fn call(
         &self,
         module: &str,
         name: &str,
         op: &str,
         args: &serde_json::Value,
+        ask: Option<&dyn AskUser>,
     ) -> Result<Receipt, String>;
     fn reap(&self, lease: &str) -> Result<(), String>;
+    /// 目的：按需读取一个服务的完整操作定义 / 差异 / 批准状态（管理面用；不进状态快照）。
+    fn service_detail(&self, module: &str, name: &str) -> Result<ServiceDetail, String>;
+    /// 目的：用户显式确认当前发现的操作定义，写入基线并落盘；返回更新后的详情。
+    /// 错误：服务未运行、刷新验证失败、发现含重复操作名或落盘失败。
+    fn approve_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String>;
+    /// 目的：用户显式保留旧清单：把当前候选摘要记为已拒绝并落盘（同一候选不再重复弹卡）；返回更新后的详情。
+    /// 错误：服务未运行、刷新验证失败或落盘失败。
+    fn keep_old_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String>;
+    /// 目的：清掉一个模块的全部服务信任记录（撤销模块信任时调用；幂等）。
+    fn forget_module(&self, module: &str) -> Result<(), String>;
 }
 
 /// 目的：没有配置任何常驻服务时的空实现（组合根总是注入真实实现，它供测试装配与未注入兜底）。
@@ -104,10 +283,23 @@ impl ResidentOps for NoResidents {
         name: &str,
         _op: &str,
         _args: &serde_json::Value,
+        _ask: Option<&dyn AskUser>,
     ) -> Result<Receipt, String> {
         Err(format!("没有配置任何常驻服务：{}/{}", module, name))
     }
     fn reap(&self, _lease: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn service_detail(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+        Err(format!("没有配置任何常驻服务：{}/{}", module, name))
+    }
+    fn approve_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+        Err(format!("没有配置任何常驻服务：{}/{}", module, name))
+    }
+    fn keep_old_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+        Err(format!("没有配置任何常驻服务：{}/{}", module, name))
+    }
+    fn forget_module(&self, _module: &str) -> Result<(), String> {
         Ok(())
     }
 }

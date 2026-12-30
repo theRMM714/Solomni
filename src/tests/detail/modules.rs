@@ -551,6 +551,8 @@ impl crate::units::business::residents::api::ResidentOps for ReadyResident {
             state: crate::units::business::residents::api::ServiceState::Ready,
             operations: Vec::new(),
             reason: String::new(),
+            approval: crate::units::business::residents::api::ApprovalState::Confirmed,
+            refresh_problem: None,
         }])
     }
     fn start(
@@ -570,10 +572,35 @@ impl crate::units::business::residents::api::ResidentOps for ReadyResident {
         _n: &str,
         _op: &str,
         _a: &serde_json::Value,
+        _ask: Option<&dyn crate::kernel::ports::AskUser>,
     ) -> Result<crate::units::business::residents::api::Receipt, String> {
         Err("测试替身不调用".to_string())
     }
     fn reap(&self, _l: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn service_detail(
+        &self,
+        _m: &str,
+        _n: &str,
+    ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
+        Err("测试替身不提供详情".to_string())
+    }
+    fn approve_operations(
+        &self,
+        _m: &str,
+        _n: &str,
+    ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
+        Err("测试替身不确认基线".to_string())
+    }
+    fn keep_old_operations(
+        &self,
+        _m: &str,
+        _n: &str,
+    ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
+        Err("测试替身不保留旧清单".to_string())
+    }
+    fn forget_module(&self, _m: &str) -> Result<(), String> {
         Ok(())
     }
 }

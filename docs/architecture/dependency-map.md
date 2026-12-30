@@ -18,16 +18,16 @@ flowchart RL
   K_pure["pure · 纯<br/>7 个单元"]
   K_mechanism -->|"139 处 / 37 对"| K_pure
   K_usecase -->|"110 处 / 20 对"| K_pure
-  K_usecase -->|"461 处 / 61 对"| K_mechanism
+  K_usecase -->|"462 处 / 61 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | pure · 纯 | 37 | 139 |
 | usecase · 用例 | pure · 纯 | 20 | 110 |
-| usecase · 用例 | mechanism · 状态与机制 | 61 | 461 |
+| usecase · 用例 | mechanism · 状态与机制 | 61 | 462 |
 
-> 3 种跨种类边、118 对单元、710 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、118 对单元、711 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -77,6 +77,7 @@ flowchart RL
 | mechanism · 状态与机制 | `content` | `download` | 1 |
 | mechanism · 状态与机制 | `prompt` | `assets` | 1 |
 | mechanism · 状态与机制 | `provision` | `download` | 1 |
+| mechanism · 状态与机制 | `residents` | `home` | 1 |
 | mechanism · 状态与机制 | `residents` | `sandbox` | 1 |
 | mechanism · 状态与机制 | `sandbox` | `vmstore` | 1 |
 | mechanism · 状态与机制 | `sandbox` | `viewdrive` | 1 |
@@ -102,7 +103,7 @@ flowchart RL
 | usecase · 用例 | `runtime` | `maintenance` | 3 |
 | usecase · 用例 | `lifecycle` | `conversation` | 1 |
 
-> 64 对同种类边；同种类之间没有先后，只受「不成环」约束（判据 `structure/dependency` 的强连通分量）。
+> 65 对同种类边；同种类之间没有先后，只受「不成环」约束（判据 `structure/dependency` 的强连通分量）。
 <!-- END:dependency-same -->
 
 ## 三、跨种类：每条边都要向内
@@ -131,13 +132,13 @@ flowchart RL
 | `runtime` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 11 |
 | `session_ops` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 11 |
 | `system` | `layout` | usecase · 用例 → pure · 纯 | 11 |
+| `runtime` | `residents` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `runtime` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `runtime` | `exec_model` | usecase · 用例 → pure · 纯 | 9 |
 | `session_ops` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `session_ops` | `exec_model` | usecase · 用例 → pure · 纯 | 9 |
 | `maintenance` | `vmstore` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `runtime` | `i18n` | usecase · 用例 → mechanism · 状态与机制 | 8 |
-| `runtime` | `residents` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `runtime` | `llm` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `turn` | `registry_model` | usecase · 用例 → pure · 纯 | 8 |
 | `runtime` | `versions` | usecase · 用例 → mechanism · 状态与机制 | 7 |

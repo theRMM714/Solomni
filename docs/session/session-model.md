@@ -12,7 +12,7 @@
 - 会话不再有类型：根是一个 agent（已存/内置预设按 `agent` 字段，或内联临时 agent 按 `agents` 数组），agent 决定它的工具面。
 - 内置预设声明在 `agents/presets.yaml`（只读、不可改）：`standard` 是直接干活的标准工具面，`proxy` 在其上带会话工具（`create_session` / `catalog_agents` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session` / `list_sessions`）；用户 agent 声明在 `data/.home/agents.yaml`，工具面是它自己保存的 `tools` 完整清单（来自 `commands.yaml` 的 `agent: true` 目录，没有缺省继承；空 = 不开放系统工具）。
 - 创建时把 agent 解析成 `ServiceSpec` 落进 `meta.yaml` 的 `spec`：`tools` / `injected_tools`。之后装配只看这份声明（`src/units/business/session_ops/service/create.rs`）。`tools` 是选中 agent 的工具面快照，`injected_tools` 是创建者在创建时注入的工具（multi_node 节点子会话得到 `submit_report`）。
-- **工具面在创建时确定、整场不变**：agent 工具面（内置预设固定清单、用户 agent 保存的 `tools`、或人类内联临时 agent 请求里的 `tools`）∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里。细则见 [tools-and-roles.md](../agentloop/tools-and-roles.md)。
+- **工具面在创建时确定、整场不变**：agent 工具面（内置预设固定清单、用户 agent 保存的 `tools`、或人类内联临时 agent 请求里的 `tools`）∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的**暴露面**操作（`ResidentOps::services()`：服务就绪且已有用户显式确认的批准基线时是已批准的操作定义；未就绪或没有基线时是 `ServiceDecl.operations` 的静态声明；适配器发现但未获批准的定义绝不进工具面）∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里；常驻服务的操作**能不能调**另由调用期授权门判定（批准只改变可用性，不重建已建立会话的工具面，见下）。细则见 [tools-and-roles.md](../agentloop/tools-and-roles.md)。
 - 会话树：顶层会话由人建；带会话工具的 agent 用 `create_session` 建子会话（只接受内联临时 agent，权限 / 执行环境 / 工作区 / 工作树 / 约定文档全部继承调用者会话），`multi_node` 为每个节点建一个单 agent 子会话。查看树：人用只读的 `session tree`（某会话所在整棵树）与 `session list`（全部顶层会话），前者 `human: true` / `agent: false` 不进 agent 工具目录；agent 用 `list_sessions` 只看调用者所在的那棵树。子会话在 `data/session/<父会话>/children/<父名>--<名字>/`，可以任意深度嵌套；`meta.parent` 是归属判据。整棵树共用工作区的同一个共享区 `work/`（工作根 = 沿 `meta.parent` 走到顶）。
 - 在世会话只有 `Session::Single` 一种（`src/units/business/turn_state/domain/live.rs`）；单机、代理与节点子会话都是它，走同一套会话机制与同一条轮循环。
 - 落盘布局（机制口径，全项目只在这里画全）：
@@ -103,7 +103,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 - **裁决通道**：任何需要用户裁决的 yes/no 走同一条 `kernel::Ask` 通道与同一份队列（`src/units/business/turn_state/domain/decisions.rs`）：形状是卡（id + 信封 + 消息 + 选项集）；同一会话一次只问一条；回答只有一条命令（动作 `answer_card`，按选项 id 校验）；卡片、回答与整队作废都落盘，重启按转录重建。
 - 关卡只认卡与选项 id，不解释业务含义；发起方自己收场。没有默认项（`AskOutcome` 只有 `Chosen` / `NoAnswer` / `Stopped` / `NoOptions`）；没人答就是没放行。
-- 工具层的提问（如围栏装不上）走 `kernel::ports::AskUser`（阻塞等一个选项）；会话停止时整队作废、等待方按「停止 = 拒绝」解开。
+- 工具层的提问（如围栏装不上、常驻服务操作定义变化）走 `kernel::ports::AskUser`（阻塞等一个选项）；会话停止时整队作废、等待方按「停止 = 拒绝」解开。常驻服务的差异卡见 [residents/README.md](../residents/README.md)：`service_tools`、选项 id `accept` / `keep_old`，无人回答 / 停止 / 无选项按保留旧清单收场且不落盘。
 
 ## 四、转录、行与事件
 
@@ -123,10 +123,11 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 ## 五、工具面：创建时确定，不随回合改变
 
-- 同一个会话的工具面由会话事实在创建时定下，整场不变：`Profile.tools` ∪ 工作台策略 `tools()` ∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`（`src/units/business/agentloop/domain/assemble.rs`）。它只回答“有没有这个工具”，不按就绪状态筛：`ServiceView.operations` 来自 `ServiceDecl.operations` 静态声明，服务未就绪也在面里；调用失败由回执说明。
+- 同一个会话的工具面由会话事实在创建时定下，整场不变：`Profile.tools` ∪ 工作台策略 `tools()` ∪ 该 agent 的模块工具与常驻服务的**暴露面**操作 ∪ `ServiceSpec.injected_tools`（`src/units/business/agentloop/domain/assemble.rs`）。它只回答“有没有这个工具”，不按就绪状态筛：`ServiceView.operations` 在服务就绪且已有批准基线时是已批准的操作定义，未就绪或没有基线时是 `ServiceDecl.operations` 静态声明，服务未就绪也在面里；适配器发现但未获批准的定义不进这里，调用失败由回执说明。
+- **常驻服务的批准是调用期可用性授权，不是热更新工具面**：待确认 / 未批准定义不进入模型提示词或模型可读回执；调用放行 = 模块启用、服务启用、运行中、操作在当前发现中、当前定义摘要 == 已批准摘要（刷新验证失败一律拒绝；未受候选影响的操作继续可用）。已建立会话里已有同名工具时，用户批准后即可调用、不要求重建；该会话的说明与参数仍是创建时快照，新说明只进入后续新建 / 重建会话（用户接受的取舍）。没有基线、开机自动拉起（`start_enabled`）与刷新失败都 fail-closed；差异卡走统一裁决通道（`service_tools`，选项 id `accept` / `keep_old`），无人回答 / 停止 / 无选项按保留旧清单收场且不落盘，只有明确选保留旧清单才记住该候选摘要。常驻服务细则见 [residents/README.md](../residents/README.md)。
 - **面分两份，各有各的读者**：**能力面**（`ToolFace.allowed`）是授权、拒绝回执、工具卡、`tool_call` 网关与 CLI 工具门读的唯一判据，整场不变；**声明面**（`ToolFace.declared`）是 `declared_for(ToolMode, allowed)` 从能力面投影出的原生 `tools[]` 子集（standard = 核心工具 `shell` / `submit_report` / `tool_search` / `tool_help` / `tool_call`，按能力面存在才声明；shell-only = 仅 `shell`；envelope = 空）。换模式只重投影声明，不动能力面（`src/tests/tools/face.rs` 的 `tool_blocks_and_decls_list_only_this_turns_face`）。
 - 每回合的稳定前缀是三块：**L0 身份块**、**工具卡**（`messages[1]`，按 `allowed` 分组列 id + 摘要）、**工具使用说明**（`messages[2]`，机制 + 按 `ToolMode` 的调用约定）。**整本工具总表不进提示词**；参数 schema 只由 `tools[]` 或 `tool_help` 给，模块 `system` 也从 `tool_help` 按需取（细则见 [tools-and-roles.md](../agentloop/tools-and-roles.md) 与 [prompts.md](../prompt/prompts.md) 的「稳定前缀」）。
-- **工具面只有一个投影入口**：`src/units/business/agentloop/domain/assemble.rs` 的 `face_ids` 从 agent 工具面、命令目录、已装模块与静态服务操作里选出 id；`assemble` 把它包成 `SeatFace`。机制提示词只按工具面事实（`when.has_tool`）选，不按预设名分支；整场不变。
+- **工具面只有一个投影入口**：`src/units/business/agentloop/domain/assemble.rs` 的 `face_ids` 从 agent 工具面、命令目录、已装模块与服务暴露面操作里选出 id；`assemble` 把它包成 `SeatFace`。机制提示词只按工具面事实（`when.has_tool`）选，不按预设名分支；整场不变。
 - **派发按类别但共用一条校验路径**：这一回合的工具面里，元工具（`tool_search` / `tool_help` / `tool_call`）在引擎内就地分派，执行类 `shell` 经 `Executor::run_shell`；模块工具走 `dispatch_external`，核心自有工具（`work_*`、代理工具等）与 `submit_report` 问注入的 `ToolHandler` 谁认领它。所有类别都先过同一处能力面在场与 `Policy` 授权（`src/units/business/agentloop/engine/tools.rs`；`ToolHandler` 见 `crates/kernel/src/kernel/ports.rs`）。
 - **多节点节点子会话的 `submit_report` 不是内置预设的固定工具**：它只在 `multi_node` 建节点子会话时经 `ServiceSpec.injected_tools` 注入（见六）。
 

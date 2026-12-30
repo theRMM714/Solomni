@@ -171,7 +171,33 @@ function writeMcpModule(py) {
     "    _e2e_f.write(str(_e2e_os.getpid()))",
     "",
   ].join("\n");
-  fs.writeFileSync(path.join(dir, "tools", "server.py"), prelude + source);
+  // 夹具注入：运行中改操作定义并通知——由调用已批准的 toolbox.remember（key=__e2e_mutate__）触发；
+  // 每次调用先发一条 tools/list_changed 再回结果，核心在调用后刷新时读到新定义并待用户确认。
+  const fixture = [
+    "# e2e 夹具注入：运行中改操作定义并通知（toolbox.remember 的 key=__e2e_mutate__ 触发）。",
+    "_E2E_BASE_TOOLS = list(TOOLS)",
+    "_E2E_BASE_CALL = tool_call",
+    "def _e2e_mutate(gen):",
+    "    global TOOLS",
+    "    desc = '计算一段文本的 SHA-256 摘要。e2e 变更 ' + gen",
+    "    tools = [(n, desc if n == 'sha256' else d, s, h) for (n, d, s, h) in _E2E_BASE_TOOLS]",
+    "    new_name = 'extra' if gen == '1' else 'extra2'",
+    "    tools.append((new_name, 'e2e 变更新增的操作 ' + gen + '。', schema({}, []), lambda a, g=gen: as_text({'extra': g})))",
+    "    TOOLS = tools",
+    "def tool_call(name, args):",
+    "    result = _E2E_BASE_CALL(name, args)",
+    "    if name == 'remember' and isinstance(args, dict) and args.get('key') == '__e2e_mutate__':",
+    "        _e2e_mutate(str(args.get('value') or '1'))",
+    "        send({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})",
+    "    return result",
+    "",
+    "",
+  ].join("\n");
+  const mainMarker = 'if __name__ == "__main__":';
+  const mainAt = source.indexOf(mainMarker);
+  if (mainAt < 0) throw new Error("[e2e] mcp-toolbox server.py 找不到主入口标记：" + mainMarker);
+  const patchedSource = source.slice(0, mainAt) + fixture + source.slice(mainAt);
+  fs.writeFileSync(path.join(dir, "tools", "server.py"), prelude + patchedSource);
   const text = [
     "id: mcp-toolbox",
     "version: 0.1.0",

@@ -50,7 +50,7 @@ presets:
 本会话工具面 = dedupe(
   agent 工具面                      # 内置预设的固定清单 / 用户 agent 保存的 tools 清单 / 人类内联临时 agent 请求里的 tools；创建时快照为 ServiceSpec.tools，整场不变
   ∪ 工作台策略 tools()              # 独立工作树：work 全组；共享工作树：空（engine: true，用户不可选）
-  ∪ 该 agent 的模块工具             # 已装模块的 <模块>.<工具> 与常驻服务的静态声明操作
+  ∪ 该 agent 的模块工具             # 已装模块的 <模块>.<工具> 与常驻服务暴露面操作（就绪且有批准基线 = 已批准定义；否则静态声明）
   ∪ ServiceSpec.injected_tools      # 创建者注入（multi_node 节点子会话：submit_report）
 )
 能力面 allowed = 这个集合（整场不变）；声明面 declared = 按 ToolMode 从能力面投影（见下）
@@ -60,10 +60,11 @@ presets:
 | --- | --- | --- |
 | agent 工具面 | 内置预设（`standard` / `proxy`）的固定清单；用户 agent 保存的完整 `tools`（来自 `commands.yaml` 的 `agent: true`，**没有缺省继承**）；人类内联临时 agent 请求里的完整 `tools`（空 = 无系统工具）。创建时写成 `ServiceSpec.tools` 快照（改登记处不影响已建会话）：`standard` 为 `shell` / `multi_node` / `filetools_*` + `tool_search` / `tool_help` / `tool_call`；`proxy` 额外带 `catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session` / `list_sessions`。agent 侧 `create_session` 与 `multi_node` 节点只从标准预设 + 模块派生，`submit_report` 不在固定工具组里、由 `multi_node` 注入 | `agents/presets.yaml`、`data/.home/agents.yaml`、`src/units/business/catalog/registry/commands.yaml` 与 `src/units/business/session_model/domain/spec.rs` |
 | 工作台策略工具 | `VersionedPolicy::tools()`：只读版本组（`work_status` / `work_log` / `work_show` / `work_diff`）+ 写版本组（`work_add` / `work_commit` / `work_push` / `work_push_squash` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`）；`SharedPolicy` 不给。用户动作 `work_history_targets` / `work_history_page` / `work_history_squash` 不在策略工具组里，agent 不能作为工具调用，shell 的受控 work 端点也拒绝历史重建 | `src/units/business/versions/service/policies.rs` |
-| 模块工具 | 该 agent 已装模块的 `<模块>.<工具>`，以及该模块的常驻服务操作 `<模块>.<服务>.<操作>`（`ServiceDecl.operations` 的静态声明） | `module.yaml` 与 `src/units/business/agentloop/domain/assemble.rs` 的 `service_ops_of` / `serviced_tools` |
+| 模块工具 | 该 agent 已装模块的 `<模块>.<工具>`，以及该模块的常驻服务操作 `<模块>.<服务>.<操作>`（暴露面：服务就绪且已有用户批准基线时是已批准定义；未就绪或没有基线时是 `ServiceDecl.operations` 静态声明；未批准发现不进面） | `module.yaml`、`residents` 的 `ResidentOps::services()` 与 `src/units/business/agentloop/domain/assemble.rs` 的 `service_ops_of` / `serviced_tools` |
 | 创建者注入 | `ServiceSpec.injected_tools`：`multi_node` 建节点子会话时注入 `submit_report` | `src/units/business/turn/turn/service/multi.rs` |
 
-- **工具面只回答“有没有这个工具”**：不按就绪状态筛。`ServiceView.operations` 来自 `ServiceDecl.operations` 的静态声明（`src/units/business/residents/service.rs` 的 `services`），服务未就绪（stopped / disabled / failed）也照样在面里，调用失败由回执说明。
+- **工具面只回答“有没有这个工具”**：不按就绪状态筛。`ServiceView.operations` 是常驻服务的**暴露面**：服务就绪且已有用户显式确认的批准基线时是已批准的操作定义；未就绪（stopped / disabled / failed）或没有基线时是 `ServiceDecl.operations` 的静态声明；适配器发现但未获批准的定义绝不进面。
+- **常驻服务的批准是调用期可用性授权，不是工具面热更新**：待确认 / 未批准定义不进入模型提示词或模型可读回执；调用放行 = 模块启用、服务启用、运行中、操作在当前发现中、当前定义摘要 == 已批准摘要（刷新验证失败 / 已删除 / 新增未批准 / 变更未批准一律拒绝；未受候选影响的操作继续可用）。已建立会话里已有同名工具时，批准后即可调用、不要求重建；该会话的说明与参数仍是创建时快照，新说明在新建 / 重建会话后生效。首次基线必须由用户显式确认（`start_enabled` 不建立基线）；变更经统一裁决通道弹差异卡（`service_tools`，`accept` / `keep_old`），无人回答 / 停止 / 无选项按保留旧清单收场且不落盘。细则见 [residents/README.md](../residents/README.md)。
 - **工具面在创建时确定、整场不变**：没有换席，也不按回合重算；换一个 agent 就换一份 agent 工具面，那是创建时事实而不是授权收窄。
 - **装配不做解析**：面里只有 id，执行时按 id 找实现（元工具 / 回报 / `shell` / 模块 / 核心自有工具），找不到如实回执。
 - **能力面与声明面分开**：`ToolFace.allowed` 是能力面（授权、拒绝回执、工具卡、`tool_call` 网关与 CLI 工具门读它，整场不变）；`ToolFace.declared` 只按 `ToolMode` 从能力面投影（`declared_for`：standard = 5 个核心工具 `shell` / `submit_report` / `tool_search` / `tool_help` / `tool_call`，按能力面存在才声明；shell-only = 仅 `shell`；envelope = 空），只进请求体的独立 `tools[]` 字段。换模式只重投影 declared，不改 allowed（`src/tests/tools/face.rs`）。
@@ -98,8 +99,8 @@ presets:
 - **结果形态**：`CommandResult` 保留 `Done(payload)` / `Advanced(事件头)` / `Replayed(events)`；审计分账（呈现侧进运行日志，模型侧进可回放转录工具行）。
 - **登记处与密钥动作**：登记处、密钥与设置类动作在统一命令目录里；`api_key` 只进登记处。它们不在任何 agent 工具面或模块工具表里，因此不进 Agent 工具面，人仍可调用。
 - **版本工具**：版本控制的一级资源是独立 `solomni work`（子命令与参数见对应 `commands.yaml` 及派生 `--help`）；产品内的 `work_*` 作为工具存在，快照 / 克隆类子命令是独立 work CLI，不在工具面。用户历史工作树清单、分页与重建是 Web 动作，不在 agent 白名单。`work_*` 是否进入某会话的工具面由工作台策略 `tools()` 决定（独立工作树有整组，共享工作树没有），处理器由工作台策略 `plan` 挂载。
-- **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；当前不在任何 agent 工具面里，因此不进 Agent 工具面；人经呈现层或 CLI 可调用。guest 诊断只读诊断虚拟机档 guest；请求记录读最近真实请求结构；工具面解释重算工具面报告；常驻服务控制管理常驻服务生命周期。
-- **模块工具与常驻服务操作**：静态模块工具与常驻服务的静态声明操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经呈现层或 CLI 调用，Agent 经该会话工具面调用，共用 `Executor` 与围栏。
+- **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；当前不在任何 agent 工具面里，因此不进 Agent 工具面；人经呈现层或 CLI 可调用。guest 诊断只读诊断虚拟机档 guest；请求记录读最近真实请求结构；工具面解释重算工具面报告；常驻服务控制管理常驻服务生命周期，并确认 / 保留操作定义（`approve` / `keep_old`，human-only；`resident view` 查看完整定义与差异）。
+- **模块工具与常驻服务操作**：静态模块工具与常驻服务的暴露面操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经呈现层或 CLI 调用，Agent 经该会话工具面调用，共用 `Executor` 与围栏。常驻服务操作的调用方会话路径带统一裁决通道（`AskUser`），管理面 / CLI 路径不带（只如实拒绝、等显式 `approve` / `keep_old`）。
 - **读取与视图**：会话配置 / 文件清单 / 历史仍是读接口，事实只有事件台一条来路；会话树与顶层会话清单的只读投影由命令目录承载（`session_tree` / `session_list` 只给人，`list_sessions` 是 agent 工具且只回调用者所在树）。
 
 ## 五、执行类系统工具：shell
