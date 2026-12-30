@@ -147,7 +147,10 @@ fn container_roundtrip_sees_leaf_but_not_parent_content() {
     release_fence(&spec, &home).expect("撤权应当成功");
     clean(&crate::kernel::layout_fixture::state(&home)).expect("台账回收应当成功");
     // 探针建的容器 profile 也要带走：测试不在本机留痕。
-    assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
+    assert!(
+        delete_profile(&container).expect("删探针 profile"),
+        "探针的容器 profile 应当删得掉"
+    );
     discard(&base);
 }
 
@@ -291,7 +294,10 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
     clean(&crate::kernel::layout_fixture::state(&home)).expect("台账回收应当成功");
-    assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
+    assert!(
+        delete_profile(&container).expect("删探针 profile"),
+        "探针的容器 profile 应当删得掉"
+    );
     discard(&base);
 }
 
@@ -393,7 +399,7 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
             eprintln!("[诊断] 撤权未完成（{}）：要收尾请跑 --fence-clean", e);
         }
         clean(&crate::kernel::layout_fixture::state(&home)).ok();
-        delete_profile(&container);
+        delete_profile(&container).expect("删探针 profile");
         discard(&base);
         return;
     }
@@ -451,7 +457,10 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
     clean(&crate::kernel::layout_fixture::state(&home)).expect("台账回收应当成功");
-    assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
+    assert!(
+        delete_profile(&container).expect("删探针 profile"),
+        "探针的容器 profile 应当删得掉"
+    );
     discard(&base);
 }
 
@@ -549,7 +558,10 @@ fn container_runs_a_program_given_by_absolute_path() {
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
     clean(&crate::kernel::layout_fixture::state(&home)).expect("台账回收应当成功");
-    assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
+    assert!(
+        delete_profile(&container).expect("删探针 profile"),
+        "探针的容器 profile 应当删得掉"
+    );
     discard(&base);
 }
 
@@ -667,7 +679,7 @@ tryHost(() => trySelf(() => process.exit(0)));
             crate::kernel::domain::render::blocked(blocked)
         );
         clean(&crate::kernel::layout_fixture::state(&home)).ok();
-        delete_profile(&container);
+        delete_profile(&container).expect("删探针 profile");
         discard(&base);
         return;
     }
@@ -691,7 +703,10 @@ tryHost(() => trySelf(() => process.exit(0)));
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
     clean(&crate::kernel::layout_fixture::state(&home)).expect("收尾应当成功");
-    assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
+    assert!(
+        delete_profile(&container).expect("删探针 profile"),
+        "探针的容器 profile 应当删得掉"
+    );
     discard(&base);
 }
 
@@ -794,7 +809,7 @@ setTimeout(() => { fs.writeFileSync('client.txt', 'TIMEOUT'); process.exit(0); }
             crate::kernel::domain::render::blocked(blocked)
         );
         clean(&crate::kernel::layout_fixture::state(&home)).ok();
-        delete_profile(&container);
+        delete_profile(&container).expect("删探针 profile");
         discard(&base);
         return;
     }
@@ -830,7 +845,10 @@ setTimeout(() => { fs.writeFileSync('client.txt', 'TIMEOUT'); process.exit(0); }
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
     clean(&crate::kernel::layout_fixture::state(&home)).expect("收尾应当成功");
-    assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
+    assert!(
+        delete_profile(&container).expect("删探针 profile"),
+        "探针的容器 profile 应当删得掉"
+    );
     discard(&base);
 }
 
@@ -969,7 +987,10 @@ fn container_has_a_writable_temp_dir() {
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
     clean(&crate::kernel::layout_fixture::state(&home)).expect("台账回收应当成功");
-    assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
+    assert!(
+        delete_profile(&container).expect("删探针 profile"),
+        "探针的容器 profile 应当删得掉"
+    );
     discard(&base);
 }
 

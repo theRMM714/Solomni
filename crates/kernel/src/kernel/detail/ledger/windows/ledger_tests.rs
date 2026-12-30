@@ -614,7 +614,10 @@ fn reconcile_reports_ledger_less_profiles_without_deleting_them() {
     );
     assert!(profile_exists(&name), "只报告，不自动删");
     // 收尾：探针自己删，不留痕。
-    assert!(delete_profile(&name), "探针 profile 应当删得掉");
+    assert!(
+        delete_profile(&name).expect("删探针 profile"),
+        "探针 profile 应当删得掉"
+    );
     discard(&base);
 }
 

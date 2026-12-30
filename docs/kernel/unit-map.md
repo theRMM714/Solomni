@@ -125,10 +125,10 @@
 | `crates/kernel/src/kernel/detail/ledger/windows/liveness.rs` | 归属者的活性：`current_owner`、进程创建时间与存活探测（`Liveness` / `OwnersState` / `owners_state` / `owner_liveness`） |
 | `crates/kernel/src/kernel/detail/ledger/windows/journal.rs` | 授权的建立：写前快照与按条记账 |
 | `crates/kernel/src/kernel/detail/ledger/windows/gate.rs` | 同一落点的「复查 — 写 — 回滚」串行化：按路径命名的跨进程互斥体（`PathGate`），进程内与进程外同一把 |
-| `crates/kernel/src/kernel/detail/ledger/windows/sweep.rs` | 清扫：容器 profile 与孤儿 ACE（`record_profile` / `sweep_profiles` / `delete_profile` / `sweep_orphan_aces` / `sweep_dir_down`） |
+| `crates/kernel/src/kernel/detail/ledger/windows/sweep.rs` | 清扫：容器 profile 与孤儿 ACE（`record_profile` / `sweep_profiles` / `delete_profile` / `sweep_orphan_aces` / `sweep_dir_down`）；`delete_profile` 在 profile 锁内调 DeleteAppContainerProfile（与 `ensure_profile` 同一把锁） |
 | `crates/kernel/src/kernel/detail/ledger/windows/release.rs` | 撤销与释放：按条撤销、围栏释放（`release_fence` / `release_by_lease`）、默认清理（保留机器级）与全量清理 |
-| `crates/kernel/src/kernel/detail/ledger/windows/catalog.rs` | 按条处置的读写面：`acl_facts` / `catalog` / `restore_one` / `revoke_grant` / `remove_profile_one` |
-| `crates/kernel/src/kernel/detail/ledger/windows/reconcile.rs` | 启动对账：`reconcile` 按归属与活性收掉上一轮运行留下的授权、快照与容器 profile |
+| `crates/kernel/src/kernel/detail/ledger/windows/catalog.rs` | 按条处置的读写面：`acl_facts` / `catalog` / `restore_one` / `revoke_grant` / `remove_profile_one`（先在不持台账锁时删 profile，再锁台账销账） |
+| `crates/kernel/src/kernel/detail/ledger/windows/reconcile.rs` | 启动对账：`reconcile` 按归属与活性收掉上一轮运行留下的授权、快照与容器 profile；分三阶段（台账锁内分类 / 备份 → 锁外撤 ACE、还原快照、删 profile → 台账锁内复判销账），两把锁不嵌套 |
 | `crates/kernel/src/kernel/detail/ledger/windows/paths.rs` | 台账与围栏的路径判据：产品根（`product_root`）与根内包含（`inside_root`） |
 | `crates/kernel/src/kernel/detail/ledger/windows/ledger_tests.rs` | 台账一族真机用例：快照先落盘、写后核对、按条处置、启动对账与孤儿回收（`#[cfg(test)] mod ledger_tests;` 指向；夹具复用 `confine` 的探针助手） |
 | `crates/kernel/src/kernel/detail/acl.rs` | ACL 机制门面：按平台选中 `crates/kernel/src/kernel/detail/acl/windows.rs` 或 `crates/kernel/src/kernel/detail/acl/other.rs`；非 Windows 只答解释器目录可用 |

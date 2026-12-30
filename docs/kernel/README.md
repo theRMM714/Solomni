@@ -72,6 +72,7 @@
 - **启动对账只回收归属明确已死的条目**：`reconcile` 走台账，不做无归属的孤儿清扫；孤儿清扫只在用户手动的 `--fence-clean`。台账里的机器级条目（`scope = machine`、没有归属）按设计不回收：它们授给本产品能力 SID、跨会话复用。台账之外的本程序 profile 以「只报告、不自动删」列出来，处置入口同样是 `--fence-clean`（`crates/kernel/src/kernel/detail/ledger/windows/liveness.rs`）。
 - **台账写事务串行**：每条授权 / profile 带**归属**（pid + 进程创建时刻 + 会话租约），台账落在 `data/state/fence-grants.json`；写事务用进程内互斥 + 跨进程文件锁，两个进程不会同时改同一份台账。
 - **身份按会话与 agent、生命周期按会话**：Windows 的容器身份 = `会话租约 + agent`（`home` / `cwd` / 每条授予 / net 都不参与）——同一会话换模块、换 cwd、切网络档复用身份；可达范围由按次 ACE 与模块数据能力表达。授权由会话持有：调用结束不释放，会话改配 / 删除时按会话租约撤 ACE、删 profile；残留由启动对账按死归属回收。一次性调用（构建 / 独立模块工具）没有会话，各自唯一租约，跑完即释放。AppContainer 是同一用户内的 DACL 隔离，不是跨用户安全边界（`crates/kernel/src/kernel/detail/container/windows.rs`）。
+- **容器 profile 建删跨进程串行（仅 Windows）**：同一 profile 名的 `CreateAppContainerProfile` 与 `DeleteAppContainerProfile` 在同一把跨进程文件锁内执行（锁只罩这一次系统调用）。锁键 = 本用户 + profile 名（大小写折叠后 FNV-1a 64），锁文件落在本用户 Known Folder `%LOCALAPPDATA%` 下的 `Solomni/fence/locks`、用完不删（删锁会与持锁方竞态）——按用户落点而不是按产品根，覆盖同一用户的跨登录会话进程；落点向系统取 Known Folder，不读 `LOCALAPPDATA` 环境变量（守门进程里它被改写到 agent 私有沙箱）。`E_ACCESSDENIED` 仍是环境受限（`env-blocked` / `env-unavailable`）；锁拿不到 / 等超时带 `PROFILE_LOCK_FAILED_MARK`，按机制失败（`broken`）处理，不冒充环境结论、不静默放行。**锁序**：台账锁只罩台账读写与分类 / 备份 / 销账，台账锁内不调用 `ensure_profile` / `delete_profile`；profile 锁只罩一次建 / 删系统调用，锁内也不拿台账锁（`ensure_profile` 返回后才 `record_profile`，删 profile 在台账锁外，`catalog.rs` 的按条删除先删后锁台账，`reconcile.rs` 的启动对账分三阶段、删 profile 不持台账锁），两把锁不嵌套（`crates/kernel/src/kernel/detail/container/windows/profile_lock.rs`）。
 
 ## 二、工具进程与守门协议
 
