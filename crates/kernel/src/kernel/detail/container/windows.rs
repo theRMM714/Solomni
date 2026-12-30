@@ -1,5 +1,5 @@
 //! 目的：Windows 容器围栏的启动面——AppContainer 档案与 SID、UTF-16 转换、system shell、kill-on-close job 对象。
-//! 管：在容器里拉进程这一层（Windows 独有：Linux/macOS 是「先装规则再 exec」）。
+//! 管：在容器里拉进程这一层（Windows 独有：Linux/macOS 是「先装规则再 exec」）；容器 profile 的建立（同名创建 / 删除经 `profile_lock.rs` 跨进程串行）。
 //! 不管：授权与撤销（在 acl）、台账（在 ledger）、环境与程序名改写（在 launch）、策略（在 confine::windows::prepare_fence）。
 //! 联动：由 confine 的 Windows 后端（prepare_fence / run_fenced）调用；失败如实返回而非假装成功。
 
@@ -34,6 +34,8 @@ use windows_sys::Win32::System::Threading::{
 
 mod relay;
 pub use relay::relay_entry;
+mod profile_lock;
+pub(crate) use profile_lock::lock_profile;
 
 /// 目的：本程序建的容器 profile 前缀（`container_name` 生成的就是它；`--fence-clean` 按它扫整族）。
 pub(crate) const PROFILE_PREFIX: &str = "Solomni.Agent.";
@@ -89,11 +91,19 @@ pub(crate) fn is_our_profile(name: &str) -> bool {
 ///   改不了目录 ACL 的会话、受限令牌的会话都走这一态。
 pub const PROFILE_ENV_BLOCKED_MARK: &str = "拒绝访问：本环境不允许建 AppContainer profile";
 
+/// 目的：跨进程 profile 锁拿不到 / 等超时的标记（与 `PROFILE_ENV_BLOCKED_MARK` 分开：这不是环境受限）。
+///   调用方据此按机制失败（`broken`）处理，不降级成「本环境不允许建容器」。
+pub(crate) const PROFILE_LOCK_FAILED_MARK: &str = "容器 profile 锁获取失败";
+
 /// 目的：建（或复用）容器 profile：**必须有 profile** —— 没有 profile 的派生 SID 拿不到
 ///   ALL APPLICATION PACKAGES 组，连系统目录里的 cmd.exe 都打不开（实测会报"找不到文件"）。
 ///   已存在 = 成功（同一个名字派生出的 SID 与 profile 一致，所以外层用 Derive 预授权 ACL 也有效）。
-/// 约束：profile 侧也要声明产品能力，与令牌侧（run_in_container）用同一个名字。
+/// 错误：E_ACCESSDENIED 带 `PROFILE_ENV_BLOCKED_MARK`（环境结论）；profile 锁拿不到 / 等超时带 `PROFILE_LOCK_FAILED_MARK`（机制失败，不是环境结论）；其它失败给 HRESULT。
+/// 约束：profile 侧也要声明产品能力，与令牌侧（run_in_container）用同一个名字；同名创建 / 删除在跨进程锁内（见 `profile_lock.rs`）。
 pub(crate) fn ensure_profile(name: &str) -> Result<(), String> {
+    // 同一 profile 的跨进程创建串行：CreateAppContainerProfile 对同名并发可能返回 E_ACCESSDENIED。
+    // 锁只罩这一次系统调用，拿到结果即释放（台账写入等慢事不在锁内）。
+    let _lock = lock_profile(name).map_err(|e| format!("{PROFILE_LOCK_FAILED_MARK}：{e}"))?;
     let n: Vec<u16> = std::ffi::OsStr::new(name)
         .encode_wide()
         .chain(std::iter::once(0))

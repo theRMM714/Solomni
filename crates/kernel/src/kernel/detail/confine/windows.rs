@@ -628,6 +628,14 @@ pub fn effective_paths(fs: bool, net: bool, write_allowed: bool) -> (bool, bool)
 pub fn verify(spec: &FencePlan, _command: &str) -> FenceVerdict {
     let name = container_name(spec);
     if let Err(e) = ensure_profile(&name) {
+        // 锁拿不到 / 等超时是机制失败（不是环境受限）：未授权时段据此拒绝执行，不冒充「本机不允许」。
+        if e.contains(PROFILE_LOCK_FAILED_MARK) {
+            return FenceVerdict::Broken(
+                Note::error(codes::FENCE_MECH_BROKEN)
+                    .arg("reason", "win-profile-lock")
+                    .arg("detail", format!("：{}", e)),
+            );
+        }
         return FenceVerdict::EnvUnavailable(
             Note::error(codes::FENCE_MECH_UNAVAILABLE)
                 .arg("reason", "win-profile")
@@ -718,11 +726,17 @@ pub fn run_fenced(
     }
     let name = container_name(spec);
     // 容器身份先立起来（profile 是容器能读到系统目录的前提）。
-    if ensure_profile(&name).is_err() {
+    if let Err(e) = ensure_profile(&name) {
+        // 环境拒绝建 profile（E_ACCESSDENIED）仍是环境结论；profile 锁等不到是机制失败，不冒充环境受限。
+        let cause = if e.contains(PROFILE_LOCK_FAILED_MARK) {
+            Cause::Broken
+        } else {
+            Cause::EnvBlocked
+        };
         if hard {
-            return refuse(Cause::EnvBlocked);
+            return refuse(cause);
         }
-        degrade(Cause::EnvBlocked);
+        degrade(cause);
         return run_unfenced(spec, command, report);
     }
     // 建过就记进台账：守门进程是唯一真正建 profile 的地方，外层只知道"该建"、不知道"建成了"。
