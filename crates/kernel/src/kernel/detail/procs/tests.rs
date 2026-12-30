@@ -218,18 +218,19 @@ fn a_guarded_child_dies_with_the_process_that_started_it() {
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     };
+    // 先拿住这个子进程的 pidfd：子进程退出后 pid 可能被系统复用，继续按 /proc/<pid> 轮询会把
+    // 新进程误当成它，出现“先判死、后判活”的抖动。pidfd 钉住的是这一个进程，退出即 poll 可读。
+    let pidfd = open_pidfd(pid);
     // 核心被强杀（不是正常退出）：受保护的长命令必须跟着没。
     let _ = core.kill();
     let _ = core.wait();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while std::time::Instant::now() < deadline && !is_dead(pid) {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    if !is_dead(pid) {
+    let mut dead = wait_dead(pid, pidfd.as_ref(), std::time::Duration::from_secs(5));
+    if !dead {
         let _ = terminate(pid);
+        dead = wait_dead(pid, pidfd.as_ref(), std::time::Duration::from_secs(3));
     }
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(is_dead(pid), "核心被强杀后，受保护的子进程不该还活着");
+    assert!(dead, "核心被强杀后，受保护的子进程不该还活着");
 }
 
 /// 目的：上面那条用例的"核心替身"：起一个受 guard 保护的长命令，把 pid 交给父测试，然后等着被杀。
@@ -430,6 +431,36 @@ fn assign_rejects_a_handle_without_the_rights() {
 fn watchdog_serve_reports_unsupported_off_macos() {
     #[cfg(not(target_os = "macos"))]
     assert_eq!(super::watchdog_serve(0, 0), 2);
+}
+
+/// 目的：拿到一个进程的 pidfd；取不到（老内核没有 pidfd_open 或进程已退）返回 None，调用方回退到 /proc。
+#[cfg(target_os = "linux")]
+fn open_pidfd(pid: u32) -> Option<std::os::fd::OwnedFd> {
+    use std::os::fd::FromRawFd;
+    // SAFETY: pidfd_open(2) 只读 pid 参数、无指针；成功返回非负 fd 交 OwnedFd 接管关闭，失败返回 -1。
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) };
+    (fd >= 0).then(|| unsafe { std::os::fd::OwnedFd::from_raw_fd(fd as i32) })
+}
+
+/// 目的：在超时内等这个进程退出（含僵尸）。拿到 pidfd 时以它为准，避免 pid 复用把新进程当成原进程；
+///   拿不到时才轮询 /proc。返回 true = 已退出。
+#[cfg(target_os = "linux")]
+fn wait_dead(pid: u32, fd: Option<&std::os::fd::OwnedFd>, timeout: std::time::Duration) -> bool {
+    if let Some(fd) = fd {
+        use std::os::fd::AsRawFd;
+        let mut pfd = libc::pollfd {
+            fd: fd.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: pfd 是合法 pollfd，n=1；timeout 是有界毫秒数；返回值只作是否可读的判断。
+        return unsafe { libc::poll(&mut pfd, 1, timeout.as_millis() as i32) } > 0;
+    }
+    let deadline = std::time::Instant::now() + timeout;
+    while std::time::Instant::now() < deadline && !is_dead(pid) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    is_dead(pid)
 }
 
 /// 目的：这个 pid 是不是已经没了（僵尸也算没了：它已经退出，只是还没被收尸）。
