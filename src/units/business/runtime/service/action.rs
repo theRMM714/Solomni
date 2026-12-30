@@ -3,6 +3,7 @@
 //! 不管：登记处动作的字段怎么落（registry 能力）、模块工具怎么跑（tools）、建会话的用例本体（work）。
 //! 联动：会话类动作转 session 子模块，模块工具类转 module 子模块，登记处类转 registry 子模块。
 
+use self::session::WorkWriteHold;
 use super::*;
 use crate::kernel::api::clock;
 use crate::units::business::catalog::secrets::api::SecretOwner;
@@ -83,26 +84,6 @@ fn root_trust(args: &serde_json::Value) -> Result<(), String> {
         return Ok(());
     }
     Err("绑定外部目录要显式确认：args.confirm=true（把这个目录登记为工作区）".to_string())
-}
-
-/// 目的：人的写版本动作的核心侧占位：Drop 时把 `sids` 从核心回合状态里释放。
-/// 约束：占位成功后调用线程才做版本 IO；生成准入在占位期间拒绝这些会话。
-struct WorkWriteHold {
-    handle: Handle,
-    sids: Vec<String>,
-}
-
-impl Drop for WorkWriteHold {
-    fn drop(&mut self) {
-        if self.sids.is_empty() {
-            return;
-        }
-        let sids = std::mem::take(&mut self.sids);
-        let _ = self.handle.call(move |core| {
-            core.turn.end_work_write(&sids);
-            Ok(())
-        });
-    }
 }
 
 impl Handle {
