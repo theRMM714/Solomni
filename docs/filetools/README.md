@@ -14,7 +14,7 @@
 
 - 入站：`api::commands()` 交命令声明；`api::run(id, args, json)` 是参数对象 → 文本/退出码的执行入口。
 - 无状态：所有文件事务状态由 `solomni-filetools` 的锁内事务管理；本单元不持缓存。
-- 这些命令是 `human: true`、`agent: true`、`boundary: fenced_process`：已进入单机 / 代理的 `Profile.tools`；agent 直调时经 `ExecKind::FileTools` 起受围 helper 子进程（与本机 shell 共用 `FencePlan`），不经核心线程读盘。`solomni filetools …` 仍是同一份声明的根前 CLI；虚拟机档的 `ExecKind::FileTools` 经 guest helper 的 Landlock 调 guest-tools 里的 `solomni-mini` 同源入口（`src/units/business/vm/domain/policy.rs`）。
+- 这些命令是 `human: true`、`agent: true`、`boundary: fenced_process`：已进入单机 / 代理的 `Profile.tools`；agent 直调时经 `ExecKind::FileTools` 起受围 helper 子进程（与本机 shell 共用 `FencePlan`），不经核心线程读盘。`solomni filetools …` 仍是同一份声明的根前 CLI；shell-only 会话里它和其它 `solomni` 命令一样经 shim 队列进入 CLI 门，再由 `run_one` 交给同一个 `ExecKind::FileTools` 受围 helper。虚拟机档的 `ExecKind::FileTools` 经 guest helper 的 Landlock 调 guest-tools 里的 `solomni-mini` 同源入口（`src/units/business/vm/domain/policy.rs`）。
 - 单源：`commands.yaml` 是参数与 CLI 写法的唯一声明；帮助与参数 schema 由同一份声明派生。
 - 越界失败的分类：`fence_env` 随子进程给一份只读的 `SOLOMNI_FENCE_SCOPE` JSON（read / write 的允许根；权限仍由围栏的 OS 机制落实，**无围栏或降级时不带**）。`service` 把 `FS_IO` 回执里的路径与对应的根比对，不在根内就改判 `FS_OUTSIDE`，并列出允许的根目录；普通根内 IO 错误保持原码。Windows 这类 OS 拒绝原话可能是 `os error 5` / `183`（183 像「文件已存在」），所以不能只凭 OS 错码分类。
 

@@ -228,7 +228,7 @@ prompts/
 - **写类命令的事务**：所有写类命令经 `solomni-fs` 的 `transact_with`（锁内校验 → 暂存 → 一次发布；失败整体回滚，`crates/filetools/src/ops.rs`）；多文件写入与双路径写入共用一笔事务。`solomni-filetools` 不依赖产品单元；锁空间先装的产品锁目录优先，未装配时用系统临时目录下的 `solomni-filetools/locks`。
 - **路径与编码边界**：不设核心层允许根表，能到哪由执行它的 `FencePlan` 决定（直调工具时与 shell 同一 plan）；路径解析、编码与文本格式契约属于该命令声明与 `crates/filetools`，不在本文复述。
 - **`grep` 的过滤契约**属于该入口自己的声明，不是工作区 `.workignore` 的检索面。
-- **shell-only 的直通**：shell-only 会话里 `solomni` 是会话级函数前缀（`src/units/business/agentloop/detail/shell_control/unix.rs` / `src/units/business/agentloop/detail/shell_control/windows.rs`）；本机档 `solomni filetools …` 直通真实可执行文件、不经 shim 队列，其余命令仍走 shim 队列（按【本会话工具卡】）。
+- **shell-only 的统一入口**：shell-only 会话里 `solomni` 是会话级函数前缀（`src/units/business/agentloop/detail/shell_control/unix.rs` / `src/units/business/agentloop/detail/shell_control/windows.rs`），本机档全部经 shim 队列（按【本会话工具卡】）；`filetools` 由 CLI 门经 `run_one` 交给 `ExecKind::FileTools` 受围 helper 执行，不再直通宿主可执行文件，也不向 shell 围栏暴露宿主 exe。虚拟机档的 `filetools` 仍由 guest 侧的 `solomni-mini` 本地执行。
 - **人类动作入口与 agent toolcall 分路**：`filetools_*` 已是 `human: true` 与 `agent: true` 的人类动作 / agent 工具目录条目（`src/presentation/cli/tooling.rs` 经 `Caller::User` 的 CommandOps）；agent 的 toolcall 不走这个入口，走受围的 `ExecKind::FileTools`。`shell` 直接由 shell 工具 / 终端跑，不占保留名。
 - **差异引擎独立成 crate**：行级差异（Myers 最短编辑脚本、hunk 归并、统一差异渲染、无末尾换行标记）在 `crates/diff`（`solomni-diff`），不依赖产品单元、文件系统或 IO；`solomni-filetools` 的 `diff` 与写前预览、`solomni-work` 的工作区差异与产品 `context` 的约定文档摘要共用这一份，`solomni-diff` 被允许用于任何需要文本差异的调用方。
 
