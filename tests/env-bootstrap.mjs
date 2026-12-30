@@ -742,10 +742,15 @@ async function toolchainInstallCases() {
   const pyDep = envLayer.readToolchainDep("python");
   const nodeDep = envLayer.readToolchainDep("node");
   assert.ok(pyDep && nodeDep, "清单要有当前平台的 python/node 条目");
+  // Windows 基础工具链还有 PowerShell 7（围栏 shell 用）：setup --yes 同样按需补齐它。
+  const pwshDep = IS_WIN ? envLayer.readToolchainDep("pwsh") : null;
+  if (IS_WIN) assert.ok(pwshDep && pwshDep.bins.length === 1 && pwshDep.bins[0] === pwshDep.installRel,
+    "Windows 清单要有 pwsh 条目，且 bins 为安装根本身");
   // 清单函数给的是相对字段；在场判定一律落在夹具根，不碰真仓库的安装。
   const pyProbe = path.join(dir, pyDep.probeRel);
   const nodeProbe = path.join(dir, nodeDep.probeRel);
   const pyInstall = path.join(dir, pyDep.installRel);
+  const pwshProbe = pwshDep ? path.join(dir, pwshDep.probeRel) : null;
 
   // 按真清单布局造夹具归档：bin 目录与探针文件都从清单条目派生，不在测试里抄第二份布局。
   const makeArchive = (dep, withProbe) => {
@@ -777,7 +782,7 @@ async function toolchainInstallCases() {
         "fs.writeFileSync(path.join(dir,'bin','tsc'), 'process.stdout.write(\"Version '+ver+'\\\\n\");\\n');",
       ].join("\n"));
     }
-    const isZip = IS_WIN && dep.tool === "node";
+    const isZip = IS_WIN && (dep.tool === "node" || dep.tool === "pwsh");
     const out = path.join(dir, dep.tool + (isZip ? ".zip" : ".tar.gz"));
     const tar = IS_WIN ? path.join(process.env.SystemRoot || "C:/Windows", "System32", "tar.exe") : "tar";
     const args = isZip ? ["-a", "-cf", out, "-C", s, "."] : ["-czf", out, "-C", s, "."];
@@ -788,12 +793,14 @@ async function toolchainInstallCases() {
   const pyArc = makeArchive(pyDep, true);
   const nodeArc = makeArchive(nodeDep, true);
   const pyBad = makeArchive(pyDep, false);
+  const pwshArc = pwshDep ? makeArchive(pwshDep, true) : null;
 
   const requests = [];
   const server = http.createServer((req, res) => {
     requests.push(req.url);
     const body = req.url.includes("python") ? (req.url.includes("bad") ? pyBad.buf : pyArc.buf)
-      : req.url.includes("node") ? nodeArc.buf : null;
+      : req.url.includes("node") ? nodeArc.buf
+        : req.url.includes("pwsh") && pwshArc ? pwshArc.buf : null;
     if (!body) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { "Content-Length": body.length });
     res.end(body);
@@ -802,6 +809,7 @@ async function toolchainInstallCases() {
   const base = "http://127.0.0.1:" + server.address().port;
   const pyUrl = base + "/python.tar.gz";
   const nodeUrl = base + (IS_WIN ? "/node.zip" : "/node.tar.gz");
+  const pwshUrl = base + "/pwsh.zip";
   const rewrite = (text, key, val) => text.split(/\r?\n/).map((l) => (l.startsWith(key + ":") ? key + ": " + val : l)).join("\n");
   const writeLinks = (pySha, pySrc) => {
     let text = fs.readFileSync(path.join(ROOT, "links.yaml"), "utf8");
@@ -809,6 +817,10 @@ async function toolchainInstallCases() {
     text = rewrite(text, pyDep.source + ".sha256", pySha);
     text = rewrite(text, nodeDep.source, nodeUrl);
     text = rewrite(text, nodeDep.source + ".sha256", nodeArc.sha);
+    if (pwshDep) {
+      text = rewrite(text, pwshDep.source, pwshUrl);
+      text = rewrite(text, pwshDep.source + ".sha256", pwshArc.sha);
+    }
     fs.writeFileSync(path.join(dir, "links.yaml"), text + "\n");
   };
   writeLinks(pyArc.sha);
@@ -854,7 +866,7 @@ async function toolchainInstallCases() {
     fs.rmSync(path.join(dir, ".tools", "toolchains"), { recursive: true, force: true });
     fs.rmSync(path.join(dir, "data", ".vm"), { recursive: true, force: true });
     for (const f of fs.readdirSync(path.join(dir, ".tools"))) {
-      if (/^(python|node)\.(tar\.gz|zip|tar\.xz)$/.test(f)) fs.rmSync(path.join(dir, ".tools", f), { force: true });
+      if (/^(python|node|pwsh)\.(tar\.gz|zip|tar\.xz)$/.test(f)) fs.rmSync(path.join(dir, ".tools", f), { force: true });
     }
     requests.length = 0;
   };
@@ -871,8 +883,14 @@ async function toolchainInstallCases() {
     assert.equal(ledger[nodeDep.id].identity, envLayer.installIdentity({ ...nodeDep, sha256: nodeArc.sha }), "node 台账身份需要与指纹函数一致");
     assert.equal(ledger[pyDep.id].placement.install, pyDep.installRel, "python 台账落点要记 install");
     assert.equal(ledger[pyDep.id].placement.probe, pyDep.probeRel, "python 台账落点要记 probe");
+    if (pwshDep) {
+      assert.ok(fs.existsSync(pwshProbe), "pwsh 探针要在场");
+      assert.equal(ledger[pwshDep.id].identity, envLayer.installIdentity({ ...pwshDep, sha256: pwshArc.sha }),
+        "pwsh 台账身份需要与指纹函数一致");
+      assert.equal(ledger[pwshDep.id].placement.install, pwshDep.installRel, "pwsh 台账落点要记 install");
+    }
     const active = readJson(path.join(dir, ".tools", "toolchains", "active.json"));
-    for (const dep of [pyDep, nodeDep]) {
+    for (const dep of [pyDep, nodeDep].concat(pwshDep ? [pwshDep] : [])) {
       const t = active.tools.find((x) => x && x.id === dep.tool);
       assert.ok(t, "active.json 要登记 " + dep.tool);
       assert.equal(t.version, dep.version, dep.tool + " 版本按清单");
@@ -880,6 +898,7 @@ async function toolchainInstallCases() {
     }
     assert.equal(requests.filter((u) => u.includes("python")).length, 1, "python 只请求一次");
     assert.equal(requests.filter((u) => u.includes("node")).length, 1, "node 只请求一次");
+    if (pwshDep) assert.equal(requests.filter((u) => u.includes("pwsh")).length, 1, "pwsh 只请求一次");
     assert.ok(!fs.existsSync(path.join(dir, ".tools", "python.tar.gz")), "装完归档要删");
     console.log("PASS toolchain-install-full");
 

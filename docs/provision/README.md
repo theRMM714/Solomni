@@ -33,13 +33,14 @@
 | `appimage` | 自解归档，不依赖 FUSE；保持包内原布局。 |
 | `file` | 单文件直下，按 `probe` 的文件名落盘。 |
 | `guest-rootfs` | 只给构建入口用的 Linux 构造配方（当前清单不用）；由 `solomni --build-guest-image` 调用，见「二」。 |
-| `toolchain` | 基础工具链（Python / Node / C-C++）：装进 `.tools/toolchains/`，登记 `active.json`——布局与 `--ensure` 语义见下。 |
+| `toolchain` | 基础工具链（Python / Node / C-C++；Windows 另含 PowerShell 7）：装进 `.tools/toolchains/`，登记 `active.json`——布局与 `--ensure` 语义见下。 |
 
 - 解归档的入口程序（清单 `probe` 指到的那个）装完会补**可执行位**：zip 不一定带 unix 权限位，解出来会是不能跑的（例如 `virtiofsd` 的便携包）。
 
 ### 基础工具链（`kind: toolchain`）
 
-- 清单的 `toolchain` 段是载荷：`tool`（工具 id，如 `python` / `node` / `cc`）、`version`（安装布局与 `active.json` 的版本）、`target`（可选的宿主目标名）、`bins`（相对 `install` 的目录，进 PATH）、`typescript`（可选：Node 工具链用自带 npm 装的 TypeScript 固定版本，装完 `tsc --version` 自证）。缺段或空字段在安装时如实拒绝，不猜版本或布局。
+- 清单的 `toolchain` 段是载荷：`tool`（工具 id，如 `python` / `node` / `cc` / `pwsh`）、`version`（安装布局与 `active.json` 的版本）、`target`（可选的宿主目标名）、`bins`（相对 `install` 的目录，进 PATH；`.` 表示安装根本身）、`typescript`（可选：Node 工具链用自带 npm 装的 TypeScript 固定版本，装完 `tsc --version` 自证）。缺段或空字段在安装时如实拒绝，不猜版本或布局。
+- **Windows 的 PowerShell 7**（`tool: pwsh`）：装官方 `PowerShell-7.7.1-win-x64.zip` 便携包（7.7 起官方不再提供 MSI，MSIX 包内的 `pwsh.exe` 是应用执行别名、在 AppContainer 里无法启动）；解压后约 296 MiB、下载包约 110 MiB。它是 Windows 围栏 shell 的首选解释器；未安装或用户拒绝下载时，shell 回退宿主 PATH 上的真身 `pwsh`，只有 MSIX 别名时回退 Windows PowerShell 5.1。
 - **构建期与运行期共用同一份 Zig**：Linux / macOS 源码构建时，`env.js` 在宿主 `cc` 缺失或不能构建时，按同一条 `toolchain.cc.*` 条目把 Zig 装进 `install` 路径并前置到构建 PATH；之后 `--ensure=toolchain` 看到它已在场，只登记 `active.json`，不重复下载。macOS 链接系统框架仍需 Xcode CLT / SDK（Zig 包不含 SDK）。
 - 装完（以及 `env.js` 装好构建期 Zig cc 后）由登记者以磁盘在场项为准写 `.tools/toolchains/active.json`：产品 `--provision` 时 Rust 侧按清单全量重写，`env.js` 只合并 `cc` 条目（保留已有 python / node）；格式是 `{target, profile:[工具 id], tools:[{id, version, bin:[…], env:{}}]}`（原子提交）。启动期（`entry::toolchains`）只读这一份把项目内 `bin` 前置到 PATH，不重新扫盘。
 - **组别名**：`--ensure=toolchain` 按清单的 `kind` 取**还没按当前清单装好**的条目 id，装好的不重装；一条不缺时直接打印 `toolchain：没有缺项，无需补齐`，不起作业、不联网。`--ensure=<id>`（如 `toolchain.node.windows-x86_64`）仍按 id 点名；裸 `--ensure` 是清单全量（含 QEMU / guest 等大件）；kind 与 id 不能混写（如实拒绝）。

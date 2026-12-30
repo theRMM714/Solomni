@@ -50,6 +50,9 @@ toolchain.zig.0.17.1.macos-aarch64: https://ziglang.org/download/0.17.1/zig-aarc
 toolchain.zig.0.17.1.macos-aarch64.sha256: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
 toolchain.zig.0.17.1.windows-x86_64: https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip
 toolchain.zig.0.17.1.windows-x86_64.sha256: b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e
+# PowerShell 来源：v7.7.1 release 资产 digest（GitHub API）；官方不再提供 Windows MSI，便携 ZIP 是唯一非 MSIX 形态。
+toolchain.pwsh.7.7.1.windows-x86_64: https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/PowerShell-7.7.1-win-x64.zip
+toolchain.pwsh.7.7.1.windows-x86_64.sha256: 8f4c3878c8da9a5a599c23294fd585ab3c4269a4ec140cf18b7904cdca132a48
 # 开发工具预编译（dev-tools.js 的 crates 段消费；setup-dev 经 env.js 装进 .tools/bin）。
 # cargo-audit / cargo-llvm-cov 来源：GitHub API 的资产 digest 字段（上游不发 sidecar）；
 # cargo-deny 来源：同 release 的 <资产>.sha256。校验值由 node pins.js update 生成，不手抄。

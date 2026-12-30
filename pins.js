@@ -98,6 +98,12 @@ function linkTarget(key, url) {
     if (!gh) throw new Error(key + " 不是 GitHub release 资产：" + url);
     return { kind: "github", label: key, owner: gh.owner, repo: gh.repo, tag: gh.tag, asset: gh.asset };
   }
+  if (key.startsWith("toolchain.pwsh.")) {
+    // PowerShell 的 release 不发逐资产 sidecar；用 GitHub API 的资产 digest。
+    const gh = githubRelease(url);
+    if (!gh) throw new Error(key + " 不是 GitHub release 资产：" + url);
+    return { kind: "github", label: key, owner: gh.owner, repo: gh.repo, tag: gh.tag, asset: gh.asset };
+  }
   if (key === "guest.debian.snapshot") {
     // Debian cloud 只发同目录 SHA512SUMS：先验 sha512，再对流过的同一份字节算 sha256。
     return {
@@ -427,7 +433,7 @@ function usage() {
     "  bump smbd <tag>        同时换 smbd 的 URL 与哈希（如 smbd-v0.1.1）",
     "",
     "校验源：winlibs / smbd 用 <url>.sha256；Node 用 SHASUMS256.txt；Zig 用 index.json；",
-    "Python 与自托管 release 用 SHA256SUMS，缺失时回退 GitHub API 的资产 digest；",
+    "Python 与 PowerShell 用 GitHub API 的资产 digest；自托管 release 用 SHA256SUMS，缺失时回退同上；",
     "Debian cloud 快照用同目录 SHA512SUMS 校 sha512，再流式对同一份字节算 sha256。",
     "GitHub API 受限时设置 GITHUB_TOKEN。",
   ].join("\n");

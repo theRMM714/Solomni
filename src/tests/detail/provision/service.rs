@@ -693,10 +693,13 @@ fn installed_toolchains_are_registered_and_read_back_at_startup() {
         return;
     };
     let root = crate::tests::scratch("toolchains-register");
-    // 两个工具：python 的两个 bin 目录都在场；node 的安装目录不在场（缺件）。
+    // 三个工具：python 的两个 bin 目录都在场；node 的安装目录不在场（缺件）；
+    // pwsh 的 bin 声明是安装根本身（"."，PowerShell 便携包把 pwsh.exe 放在根）。
     let py = format!(".tools/toolchains/{}/python/9.9.9", target);
+    let pwsh = format!(".tools/toolchains/{}/pwsh/9.9.9", target);
     std::fs::create_dir_all(root.join(&py).join("bin")).unwrap();
     std::fs::create_dir_all(root.join(&py).join("site")).unwrap();
+    std::fs::create_dir_all(root.join(&pwsh)).unwrap();
     let deps = [
         toolchain_dep("toolchain.python", target, &py, &["bin", "site"], "python"),
         toolchain_dep(
@@ -706,6 +709,7 @@ fn installed_toolchains_are_registered_and_read_back_at_startup() {
             &["bin"],
             "node",
         ),
+        toolchain_dep("toolchain.pwsh", target, &pwsh, &["."], "pwsh"),
     ];
     sync_toolchain_active(&root, &deps).expect("登记 active.json");
     let file = root.join(".tools").join("toolchains").join("active.json");
@@ -714,14 +718,21 @@ fn installed_toolchains_are_registered_and_read_back_at_startup() {
         .expect("启动期要能读");
     assert_eq!(
         c.active,
-        vec![("python".to_string(), "9.9.9".to_string())],
+        vec![
+            ("python".to_string(), "9.9.9".to_string()),
+            ("pwsh".to_string(), "9.9.9".to_string()),
+        ],
         "只登记 bin 目录都在场的工具"
     );
     assert_eq!(c.missing, vec!["node".to_string()], "缺件如实算缺");
-    let first = std::env::split_paths(&c.path)
-        .next()
-        .expect("PATH 有第一段");
-    assert_eq!(first, root.join(&py).join("bin"), "项目 bin 要前置到 PATH");
+    let parts: Vec<_> = std::env::split_paths(&c.path).collect();
+    let first = parts.first().expect("PATH 有第一段");
+    assert_eq!(first, &root.join(&py).join("bin"), "项目 bin 要前置到 PATH");
+    assert!(
+        parts.iter().any(|p| p == &root.join(&pwsh)),
+        "bins 为 . 时安装根直接进 PATH：{:?}",
+        parts
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
