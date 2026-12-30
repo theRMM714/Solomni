@@ -141,3 +141,13 @@ fn plain_shared_tree_is_the_writable_home() {
 fn module_dir_is_read_only_but_userdata_is_writable() {
     crate::fence_contract::module_dir_is_read_only_but_userdata_is_writable(PROFILE);
 }
+
+/// 目的：【真机】长驻服务进程经守门进程按行收发、持续活着，且模块外数据读不到 / 写不进。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
+#[test]
+fn long_lived_service_process_stays_fenced() {
+    crate::fence_contract::long_lived_process_keeps_boundary(PROFILE);
+}

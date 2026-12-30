@@ -286,3 +286,14 @@ fn plain_shared_tree_is_writable_inside_the_fence() {
         .clean_now()
         .expect("plain 共享树夹具应当按根收尾成功");
 }
+
+/// 目的：【真机】长驻服务进程经守门进程按行收发、持续活着，且模块外数据读不到 / 写不进。
+/// 约束：会写目录 ACL / 建 AppContainer profile，只在 `--fence-live` 下跑；缺环境如实记 `[探针]`。
+#[test]
+fn long_lived_service_process_stays_fenced() {
+    if skip_unless_live("long_lived_service_process_stays_fenced") {
+        return;
+    }
+    let path = std::env::var("PATH").unwrap_or_default();
+    crate::fence_contract::long_lived_process_keeps_boundary(&[("PATH", path.as_str())]);
+}

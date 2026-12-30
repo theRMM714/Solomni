@@ -255,8 +255,8 @@ pub(crate) struct FakeServiceAdapter {
     pub(crate) envs: Mutex<Vec<(String, String)>>,
     pub(crate) paths: Mutex<Vec<Option<std::ffi::OsString>>>,
     pub(crate) roots: Mutex<Vec<Vec<std::path::PathBuf>>>,
-    /// 每次 start 收到的围栏执行策略（断言 fenced / full 的决策）。
+    /// 目的：每次 start 收到的围栏执行策略（断言 fenced / full 的决策）。
     pub(crate) policies: Mutex<Vec<crate::kernel::api::fence::FenceRunPolicy>>,
-    /// 每次 start 收到的围栏描述符（断言授予、租约、tag）。
+    /// 目的：每次 start 收到的围栏描述符（断言授予、租约、tag）。
     pub(crate) fences: Mutex<Vec<crate::kernel::api::fence::FencePlan>>,
 }

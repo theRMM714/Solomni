@@ -249,8 +249,17 @@ fn fenced_command(spec: &str, command: &str, extra: &[(&str, &str)]) -> Command 
 /// 目的：按运行期同一套逻辑起守门进程（同样的环境；Unix 独立进程组；Windows 靠它自己的 Job Object）。
 #[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn spawn_fenced(spec: &str, command: &str) -> Child {
-    let mut cmd = fenced_command(spec, command, &[]);
-    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    spawn_fenced_env(spec, command, &[])
+}
+
+/// 目的：同上，并给守门进程补调用方要的环境（与 `prepare_fence_env` 用同一份 PATH 等）。
+///   三路管道都接管：长驻服务探针要按行喂 stdin、读 stdout 并按需收 stderr。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
+pub fn spawn_fenced_env(spec: &str, command: &str, extra: &[(&str, &str)]) -> Child {
+    let mut cmd = fenced_command(spec, command, extra);
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -760,18 +769,25 @@ pub fn verdict_is_env_unavailable(verdict: &str) -> bool {
     verdict.starts_with("env-unavailable")
 }
 
-/// 目的：本机有没有能用的 python（没有就如实跳过需要它的探针）。
+/// 目的：本机可用的 python 可执行名（没有就 None）。
 ///   平台差异如实处理：Linux / macOS 常见的是 python3，Windows 常见的是 python。
 #[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
-pub fn python_command(script: &str) -> Option<String> {
+pub fn python_name() -> Option<&'static str> {
     for name in ["python", "python3"] {
         if let Ok(o) = Command::new(name).arg("-c").arg("print(1)").output()
             && o.status.success()
         {
-            return Some(format!("{} -c \"{}\"", name, script));
+            return Some(name);
         }
     }
     None
+}
+
+/// 目的：本机有没有能用的 python（没有就如实跳过需要它的探针）。
+///   平台差异如实处理：Linux / macOS 常见的是 python3，Windows 常见的是 python。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
+pub fn python_command(script: &str) -> Option<String> {
+    python_name().map(|name| format!("{} -c \"{}\"", name, script))
 }
 
 /// 目的：等一会儿（探针里等子进程写文件用）。

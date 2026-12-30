@@ -757,6 +757,11 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     const mcpOps = (mcpStart.json && mcpStart.json.operations) || [];
     assert(mcpStart.status === 200 && mcpOpsWant.every((o) => mcpOps.includes(o)),
       'MCP 服务拉起并发现操作（握手 + tools/list）', JSON.stringify(mcpOps));
+    const stMcp = await api('GET', '/api/state');
+    const svcMcp = ((stMcp.json && stMcp.json.services) || [])
+      .find((x) => x.module === MCP_MODULE && x.name === MCP_SERVICE) || {};
+    assert(svcMcp.sandbox === 'fenced',
+      'MCP 常驻服务按清单 fenced 档运行（界面数据源）', JSON.stringify(svcMcp));
     const nameM = 'e2e-mcp-' + Date.now();
     const cM = await api('POST', '/api/commands/session_create', {
       sandbox: HOST_SANDBOX,

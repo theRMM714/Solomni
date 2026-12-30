@@ -315,3 +315,13 @@ fn doctor_reports_network_fence_available() {
         String::from_utf8_lossy(&out.stdout)
     );
 }
+
+/// 目的：【真机】长驻服务进程经守门进程按行收发、持续活着，且模块外数据读不到 / 写不进。
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "非 Linux 主机：本探针只在 Linux 真机上跑"
+)]
+#[test]
+fn long_lived_service_process_stays_fenced() {
+    crate::fence_contract::long_lived_process_keeps_boundary(&[]);
+}
