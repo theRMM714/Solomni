@@ -7,4 +7,11 @@
 #[path = "../helpers/probe.rs"]
 mod probe;
 
+#[path = "../helpers/fence_contract.rs"]
+#[allow(
+    dead_code,
+    reason = "Windows 目标只消费长驻服务契约，其余共享契约供 Linux/macOS 目标使用"
+)]
+mod fence_contract;
+
 mod probes;

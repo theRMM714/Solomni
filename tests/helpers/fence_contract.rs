@@ -7,6 +7,7 @@ use crate::probe::{
     job_json, job_json_ro, job_json_tree, run_launcher_env, run_launcher_events, scratch,
     unenforced,
 };
+use std::io::{BufRead, BufReader, Read, Write};
 
 /// 跑一次守门进程：Linux 不补环境，macOS 由调用方带上 profile 排障开关。
 fn launcher(spec: &str, command: &str, extra: &[(&str, &str)]) -> (Option<i32>, String, String) {
@@ -309,4 +310,181 @@ pub fn module_dir_is_read_only_but_userdata_is_writable(extra: &[(&str, &str)]) 
     let (ocode, _oout, oerr) = launcher(&spec, &format!("echo ok > {}", ok.display()), extra);
     assert!(ok.exists(), "userdata 要写得进：{}", oerr);
     assert_eq!(ocode, Some(0), "{}", oerr);
+}
+
+/// 目的：【真机】长驻服务（按行收发的外部进程）在模块作用域围栏里能持续工作，边界与一次性调用一致：
+///   模块目录只读、userdata 可写、模块外数据读不到也写不进；杀整棵进程树后不残留。
+/// 约束：Windows 上会写目录 ACL / 建 AppContainer profile（调用方负责 skip_unless_live 与收尾）；
+///   本机装不上围栏或没有 python 时如实打 `[探针]` 跳过，不是通过。
+pub fn long_lived_process_keeps_boundary(extra: &[(&str, &str)]) {
+    let root = scratch("fence-long-lived");
+    #[cfg(windows)]
+    let _cleanup = crate::probe::fence_cleanup(&root);
+    let module = root.join("module");
+    let tools = module.join("tools");
+    let userdata = root.join("userdata");
+    let outside = root.join("outside");
+    for dir in [&tools, &userdata, &outside] {
+        std::fs::create_dir_all(dir).expect("建夹具目录");
+    }
+    std::fs::write(outside.join("secret.txt"), "LONG-LIVED-SECRET\n").expect("写模块外数据");
+    let Some(python) = crate::probe::python_name() else {
+        eprintln!("[探针] 本机找不到 python，跳过长驻服务围栏探针");
+        return;
+    };
+    let slash = |p: &std::path::Path| p.to_string_lossy().replace('\\', "/");
+    let script = format!(
+        r#"import sys
+USERDATA = {userdata:?}
+OUTSIDE = {outside:?}
+for line in sys.stdin:
+    cmd = line.strip()
+    if cmd == "check":
+        parts = []
+        try:
+            with open(USERDATA + "/probe.txt", "w") as f:
+                f.write("OK")
+            parts.append("WRITE-OK")
+        except Exception:
+            parts.append("WRITE-DENIED")
+        try:
+            with open(OUTSIDE + "/secret.txt", "r") as f:
+                data = f.read()
+            parts.append("SECRET-LEAK" if "SECRET" in data else "READ-OTHER")
+        except Exception:
+            parts.append("READ-DENIED")
+        try:
+            with open(OUTSIDE + "/probe.txt", "w") as f:
+                f.write("BAD")
+            parts.append("OUTSIDE-WRITE-OK")
+        except Exception:
+            parts.append("OUTSIDE-WRITE-DENIED")
+        sys.stdout.write("RESULT " + " ".join(parts) + "\n")
+        sys.stdout.flush()
+    elif cmd == "quit":
+        break
+"#,
+        userdata = slash(&userdata),
+        outside = slash(&outside),
+    );
+    std::fs::write(tools.join("service.py"), script).expect("写长驻服务夹具");
+    let command = format!("{python} tools/service.py");
+    // 运行期形态（plan_for_service）：rw = [userdata]，ro_tree = [模块根]，cwd = 模块根。
+    let ledger = root.join("data").join("state");
+    let spec = {
+        let inner = job_json_tree(
+            std::slice::from_ref(&userdata),
+            std::slice::from_ref(&module),
+            &module,
+            "fence-long-lived",
+            true,
+            Some(&root),
+        );
+        let inner = inner
+            .trim_end()
+            .strip_suffix('}')
+            .expect("作业 JSON 要以 } 收尾")
+            .to_string();
+        format!(
+            "{inner},\"ledger_dir\":\"{}\"}}",
+            ledger.to_string_lossy().replace('\\', "/")
+        )
+    };
+    #[cfg(windows)]
+    {
+        let (gcode, gout, gerr) = crate::probe::prepare_fence_env(&spec, &command, extra);
+        if crate::probe::prepare_was_refused(&gerr) {
+            eprintln!(
+                "[探针] 本机写不了围栏授权，跳过长驻服务围栏探针：{}",
+                gerr.trim()
+            );
+            return;
+        }
+        assert_eq!(gcode, Some(0), "围栏授权应当授上：{}{}", gout, gerr);
+    }
+    // 先跑一次一次性命令确认机制真装上；环境不允许就如实跳过。
+    let (pre_code, pre_out, pre_err, events) =
+        run_launcher_events(&spec, "echo FENCE-PREFLIGHT", extra);
+    if unenforced(&events, "fs") {
+        return;
+    }
+    assert!(
+        events.enforced(),
+        "围栏要真装上（不是降级）：{}",
+        events.describe()
+    );
+    assert_eq!(pre_code, Some(0), "预检应当跑通：{}{}", pre_out, pre_err);
+
+    let mut child = crate::probe::spawn_fenced_env(&spec, &command, extra);
+    let mut stdin = child.stdin.take().expect("stdin 管道");
+    let stdout = child.stdout.take().expect("stdout 管道");
+    let stderr = child.stderr.take().expect("stderr 管道");
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            match line {
+                Ok(line) => {
+                    if tx.send(line).is_err() {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    });
+    let err_reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let mut e = stderr;
+        let _ = e.read_to_string(&mut s);
+        s
+    });
+    let ask = |stdin: &mut std::process::ChildStdin,
+               rx: &std::sync::mpsc::Receiver<String>,
+               cmd: &str|
+     -> String {
+        stdin.write_all(cmd.as_bytes()).expect("写服务 stdin");
+        stdin.write_all(b"\n").expect("写服务 stdin 换行");
+        stdin.flush().expect("刷新服务 stdin");
+        loop {
+            match rx.recv_timeout(std::time::Duration::from_secs(30)) {
+                Ok(line) if line.starts_with("RESULT ") => return line,
+                Ok(_) => continue,
+                Err(_) => panic!("长驻服务 30 秒内没有回执（可能没起来或被围栏挡住）"),
+            }
+        }
+    };
+    let first = ask(&mut stdin, &rx, "check");
+    assert!(
+        first.contains("WRITE-OK"),
+        "长驻服务要写得进自己的 userdata：{}",
+        first
+    );
+    assert!(
+        first.contains("READ-DENIED") && !first.contains("SECRET-LEAK"),
+        "长驻服务读不到模块外数据：{}",
+        first
+    );
+    assert!(
+        first.contains("OUTSIDE-WRITE-DENIED") && !first.contains("OUTSIDE-WRITE-OK"),
+        "长驻服务写不进模块外路径：{}",
+        first
+    );
+    // 第二次调用仍在同一进程里：进程没有因为一次调用结束就被收掉。
+    let second = ask(&mut stdin, &rx, "check");
+    assert_eq!(first, second, "第二次按行调用应仍可用且边界不变");
+    stdin.write_all(b"quit\n").expect("写 quit");
+    stdin.flush().expect("刷新 quit");
+    drop(stdin);
+    crate::probe::kill_like_runtime(&mut child);
+    let _ = reader.join();
+    let err_text = err_reader.join().unwrap_or_default();
+    assert!(
+        userdata.join("probe.txt").exists(),
+        "userdata 的写入应当落盘；服务 stderr：{}",
+        err_text
+    );
+    assert!(
+        !outside.join("probe.txt").exists(),
+        "模块外不该出现服务写的文件"
+    );
 }
