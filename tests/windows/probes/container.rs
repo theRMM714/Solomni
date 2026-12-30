@@ -4,8 +4,8 @@
 //! 联动：src/guard/、node run-tests.js --fence-live。
 
 use crate::probe::{
-    bin, env_blocks_container, fence_cleanup, job_json, job_json_home, job_json_local,
-    job_json_net, ledger_profile_name, prepare_fence, prepare_was_refused, run_launcher,
+    bin, env_blocks_container, fence_cleanup, job_json, job_json_home, job_json_local_fixture,
+    job_json_net_fixture, ledger_profile_name, prepare_fence, prepare_was_refused, run_launcher,
     run_launcher_events, runtime_env, scratch, skip_unless_live,
 };
 use std::path::PathBuf;
@@ -19,12 +19,64 @@ fn spec_for(rw: &PathBuf) -> String {
 /// 同上，但显式给 `net`：`true` 授 internetClient，`false` 不授（断网）。
 fn spec_for_net(rw: &PathBuf, net: bool) -> String {
     // prepared = true：这些探针就是要验容器机制本身；ACL 授权由产品在真实会话里做。
-    job_json_net(
+    // 每个夹具根独占一个容器身份与台账：并行用例共用同一 profile 时，同名 profile 的并发创建
+    // 会互相打断（一条 env-blocked、另一条启动失败后退回宿主执行），必须按夹具隔离。
+    job_json_net_fixture(
         std::slice::from_ref(rw),
         &PathBuf::from("C:\\Windows\\System32"),
         true,
         net,
+        rw,
     )
+}
+
+/// 回归：真机夹具必须按根独占容器身份与台账。
+///   Windows 对同名 AppContainer profile 的并发创建没有跨进程锁；若多个并行用例共用固定
+///   `probe` 身份，同名创建会互相打断（env-blocked / 启动失败后退回宿主执行）。这条不碰本机状态，
+///   只钉作业 JSON 的形状：不同夹具根 → 不同 lease，同根不同网络档 → 同一 lease，且都带根内台账。
+#[test]
+fn container_probe_fixtures_use_isolated_identities() {
+    let root_a = PathBuf::from("target/test-scratch/container-a");
+    let root_b = PathBuf::from("target/test-scratch/container-b");
+    let job =
+        |spec: &str| serde_json::from_str::<serde_json::Value>(spec).expect("探针作业要是 JSON");
+    let a = job(&spec_for(&root_a));
+    let b = job(&spec_for(&root_b));
+    let a_net = job(&spec_for_net(&root_a, true));
+    assert!(
+        a["lease"].as_str().is_some_and(|v| !v.is_empty()),
+        "夹具必须带独占 lease：{}",
+        a
+    );
+    assert_ne!(a["lease"], b["lease"], "不同夹具根不能共用容器身份");
+    assert_eq!(
+        a["lease"], a_net["lease"],
+        "同一夹具根的不同网络档仍用同一身份"
+    );
+    assert_eq!(
+        a["ledger_dir"], "target/test-scratch/container-a/data/state",
+        "台账必须落在夹具根内，收尾才能删掉自己的 profile：{}",
+        a
+    );
+    let root_relay = PathBuf::from("target/test-scratch/container-relay");
+    let relay = job(&job_json_local_fixture(
+        &[root_relay.join("sandbox")],
+        &root_relay.join("sandbox"),
+        true,
+        &root_relay,
+        &[9],
+    ));
+    assert!(
+        relay["lease"].as_str().is_some_and(|v| !v.is_empty()),
+        "中继夹具也必须带独占 lease：{}",
+        relay
+    );
+    assert_ne!(a["lease"], relay["lease"], "中继夹具不能与普通探针共用身份");
+    assert_eq!(
+        relay["ledger_dir"], "target/test-scratch/container-relay/data/state",
+        "中继夹具的台账必须与清理根一致（否则预写/运行不会记进可回收的账）：{}",
+        relay
+    );
 }
 
 #[test]
@@ -33,6 +85,7 @@ fn container_starts_and_passes_stdio_through() {
         return;
     }
     let dir = scratch("container-ok");
+    let cleanup = fence_cleanup(&dir);
     let (code, out, err, events) = run_launcher_events(&spec_for(&dir), "echo container-ok", &[]);
     if env_blocks_container(&events) {
         eprintln!(
@@ -53,6 +106,7 @@ fn container_starts_and_passes_stdio_through() {
         err
     );
     assert_eq!(code, Some(0));
+    cleanup.clean_now().expect("容器启动夹具应当按根收尾成功");
 }
 
 #[test]
@@ -61,6 +115,7 @@ fn container_cannot_read_outside_its_roots() {
         return;
     }
     let dir = scratch("container-deny-read");
+    let cleanup = fence_cleanup(&dir);
     let secret = dir.join("secret.txt");
     std::fs::write(&secret, "SECRET-DO-NOT-LEAK").unwrap();
     let (code, out, err, events) =
@@ -74,13 +129,15 @@ fn container_cannot_read_outside_its_roots() {
     }
     assert!(
         !out.contains("SECRET-DO-NOT-LEAK"),
-        "越界读必须拿不到：{} / {}",
+        "越界读必须拿不到（{}）：{} / {}",
+        events.describe(),
         out,
         err
     );
     assert_ne!(code, Some(0), "越界读应以非零退出：{} / {}", out, err);
     // 判据只有「拿不到 + 非零退出」：回执不声称失败原因（守门进程看不见子进程里的拒绝，
     // 逐次因果拒绝需平台带外观察，属平台差异，见 docs/kernel/README.md 的「平台差异」）。
+    cleanup.clean_now().expect("越界读夹具应当按根收尾成功");
 }
 
 #[test]
@@ -89,6 +146,7 @@ fn container_cannot_write_outside_its_roots() {
         return;
     }
     let dir = scratch("container-deny-write");
+    let cleanup = fence_cleanup(&dir);
     let target = dir.join("should-not-exist.txt");
     let (code, out, err, events) = run_launcher_events(
         &spec_for(&dir),
@@ -102,8 +160,15 @@ fn container_cannot_write_outside_its_roots() {
         );
         return;
     }
-    assert!(!target.exists(), "越界写不该落盘：{} / {}", out, err);
+    assert!(
+        !target.exists(),
+        "越界写不该落盘（{}）：{} / {}",
+        events.describe(),
+        out,
+        err
+    );
     assert_ne!(code, Some(0));
+    cleanup.clean_now().expect("越界写夹具应当按根收尾成功");
 }
 
 /// **共享区产品契约**：容器的 rw 只有 agent 沙箱（共享主副本不在其中），
@@ -115,6 +180,7 @@ fn container_keeps_the_shared_area_out_of_reach() {
     }
     let sandbox = scratch("container-shared-sandbox");
     let shared = scratch("container-shared-work");
+    let cleanup = fence_cleanup(&sandbox);
     let planted = shared.join("planted.txt");
     std::fs::write(&planted, "SHARED-CONTENT").unwrap();
     // 运行期 agent 的真实形态：rw = [沙箱]，共享区不在其中。
@@ -148,6 +214,7 @@ fn container_keeps_the_shared_area_out_of_reach() {
         "共享区不该被工具进程直接读：{}",
         ro
     );
+    cleanup.clean_now().expect("共享区夹具应当按根收尾成功");
 }
 
 /// **网络开关**：`net=false` 断网；`net=true` 只授 internetClient（公网出站）。
@@ -173,6 +240,7 @@ fn container_network_follows_the_net_flag() {
         return;
     }
     let dir = scratch("container-net");
+    let cleanup = fence_cleanup(&dir);
     let (_, out, err, events) = run_launcher_events(&spec_for_net(&dir, false), &cmd, &[]);
     if env_blocks_container(&events) {
         eprintln!(
@@ -204,6 +272,7 @@ fn container_network_follows_the_net_flag() {
         inside_code,
         err
     );
+    cleanup.clean_now().expect("网络开关夹具应当按根收尾成功");
 }
 
 /// **网络边界**：只授 internetClient，不授 privateNetworkClientServer，也不做 loopback 豁免。
@@ -240,6 +309,7 @@ fn internet_client_does_not_open_loopback() {
         return;
     }
     let dir = scratch("container-net-loopback");
+    let cleanup = fence_cleanup(&dir);
     let (_, out, err, events) = run_launcher_events(&spec_for_net(&dir, true), &cmd, &[]);
     if env_blocks_container(&events) {
         eprintln!(
@@ -254,6 +324,7 @@ fn internet_client_does_not_open_loopback() {
         "只授 internetClient，不该打开 loopback：stderr={}",
         err
     );
+    cleanup.clean_now().expect("回环边界夹具应当按根收尾成功");
 }
 
 /// 解释器基线：`node <文件>` 的命令要在运行期白名单里带上"跳过 realpath"的两个开关——容器里 node 才不会在
@@ -442,11 +513,11 @@ fn container_reaches_listed_host_ports_through_the_relay() {
         allowed_out.display()
     );
     // 中继进程是本产品自己的可执行文件，它那条单文件只读授权只能由授权这一步写下：先授权、再执行。
-    let spec = job_json_local(
+    let spec = job_json_local_fixture(
         std::slice::from_ref(&sandbox),
         &sandbox,
         true,
-        Some(&root),
+        &root,
         &[port],
     );
     let (gcode, _gout, gerr) = prepare_fence(&spec, &allowed);

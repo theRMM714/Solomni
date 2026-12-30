@@ -93,6 +93,68 @@ pub fn job_json_net(rw: &[PathBuf], cwd: &Path, prepared: bool, net: bool) -> St
     plan_json(cwd, net, grants, &format!(",\"prepared\":{}", prepared))
 }
 
+/// 目的：真机夹具的容器身份——按**夹具根**派生一个独占租约。
+///   并行探针不得共用同一个 AppContainer profile：Windows 对同名 profile 的并发创建没有跨进程锁，
+///   一条会拿到 E_ACCESSDENIED（env-blocked 跳过），另一条可能在使用尚未建完的 profile 时启动失败、
+///   降级成宿主执行（真机 CI 看到的现象：越界读竟然读到了 secret）。
+///   约束：同一根多次构造得到同一身份，不同根得到不同身份；租约只进测试夹具，不是用户数据。
+fn fixture_lease(root: &Path) -> String {
+    format!("probe:{}", root.to_string_lossy().replace('\\', "/"))
+}
+
+/// 目的：把夹具根写成作业的 `lease` + 台账落点，收尾按同一个根撤回。
+fn fixture_tail(root: &Path, prepared: bool) -> String {
+    format!(
+        ",\"lease\":{},\"product_home\":\"{}\",\"ledger_dir\":\"{}\",\"prepared\":{}",
+        serde_json::to_string(&fixture_lease(root)).expect("租约 JSON 字符串一定可序列化"),
+        esc(root),
+        esc(&root.join("data").join("state")),
+        prepared
+    )
+}
+
+/// 目的：按夹具根独占容器身份、带台账与网络档的探针入参（真机探针用）。
+///   与 `job_json_net` 的差别只有身份与台账：`job_json_net` 给不写本机状态的协议探针用，
+///   它们共用固定 probe 身份也不会并发建 profile；会真跑容器的夹具必须各自有 lease，
+///   否则同名 profile 并发创建会互相打断。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
+pub fn job_json_net_fixture(
+    rw: &[PathBuf],
+    cwd: &Path,
+    prepared: bool,
+    net: bool,
+    product_home: &Path,
+) -> String {
+    let grants: Vec<String> = rw.iter().map(|p| grant_json(p, "Write", "Tree")).collect();
+    plan_json(cwd, net, grants, &fixture_tail(product_home, prepared))
+}
+
+/// 目的：按夹具根独占容器身份、带回环中继档与台账的探针入参（真机中继探针用）。
+///   约束：`product_home` 必填；`--fence-prepare` 与 `--fence-run` 都按它的 `data/state` 落台账，
+///   `fence_cleanup` 才能把本夹具建过的 profile 和 ACL 收干净。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
+pub fn job_json_local_fixture(
+    rw: &[PathBuf],
+    cwd: &Path,
+    prepared: bool,
+    product_home: &Path,
+    ports: &[u16],
+) -> String {
+    let grants: Vec<String> = rw.iter().map(|p| grant_json(p, "Write", "Tree")).collect();
+    let ports = ports
+        .iter()
+        .map(|p| p.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "{{\"tag\":\"probe\",\"cwd\":\"{}\",\"grants\":[{}],\"net\":{{\"Local\":{{\"ports\":[{}]}}}}{}}}",
+        esc(cwd),
+        grants.join(","),
+        ports,
+        fixture_tail(product_home, prepared)
+    )
+}
+
 /// 目的：带 `product_home` 的普通守门进程入参（net=off）：夹具要按自己的根记台账 / profile 时用它。
 ///   与 `job_json_local` 的区别只是网络档：这里不装回环中继。
 /// 参数：`lease` = 会话租约；容器身份按「租约 + agent」派生，同一 agent 名的不同夹具必须给不同租约。
