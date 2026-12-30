@@ -65,7 +65,7 @@ the **runtime environment** (just running the product) and the **dev environment
 ```bash
 node start.js            # any platform; on Windows also start.bat, on macOS / Linux also ./start.sh
 node start.js --web     # go straight to the local web UI (127.0.0.1:3081)
-node start.js --provision --ensure=toolchain --yes # after the build: add runtime prerequisites (Python / Node / C-C++); the kind group alias fills only what is missing and touches no network when nothing is
+node start.js --provision --ensure=toolchain --yes # after the build: add runtime prerequisites (Python / Node / C-C++, plus PowerShell 7 on Windows); the kind group alias fills only what is missing and touches no network when nothing is
 node start.js --provision                # optional: read-only vm tier status (JSON: QEMU / guest image / agent and runtimes)
 node start.js --provision --ensure --yes # optional (Linux / Windows): install QEMU and a Debian guest into the project's .vm/ (--yes confirms the download)
 # the web UI can do the same on Linux / Windows from the dialog shown when the vm tier is unavailable (no CLI needed)
@@ -77,7 +77,7 @@ node start.js --provision --ensure --yes # optional (Linux / Windows): install Q
 - **First start**: without `data/.home/settings.yaml`, Windows first asks whether to authorize the container fence
   (directory ACLs); choosing no writes nothing and still starts, only the "host fence" execution environment then shows
   as unavailable (pick "no sandbox" or grant it in settings later). Startup itself has no fence gate.
-  Runtime prerequisites (Python / Node / C-C++) are not installed by the
+  Runtime prerequisites (Python / Node / C-C++, plus PowerShell 7 on Windows) are not installed by the
   launcher: the product fills them in via `node start.js --provision --ensure=toolchain --yes` (the group alias fills
   only what is missing), and `start.js` just points to it.
 - Toolchain and caches stay **inside the project**: a Rust that can **actually build** is **borrowed read-only**
@@ -92,7 +92,7 @@ node start.js --provision --ensure --yes # optional (Linux / Windows): install Q
   means the system `~/.cargo/config.toml` (mirrors / credentials) is not read and deps are re-downloaded into the
   project — the price of "no writes outside"; the gate also snapshots out-of-project cache roots and fails if
   anything was written.
-- The **base toolchains** for module tools/builds (Python / Node / C-C++) are a runtime prerequisite: they live
+- The **base toolchains** for module tools/builds (Python / Node / C-C++, plus PowerShell 7 on Windows) are a runtime prerequisite: they live
   under `.tools/toolchains/` and are prepended to PATH at startup. Two installers share one manifest: the dev
   environment is bootstrapped by `env.js` (`node env.js setup --yes`, same treatment as Rust), and runtime users
   are served by the product (`--provision`, `kind: toolchain`, group alias fills only what is missing, judged
@@ -106,6 +106,9 @@ node start.js --provision --ensure --yes # optional (Linux / Windows): install Q
   C/C++ uses MinGW-w64 on Windows and Zig on Linux / macOS; the same Zig install also serves source builds (env.js
   installs it first when the host `cc` is unusable). Linking native macOS frameworks still needs the system Xcode
   Command Line Tools / SDK.
+  The Windows PowerShell 7 toolchain (`pwsh`) is the official ZIP portable package and serves the fenced shell. When
+  it is not installed or the user declines the download, the shell falls back to the host (a real `pwsh` first, then
+  Windows PowerShell 5.1 when PATH only has the MSIX app execution alias).
 
 ### Dev environment
 

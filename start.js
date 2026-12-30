@@ -88,7 +88,7 @@ function run(cargoEnv) {
 
 (async () => {
   const ready = await env.ensure({ yes: process.argv.includes("--yes") });
-  // 运行前提（Python / Node / C-C++）由产品自己补：active.json 不在场时给一次一句话指路，
+  // 运行前提（Python / Node / C-C++；Windows 另含 PowerShell 7）由产品自己补：active.json 不在场时给一次一句话指路，
   // 之后就由产品每次启动如实报缺件与同一条命令（这里不重复 profile 判据）。
   if (!fs.existsSync(path.join(ROOT, ".tools", "toolchains", "active.json"))) {
     log("运行前提未安装：构建后跑 node start.js --provision --ensure=toolchain --yes（产品每次启动也会提示）");

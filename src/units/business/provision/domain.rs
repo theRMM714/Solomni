@@ -61,7 +61,7 @@ pub struct Dep {
 /// 目的：基础工具链条目的载荷（kind: toolchain）——装哪个工具、什么版本、哪些 bin 目录进 active.json。
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct ToolchainSpec {
-    /// 目的：active.json 的工具 id（python / node / cc）。
+    /// 目的：active.json 的工具 id（python / node / cc / pwsh）。
     pub tool: String,
     /// 目的：安装布局与 active.json 里的版本（Zig 是 Zig 的版本，MinGW 是 GCC 的版本）。
     pub version: String,

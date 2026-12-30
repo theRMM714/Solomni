@@ -549,11 +549,22 @@ fn toolchain_facts_render_for_both_audiences() {
     );
     let lines = toolchain_lines(&facts);
     assert!(lines.iter().any(|l| l.contains("项目内：node 22.11.0")));
-    assert!(lines.iter().any(|l| l.contains("项目内未安装：python、cc")));
+    let missing: Vec<&str> = crate::units::business::system::api::TOOLCHAIN_PROFILE
+        .iter()
+        .copied()
+        .filter(|id| *id != "node")
+        .collect();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains(&format!("项目内未安装：{}", missing.join("、")))),
+        "{:?}",
+        lines
+    );
     assert!(lines.iter().any(|l| l.contains("围栏可用")));
     assert!(lines.iter().any(|l| l.contains("围栏不可授权")));
     let json = toolchain_json(&facts);
-    assert_eq!(json["missing"], json!(["python", "cc"]));
+    assert_eq!(json["missing"], json!(missing));
     assert_eq!(json["active"][0]["id"], json!("node"));
     // 一条都没有时只报「未安装」与「宿主也没有」。
     let empty = toolchain_lines(&BaseFacts::default());

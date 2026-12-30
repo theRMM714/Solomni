@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 开发环境安装 / 同步：把开发与门禁需要的东西装到**项目内**（platform/<os>/ 与 .tools/）。
- * 管：项目内 Rust 工具链、Rust 组件、交叉 target、供应链工具；运行前提工具链（Python / Node / C-C++）经 env.js 统一引导（与 Rust 同等待遇）；--check 只读校验、--offline 不下载。
+ * 管：项目内 Rust 工具链、Rust 组件、交叉 target、供应链工具；运行前提工具链（Python / Node / C-C++；Windows 另含 PowerShell 7）经 env.js 统一引导（与 Rust 同等待遇）；--check 只读校验、--offline 不下载。
  * 不管：条目清单（dev-tools.js，唯一真相）；产品运行期的 provision（最终用户仍由产品自己补齐）。
  * 用法：node setup-dev.js [--check] [--strict] [--yes] [--offline] [--required-only]
  * 约束：--required-only 只装必装项（PR 质量车道用）；可选项 = 手动覆盖率 / 交叉检查，CI 另有覆盖或 skip-platform。
