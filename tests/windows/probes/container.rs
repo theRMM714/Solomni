@@ -19,8 +19,7 @@ fn spec_for(rw: &PathBuf) -> String {
 /// 同上，但显式给 `net`：`true` 授 internetClient，`false` 不授（断网）。
 fn spec_for_net(rw: &PathBuf, net: bool) -> String {
     // prepared = true：这些探针就是要验容器机制本身；ACL 授权由产品在真实会话里做。
-    // 每个夹具根独占一个容器身份与台账：并行用例共用同一 profile 时，同名 profile 的并发创建
-    // 会互相打断（一条 env-blocked、另一条启动失败后退回宿主执行），必须按夹具隔离。
+    // 每个夹具根独占容器身份与台账：并行用例共用同一 profile 时，同名 profile 的并发创建会互相打断。
     job_json_net_fixture(
         std::slice::from_ref(rw),
         &PathBuf::from("C:\\Windows\\System32"),
