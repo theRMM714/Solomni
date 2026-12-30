@@ -8,3 +8,7 @@ license = "Apache-2.0"
 description = "产品无关的 shell 库：解释器选择、脚本包装、宿主描述与一次性执行"
 
 [dependencies]
+
+[target.'cfg(windows)'.dependencies]
+# 读 IO_REPARSE_TAG_APPEXECLINK：应用执行别名要按重解析标签精确识别，属性启发式只作回退。
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem"] }

@@ -1,11 +1,16 @@
 //! 目的：产品无关的 shell 库——平台解释器选择、脚本包装、宿主描述与一次性执行。
-//! 管：`posix_command`、`pick_powershell` / `ExeFact` / `exe_fact` / `looks_like_app_exec_alias`、Windows 临时脚本 `write_script`、`host_shell_description`、`run`。
+//! 管：`posix_command`、`pick_powershell` / `pick_powershell_from_candidates` / `ExeFact` / `exe_fact` / `looks_like_app_exec_alias` / `pwsh_candidates`、Windows 临时脚本 `write_script`、`host_shell_description`、`run`。
 //! 不管：产品围栏、进程守门、工具面、参数契约与回执文案；这些由调用方与 `solomni-kernel` 负责。
 //! 联动：内核的平台 shell 后端调用本库；其它产品可直接使用本库的一次性执行或只取平台规则。
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as platform;
 
 /// 目的：POSIX 一次性 shell 命令——优先 bash，没有 bash 回退 sh；脚本经 stdin 传入，不拼进命令行。
 pub const POSIX_COMMAND: &str = r#"if command -v bash >/dev/null 2>&1; then SHELL=$(command -v bash); export SHELL; npm_config_script_shell="$SHELL"; export npm_config_script_shell; exec bash -c "$(cat)"; else SHELL=/bin/sh; export SHELL; npm_config_script_shell=/bin/sh; export npm_config_script_shell; exec sh -c "$(cat)"; fi"#;
@@ -32,6 +37,14 @@ pub fn looks_like_app_exec_alias(attributes: u32, is_symlink: bool, len: u64) ->
     attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 && !is_symlink && len == 0
 }
 
+/// 目的：应用执行别名（AppExecLink）的重解析标签（IO_REPARSE_TAG_APPEXECLINK）。
+pub const IO_REPARSE_TAG_APPEXECLINK: u32 = 0x8000_001B;
+
+/// 目的：这个重解析标签是不是应用执行别名。
+pub fn is_app_exec_link_tag(tag: u32) -> bool {
+    tag == IO_REPARSE_TAG_APPEXECLINK
+}
+
 /// 目的：把 PATH 上的候选路径分类为缺失 / 真身 / 应用执行别名。
 pub fn exe_fact(path: Option<&Path>) -> ExeFact {
     let Some(path) = path else {
@@ -43,15 +56,80 @@ pub fn exe_fact(path: Option<&Path>) -> ExeFact {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        if looks_like_app_exec_alias(
-            _meta.file_attributes(),
-            _meta.file_type().is_symlink(),
-            _meta.len(),
-        ) {
-            return ExeFact::AppAlias;
+        // 先按重解析标签精确判；读不到标签（打不开重解析点）才退回属性启发式。
+        match platform::reparse_tag(path) {
+            Some(tag) if is_app_exec_link_tag(tag) => return ExeFact::AppAlias,
+            Some(_) => {}
+            None => {
+                if looks_like_app_exec_alias(
+                    _meta.file_attributes(),
+                    _meta.file_type().is_symlink(),
+                    _meta.len(),
+                ) {
+                    return ExeFact::AppAlias;
+                }
+            }
         }
     }
     ExeFact::Real
+}
+
+/// 目的：PATH 上的一个 pwsh 候选——路径与事实分类（缺失不进入候选）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PwshCandidate {
+    /// 目的：候选可执行文件路径（PATH 原样，不跟随别名）。
+    pub path: PathBuf,
+    /// 目的：真身还是应用执行别名。
+    pub fact: ExeFact,
+}
+
+/// 目的：按 PATH 顺序列出 pwsh 候选（目录里 pwsh / pwsh.exe，存在即收，同一路径只收一次）。
+pub fn pwsh_candidates() -> Vec<PwshCandidate> {
+    std::env::var_os("PATH")
+        .map(|path| pwsh_candidates_in(&path))
+        .unwrap_or_default()
+}
+
+/// 目的：同 `pwsh_candidates`，PATH 由调用方给出（测试与容器 PATH 重排共用）。
+pub fn pwsh_candidates_in(path_var: &std::ffi::OsStr) -> Vec<PwshCandidate> {
+    let mut out: Vec<PwshCandidate> = Vec::new();
+    let mut seen: Vec<PathBuf> = Vec::new();
+    for dir in std::env::split_paths(path_var) {
+        for cand in [dir.join("pwsh"), dir.join("pwsh.exe")] {
+            if !cand.is_file() || seen.contains(&cand) {
+                continue;
+            }
+            seen.push(cand.clone());
+            let fact = exe_fact(Some(&cand));
+            out.push(PwshCandidate { path: cand, fact });
+        }
+    }
+    out
+}
+
+/// 目的：从候选里选这次能用的 pwsh：无沙箱档取第一个候选（别名可起），围栏档只取第一个真身。
+pub fn choose_pwsh(candidates: &[PwshCandidate], unfenced: bool) -> Option<&PwshCandidate> {
+    candidates.iter().find(|c| match c.fact {
+        ExeFact::Real => true,
+        ExeFact::AppAlias => unfenced,
+        ExeFact::Missing => false,
+    })
+}
+
+/// 目的：按候选列表选 shell 解释器：显式覆盖优先；否则围栏档有真身（或任何档有别名）才选 pwsh。
+pub fn pick_powershell_from_candidates(
+    override_program: Option<&'static str>,
+    candidates: &[PwshCandidate],
+    unfenced: bool,
+) -> &'static str {
+    if let Some(program) = override_program {
+        return program;
+    }
+    if choose_pwsh(candidates, unfenced).is_some() {
+        "pwsh"
+    } else {
+        "powershell"
+    }
 }
 
 /// 目的：选这次 shell 用哪个 PowerShell：显式覆盖优先；无沙箱档允许 pwsh 别名，围栏档只认真身。
@@ -162,6 +240,7 @@ pub fn powershell_invocation(program: &str, name: &str) -> String {
     )
 }
 
+#[cfg(not(windows))]
 fn find_exe(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path) {
@@ -199,8 +278,13 @@ fn probe_version(path: &Path, args: &[&str]) -> Option<String> {
 pub fn host_shell_description(unfenced: bool) -> String {
     #[cfg(windows)]
     {
-        let found = find_exe("pwsh");
-        let program = pick_powershell(None, exe_fact(found.as_deref()), unfenced);
+        let candidates = pwsh_candidates();
+        let chosen = choose_pwsh(&candidates, unfenced);
+        let program = if chosen.is_some() {
+            "pwsh"
+        } else {
+            "powershell"
+        };
         let args: Vec<String> = if program == "pwsh" {
             vec!["--version".to_string()]
         } else {
@@ -212,7 +296,10 @@ pub fn host_shell_description(unfenced: bool) -> String {
                 "$PSVersionTable.PSVersion.ToString()".to_string(),
             ]
         };
-        let version = std::process::Command::new(program)
+        let exe: &std::ffi::OsStr = chosen
+            .map(|c| c.path.as_os_str())
+            .unwrap_or_else(|| std::ffi::OsStr::new("powershell"));
+        let version = std::process::Command::new(exe)
             .args(&args)
             .stdin(std::process::Stdio::null())
             .output()
@@ -236,13 +323,23 @@ pub fn host_shell_description(unfenced: bool) -> String {
                     Some(line)
                 }
             });
-        match (program, version) {
+        let base = match (program, version) {
             ("pwsh", Some(v)) => format!("PowerShell {v}（pwsh；支持 `&&` / `||`）"),
             ("pwsh", None) => "PowerShell 7（pwsh；版本未探明；支持 `&&` / `||`）".to_string(),
             (_, Some(v)) => format!(
                 "Windows PowerShell {v}（powershell；不支持 `&&` / `||`，用 `;` 或 `if (...)`）"
             ),
             (_, None) => "Windows PowerShell（powershell；版本未探明；不支持 `&&` / `||`，用 `;` 或 `if (...)`）".to_string(),
+        };
+        // 围栏档只有别名时说明为什么回退：模型需要知道 5.1 不是机器没装 7，而是别名在容器里起不来。
+        let alias_only =
+            chosen.is_none() && !unfenced && candidates.iter().any(|c| c.fact == ExeFact::AppAlias);
+        if alias_only {
+            format!(
+                "{base}；围栏档未选中 pwsh：PATH 上只有 MSIX 应用执行别名（容器内无法启动），补齐项目内 PowerShell 7 后可用 pwsh"
+            )
+        } else {
+            base
         }
     }
     #[cfg(not(windows))]
@@ -378,7 +475,12 @@ fn spawn_windows(
 ) -> Result<(std::process::Child, Option<std::path::PathBuf>), String> {
     let (name, path) = write_script(req.cwd, req.script, "无法切换到 shell 脚本目录")
         .map_err(|e| e.to_string())?;
-    let program = pick_powershell(None, exe_fact(find_exe("pwsh").as_deref()), false);
+    let candidates = pwsh_candidates();
+    let program = if choose_pwsh(&candidates, true).is_some() {
+        "pwsh"
+    } else {
+        "powershell"
+    };
     let mut cmd = std::process::Command::new(program);
     cmd.args([
         "-NoLogo",
@@ -450,6 +552,54 @@ mod tests {
         assert!(!looks_like_app_exec_alias(0x20, false, 300 * 1024));
         assert!(looks_like_app_exec_alias(REPARSE | 0x20, false, 0));
         assert!(!looks_like_app_exec_alias(REPARSE, true, 0));
+    }
+
+    #[test]
+    fn app_exec_link_tag_is_recognized() {
+        assert!(is_app_exec_link_tag(IO_REPARSE_TAG_APPEXECLINK));
+        assert!(!is_app_exec_link_tag(0));
+        assert!(
+            !is_app_exec_link_tag(0xA000_000C),
+            "符号链接不是应用执行别名"
+        );
+    }
+
+    #[test]
+    fn fenced_pick_takes_first_real_pwsh_and_unfenced_takes_first_candidate() {
+        let alias = PwshCandidate {
+            path: PathBuf::from("alias/pwsh.exe"),
+            fact: ExeFact::AppAlias,
+        };
+        let real = PwshCandidate {
+            path: PathBuf::from("real/pwsh.exe"),
+            fact: ExeFact::Real,
+        };
+        let both = [alias.clone(), real.clone()];
+        assert_eq!(
+            pick_powershell_from_candidates(None, &both, false),
+            "pwsh",
+            "别名在前时围栏档仍要选到后面的真身"
+        );
+        assert_eq!(choose_pwsh(&both, false).map(|c| &c.path), Some(&real.path));
+        assert_eq!(
+            choose_pwsh(&both, true).map(|c| &c.path),
+            Some(&alias.path),
+            "无沙箱档按 PATH 顺序取第一个候选"
+        );
+        let only_alias = [alias];
+        assert_eq!(
+            pick_powershell_from_candidates(None, &only_alias, false),
+            "powershell",
+            "围栏档只有别名时回退 5.1"
+        );
+        assert_eq!(
+            pick_powershell_from_candidates(None, &only_alias, true),
+            "pwsh"
+        );
+        assert_eq!(
+            pick_powershell_from_candidates(Some("powershell"), &both, false),
+            "powershell"
+        );
     }
 
     #[test]
