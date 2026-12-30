@@ -111,7 +111,7 @@
 | `crates/kernel/src/kernel/detail/container/other.rs` | 没有容器面的平台的占位（macOS 与其余）：回环中继入口如实拒绝（`FENCE_FAILED`），不假装有容器 |
 | `crates/kernel/src/kernel/detail/container/relay.rs` | 回环中继的平台无关部分：帧协议、宿主侧按帧转发与 dial 前的端口校验、端口归属判据；平台只经 `HostFacts` 补宿主事实，中继命令行与端口串的写法也只这一处 |
 | `crates/kernel/src/kernel/detail/container/windows/relay.rs` | Windows 回环中继的两端：宿主侧建可继承匿名管道、容器身份下拉起中继；容器侧绑回环地址、起命令、按帧回传；帧协议与端口归属判据取 `crates/kernel/src/kernel/detail/container/relay.rs`，本文件只补 Windows 宿主事实与句柄继承 |
-| `crates/kernel/src/kernel/detail/container/windows/profile_lock.rs` | 容器 profile 的跨进程锁：锁键（profile 名大小写折叠后的 FNV-1a 64）、锁落点（本用户 Known Folder LOCALAPPDATA 下的 `Solomni/fence/locks`，不读被守门进程改写过的环境变量）、有界等待的取得与释放；创建与删除共用同一把锁 |
+| `crates/kernel/src/kernel/detail/container/windows/profile_lock.rs` | 容器 profile 的跨进程锁：锁键（profile 名大小写折叠后的 FNV-1a 64）、锁落点（进程令牌的用户 profile 目录下 `AppData/Local/Solomni/fence/locks`，不依赖被守门进程改写过的 `USERPROFILE` / `LOCALAPPDATA` 环境变量）、有界等待的取得与释放；创建与删除共用同一把锁 |
 | `crates/kernel/src/kernel/detail/container/windows.rs` | Windows 容器围栏的启动面：AppContainer 档案与 SID、本产品能力 SID、`net` 对应的 internetClient 能力、system shell 与 kill-on-close 作业对象、容器内启动零件（回环中继也复用） |
 | `crates/kernel/src/kernel/detail/launch.rs` | 命令启动形状（门面）：PATH / PATHEXT 解析、安装目录上溯、`shell_command` 与 `fence_env`；平台分支在 `crates/kernel/src/kernel/detail/launch/windows.rs` / `crates/kernel/src/kernel/detail/launch/unix.rs` |
 | `crates/kernel/src/kernel/detail/launch/windows.rs` | `launch` 的 Windows 后端：真身解析、重解析点判定、node 开关、程序名改写与 `cmd` shell |
