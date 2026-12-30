@@ -13,6 +13,8 @@ impl FakeServiceAdapter {
             envs: Mutex::new(Vec::new()),
             paths: Mutex::new(Vec::new()),
             roots: Mutex::new(Vec::new()),
+            policies: Mutex::new(Vec::new()),
+            fences: Mutex::new(Vec::new()),
         }
     }
     /// 目的：start 时收到的注入项（断言 secrets 注入用）。
@@ -65,6 +67,8 @@ impl crate::units::business::residents::ports::ServiceAdapter for FakeServiceAda
             crate::kernel::api::fence::Access::Read,
             crate::kernel::api::fence::Reach::Tree,
         ));
+        self.policies.lock().expect("锁").push(spec.policy);
+        self.fences.lock().expect("锁").push(spec.fence.clone());
         Ok((
             Box::new(FakeServiceInstance {
                 calls: Arc::clone(&self.calls),

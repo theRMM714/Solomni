@@ -30,9 +30,11 @@
 ## 一、当前能力与适配器约束
 
 - 生命周期动作 `control_resident`（只给 user）：start / stop / enable / disable。
-- 会话删除时按租约回收（`reap`）；失败态也按租约清掉。
+- 会话删除时按租约回收（`reap`）；失败态也按租约清掉。会话改配在按租约撤围栏授权之前也先 `reap`：活着的租约绑定服务不能在被抽掉 ACL 后继续跑。
 - 起服务时按 `secrets::resolve` 注入 env；回执经 `secrets::redact` 脱敏。
-- 起服务时的围栏与「人直接跑模块工具」同一条口径：模块根递归只读、私有区（`data/modules/<id>/userdata`）可写，并挂上本次实例的会话租约（`lease`）。
+- 起服务时的围栏：缺省 `permissions.run: fenced`——模块作用域固定授予（模块根递归只读、私有区 `data/modules/<id>/userdata` 可写且带模块数据能力 scope、运行包/工具链根只读、网络断），经 kernel 守门进程与三平台围栏（Linux Landlock+seccomp / macOS Seatbelt / Windows AppContainer+Job Object+ACL 台账）。`permissions.run: full` 是显式例外（不做 OS 围栏）；与 fs/net 互斥。
+- 常驻服务没有会话/工作区/调用方 agent 上下文：`fs.read: workspace` 与 `fs.*: agent` 在 `fenced` 服务启动时如实拒收并指出路（`run: full`）；`net: session` 在服务上等价于断网。
+- 租约是**授权归属与回收依据**：启动时传入的租约（空 = 进程级）决定 `reap` 回收谁；进程级实例另取一次性唯一围栏租约（`call_lease`）作为 Windows 容器身份与授权归属。停止、崩溃摘除与按租约回收都释放本容器授权（`FenceHost::release_call`）；Unix 上授权随进程树终止而消失。
 - 模块动作 `module.<id>.<service>.<op>` 转给 `ResidentOps::call`。
 - MCP stdio 适配器（`detail::McpAdapter`）：握手 / `tools/list` / `tools/call`；长驻会话走 kernel 的 `SessionHost`。
 - 父死子亡：`SessionHost::open` 走 `procs::guard` → `spawn` → `attach`（Linux `PR_SET_PDEATHSIG` / macOS `--proc-watchdog` / Windows 作业对象）；核心被强杀不留服务进程。守门进程登记进进程账（`purpose = resident`，归属 `resident/<模块>/<服务>`）：会话收掉时注销，挂不上父死子亡时如实记进账，孤儿由启动对账按身份收掉。机制见 [kernel 的「长驻子进程的账与回收」](../kernel/README.md)。

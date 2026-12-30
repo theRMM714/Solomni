@@ -23,7 +23,7 @@ pub use crate::units::business::sandbox::domain::exec::{
 pub use crate::units::business::sandbox::domain::facts::{PolicyDecl, SandboxFacts};
 #[allow(unused_imports)]
 pub use crate::units::business::sandbox::domain::fence::{
-    plan_for_call, plan_for_session, plan_standalone,
+    plan_for_call, plan_for_service, plan_for_session, plan_standalone,
 };
 #[allow(unused_imports)]
 pub use crate::units::business::sandbox::domain::guest::{GuestArch, GuestOs};

@@ -252,6 +252,15 @@ impl Permissions {
             .unwrap_or(false)
     }
 
+    /// 目的：这个模块要求触达调用方 agent 的私有沙箱（`fs.read` / `fs.write` 含 `agent`）。
+    /// 约束：常驻服务没有调用方 agent 上下文，`fenced` 服务启动时据此如实拒绝（`run: full` 是显式例外）。
+    pub fn touches_agent(&self) -> bool {
+        self.fs
+            .as_ref()
+            .map(|f| f.read.iter().any(|d| d == "agent") || f.write.iter().any(|d| d == "agent"))
+            .unwrap_or(false)
+    }
+
     /// 目的：这个模块要求断网（`net: off`）：只能收窄会话的网络档。
     pub fn net_off(&self) -> bool {
         self.net.as_deref() == Some("off")
@@ -306,17 +315,12 @@ pub fn check_services(m: &ModuleManifest) -> Result<(), String> {
     Ok(())
 }
 
-/// 目的：权限面声明的校验（纯逻辑；扫描模块时由适配层调用）：词表、互斥与"服务必须如实声明宿主权限"。
+/// 目的：权限面声明的校验（纯逻辑；扫描模块时由适配层调用）：词表与互斥。
 /// 约束：这里只判声明自洽；能不能满足由执行侧按声明解释——虚拟机档给不了宿主权限时拒收那次调用，
-///   不会静默按围栏跑（见 agentloop 的模块工具派发）。
+///   不会静默按围栏跑（见 agentloop 的模块工具派发）。常驻服务缺省与工具同档（fenced）：
+///   围栏边界与显式 `run: full` 的例外由 residents 执行时落实。
 pub fn check_permissions(m: &ModuleManifest) -> Result<(), String> {
     let Some(p) = &m.permissions else {
-        if !m.services.is_empty() {
-            return Err(format!(
-                "模块 {} 声明了常驻服务，必须在 permissions.run 写 full：服务进程以宿主权限运行，不能靠缺省蒙过去（见 MODULE_SPEC 的「权限」）",
-                m.id
-            ));
-        }
         return Ok(());
     };
     if let Some(run) = &p.run
@@ -378,13 +382,6 @@ pub fn check_permissions(m: &ModuleManifest) -> Result<(), String> {
                 net
             ));
         }
-    }
-    // 常驻服务本来就是宿主权限（residents 固定 unfenced）：声明必须如实写出来，界面与信任卡片才有东西可显示。
-    if !m.services.is_empty() && !p.runs_full() {
-        return Err(format!(
-            "模块 {} 声明了常驻服务，permissions.run 必须是 full：服务进程以宿主权限运行，写成 fenced 会让声明与事实不符（见 MODULE_SPEC 的「权限」）",
-            m.id
-        ));
     }
     Ok(())
 }

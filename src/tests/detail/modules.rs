@@ -138,7 +138,7 @@ fn fs_modules_validates_service_and_config_declarations() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// 权限面的语法校验：词表、run: full 与 fs/net 互斥、共享区不可写、常驻服务必须声明 full。
+/// 权限面的语法校验：词表、run: full 与 fs/net 互斥、共享区不可写；常驻服务不再强制 full（缺省 fenced）。
 /// 这些拒收都发生在扫描期：声明不成立时模块不进清单，而不是运行到一半才发现。
 #[test]
 fn fs_modules_validates_permission_declarations() {
@@ -198,10 +198,10 @@ fn fs_modules_validates_permission_declarations() {
         &format!("{}permissions:\n  net: always\n", head("badnet")),
     );
     put(
-        "svcwithoutfull",
+        "svcdefault",
         &format!(
             "{}services:\n  svc:\n    adapter: mcp\n    command: x\n",
-            head("svcwithoutfull")
+            head("svcdefault")
         ),
     );
     put(
@@ -233,9 +233,48 @@ fn fs_modules_validates_permission_declarations() {
         .collect();
     assert_eq!(
         ids,
-        vec!["fenced", "full"],
+        vec!["fenced", "full", "svcdefault", "svcfenced"],
         "只有合法声明进清单：{:?}",
         roster.rejected
+    );
+    assert!(
+        !roster.rejected.iter().any(|r| r.contains("svcdefault")),
+        "常驻服务缺省不再强制 full：{:?}",
+        roster.rejected
+    );
+    assert!(
+        !roster.rejected.iter().any(|r| r.contains("svcfenced")),
+        "常驻服务显式 fenced 要进清单：{:?}",
+        roster.rejected
+    );
+    let by_module = |id: &str| {
+        roster
+            .modules
+            .iter()
+            .find(|m| m.manifest.id == id)
+            .expect("模块进清单")
+    };
+    assert!(
+        by_module("svcdefault").manifest.permissions.is_none(),
+        "没写 permissions = 围栏档（缺省）"
+    );
+    assert!(
+        !by_module("svcfenced")
+            .manifest
+            .permissions
+            .as_ref()
+            .expect("声明存在")
+            .runs_full(),
+        "显式 fenced 服务就是围栏档"
+    );
+    assert!(
+        by_module("full")
+            .manifest
+            .permissions
+            .as_ref()
+            .expect("声明存在")
+            .runs_full(),
+        "full 仍可显式声明（宿主权限例外）"
     );
     let all = roster.rejected.join("\n");
     assert!(
@@ -266,16 +305,6 @@ fn fs_modules_validates_permission_declarations() {
     assert!(
         all.contains("always") && all.contains("session / off"),
         "网络档非法要拒收并列出词表：{}",
-        all
-    );
-    assert!(
-        all.contains("常驻服务") && all.contains("run: full"),
-        "有服务必须以宿主权限声明：{}",
-        all
-    );
-    assert!(
-        all.contains("permissions.run 必须是 full"),
-        "写了 fenced 但带服务也要拒收（声明与事实不能不符）：{}",
         all
     );
     assert!(
@@ -515,6 +544,7 @@ struct ReadyResident;
 impl crate::units::business::residents::api::ResidentOps for ReadyResident {
     fn services(&self) -> Result<Vec<crate::units::business::residents::api::ServiceView>, String> {
         Ok(vec![crate::units::business::residents::api::ServiceView {
+            run: "fenced".to_string(),
             module: "harvest".to_string(),
             name: "svc".to_string(),
             adapter: "fake".to_string(),
