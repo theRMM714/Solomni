@@ -1570,8 +1570,14 @@ function readToolchainDep(tool) {
   }
   if (!dep || !dep.install || !dep.probe || !dep.source || !dep.version || !dep.binsRaw) return null;
   const installRel = dep.install.replace(/\/+$/, "");
-  const bins = dep.binsRaw.split(",").map((s) => s.trim()).filter(Boolean);
-  if (!bins.length) return null;
+  const rawBins = dep.binsRaw.split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  if (!rawBins.length) return null;
+  const installParts = installRel.split("/");
+  // "." 表示安装根本身就是 bin 目录（与 Rust 侧 sync_toolchain_active 同口径）。
+  const bins = rawBins.map((b) => (b === "." ? installRel : installRel + "/" + b));
+  const binDirs = rawBins.map((b) => (b === "."
+    ? path.join(ROOT, ...installParts)
+    : path.join(ROOT, ...installParts, ...b.split("/"))));
   return {
     id: dep.id,
     tool: dep.tool || tool,
@@ -1586,9 +1592,9 @@ function readToolchainDep(tool) {
     probeRel: dep.probe,
     install: path.join(ROOT, ...dep.install.split("/")),
     probe: path.join(ROOT, ...dep.probe.split("/")),
-    bins: bins.map((b) => installRel + "/" + b),
-    binDirs: bins.map((b) => path.join(ROOT, ...installRel.split("/"), ...b.split("/"))),
-    binsJoined: bins.join(","),
+    bins,
+    binDirs,
+    binsJoined: rawBins.join(","),
   };
 }
 
@@ -1628,7 +1634,7 @@ function recordToolchainLedger(installed) {
 /** 目的：把磁盘在场的工具链全部合并登记进 active.json（在场判据同产品台账：bin 目录全部在场）。 */
 function registerInstalledToolchains() {
   const wanted = [];
-  for (const tool of ["python", "node", "cc"]) {
+  for (const tool of baseToolchainProfile()) {
     const dep = readToolchainDep(tool);
     if (!dep) continue;
     const ready = dep.binDirs.every((d) => {
@@ -1733,7 +1739,7 @@ function installRuntimeToolchain(dep) {
 async function ensureRuntimeToolchains(yes) {
   const missing = [];
   const installed = [];
-  for (const tool of ["python", "node"]) {
+  for (const tool of baseToolchainProfile().filter((t) => t !== "cc")) {
     const dep = readToolchainDep(tool);
     if (!dep) {
       log("dependencies.yaml 缺少当前平台的 toolchain." + tool + " 条目（" + TARGET_KEY + "）：跳过");
@@ -1776,7 +1782,7 @@ function status() {
       + (tc.missing.length ? "；缺 " + tc.missing.join("、") + "（node env.js setup 可补齐）" : ""));
     lines.push("project node: " + (tc.nodeBin || "(不在场)"));
   } else {
-    lines.push("toolchains: 未登记（node env.js setup 可补齐 python/node/cc）");
+    lines.push("toolchains: 未登记（node env.js setup 可补齐 " + baseToolchainProfile().join("/") + "）");
   }
   if (!r) {
     lines.push("resolved: (not found)");

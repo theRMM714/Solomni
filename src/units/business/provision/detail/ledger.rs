@@ -226,7 +226,15 @@ pub(crate) fn sync_toolchain_active(root: &Path, all: &[Dep]) -> Result<(), Stri
         let bins: Vec<String> = spec
             .bins
             .iter()
-            .map(|b| join_rel(&dep.install, b))
+            .map(|b| {
+                let b = b.trim();
+                // 空串或 "." 表示安装根本身就是 bin 目录（PowerShell 便携包把 pwsh.exe 放在根）。
+                if b.is_empty() || b == "." {
+                    dep.install.trim_end_matches('/').to_string()
+                } else {
+                    join_rel(&dep.install, b)
+                }
+            })
             .collect();
         let present = bins.iter().all(|b| under(root, b).is_dir());
         if present {

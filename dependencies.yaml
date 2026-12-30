@@ -72,6 +72,20 @@ deps:
       target: windows-x86_64
       bins: [bin]
     note: 本机档模块构建的 C/C++（MinGW-w64；Windows 不再另装一套，与链接 Rust 用的那份同一个安装目录）
+  - id: toolchain.pwsh.windows-x86_64
+    os: windows
+    arch: x86_64
+    kind: toolchain
+    install: .tools/toolchains/windows-x86_64/pwsh/7.7.1
+    probe: .tools/toolchains/windows-x86_64/pwsh/7.7.1/pwsh.exe
+    source: toolchain.pwsh.7.7.1.windows-x86_64
+    size_mb: 110
+    toolchain:
+      tool: pwsh
+      version: 7.7.1
+      target: windows-x86_64
+      bins: [.]
+    note: Windows 围栏 shell 的 PowerShell 7（官方 ZIP 便携包，解包即用；解压后约 296 MiB）
   - id: toolchain.python.linux-x86_64
     os: linux
     arch: x86_64
