@@ -88,8 +88,13 @@ function moduleCard(ctx, m, services, reload) {
     note.appendChild(revoke);
     meta.appendChild(note);
   }
-  // 安装页的披露：常驻服务不是会话子进程，跑起来就是宿主权限；声明了服务就要说清楚。
-  if ((m.services || []).length) meta.appendChild(noteLine('常驻服务以宿主权限运行（full-trust，不经会话围栏）'));
+  // 安装页的披露：按清单真实档位说明常驻服务的运行方式（缺省围栏；显式 run: full 才是宿主权限）。
+  if ((m.services || []).length) {
+    const full = !!(m.permissions && m.permissions.run === 'full');
+    meta.appendChild(noteLine(full
+      ? '常驻服务以宿主权限运行（run: full，不经围栏）'
+      : '常驻服务在围栏中运行（模块目录只读、私有区可写、默认断网）'));
+  }
   // 权限声明（话术来自核心的 Permissions::brief）：超出基线的要求在启用前看见。
   if (m.permissions_text) meta.appendChild(noteLine('权限声明：' + m.permissions_text));
   if (meta.children.length) card.appendChild(meta);
@@ -108,7 +113,8 @@ function moduleCard(ctx, m, services, reload) {
     name.className = 'mod-svc-name';
     name.textContent = s.name + (rt.adapter ? ' · ' + rt.adapter : '') +
       ' · ' + (rt.state || (s.enabled ? '未启动' : '已禁用')) +
-      (rt.sandbox === 'none' ? ' · 无沙箱（full-trust，宿主权限）' : '');
+      (rt.sandbox === 'none' ? ' · 无沙箱（full-trust，宿主权限）'
+        : rt.sandbox === 'fenced' ? ' · 围栏运行（fenced）' : '');
     row.appendChild(name);
     row.appendChild(switchButton({
       on: !!s.enabled,
@@ -140,7 +146,12 @@ function pendingCard(ctx, m, reload) {
   if (m.tools && m.tools.length) meta.appendChild(chipGroup(m.tools, { label: '工具', max: 6 }));
   if (m.services && m.services.length) meta.appendChild(chipGroup(m.services, { label: '服务', max: 6 }));
   const caps = [];
-  if (m.services && m.services.length) caps.push('服务以宿主权限运行（full-trust）');
+  if (m.services && m.services.length) {
+    const full = !!(m.permissions && m.permissions.run === 'full');
+    caps.push(full
+      ? '服务以宿主权限运行（run: full，不经围栏）'
+      : '服务在围栏中运行（模块目录只读、私有区可写、默认断网）');
+  }
   // 信任前最该看见的一条：模块自己声明要什么权限（宿主权限 / 读共享区 / 断网）。
   if (m.permissions_text) caps.push('权限：' + m.permissions_text);
   if (m.build && m.build.command) {

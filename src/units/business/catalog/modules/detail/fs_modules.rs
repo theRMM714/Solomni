@@ -130,7 +130,7 @@ fn scan_dir(
                     rejected.push(format!("{}: {}", dir_name, why));
                     continue;
                 }
-                // 权限面：词表、互斥（run: full 与 fs/net 不能并存）、"常驻服务必须以宿主权限声明"。
+                // 权限面：词表、互斥（run: full 与 fs/net 不能并存）与域词表校验；常驻服务缺省 fenced 的执行语义在 residents。
                 if let Err(why) =
                     crate::units::business::catalog::modules::api::check_permissions(&m)
                 {

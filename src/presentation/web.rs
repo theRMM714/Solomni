@@ -831,8 +831,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
             "state": s.state.label(),
             "reason": s.reason.clone(),
             "operations": s.operations.iter().map(|o| o.name.clone()).collect::<Vec<_>>(),
-            // 常驻服务是系统任务：固定无沙箱（full-trust，宿主权限），界面如实显示（与用户会话选的执行环境无关）。
-            "sandbox": "none",
+            // 运行档按清单真实权限面显示：fenced = 模块作用域围栏；none = 显式 run: full 宿主权限。
+            "sandbox": if s.run == "full" { "none" } else { "fenced" },
         })).collect::<Vec<_>>(),
         "rejected": roster.rejected,
         // 本机工具围栏的实际能力（如实显示，不假装）：哪些维度真的被强制了。
