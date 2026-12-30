@@ -2168,4 +2168,8 @@ impl WorkOps for BlockingWorkOps {
     ) -> Result<crate::units::business::versions::api::HistorySquashReport, String> {
         self.inner.work_history_squash(work, req)
     }
+
+    fn work_artifact_index(&self, sid: &str) -> Result<Vec<String>, String> {
+        self.inner.work_artifact_index(sid)
+    }
 }

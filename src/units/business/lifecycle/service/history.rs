@@ -281,6 +281,21 @@ impl Lifecycle {
         Ok((meta, content.folded_away().to_events()))
     }
 
+    /// 目的：只读一条会话的元信息（不读整份流水）——代理观察等调用线程查询用。
+    pub fn history_meta(&self, name: &str) -> Result<SessionMeta, String> {
+        self.history.meta(name)
+    }
+
+    /// 目的：一个会话工作根下的整棵子树 id（代理归档/恢复在调用线程枚举）。
+    pub fn history_subtree(&self, root: &str) -> Vec<String> {
+        subtree_of(self.history.as_ref(), root)
+    }
+
+    /// 目的：写回一条会话的元信息（代理归档/恢复在调用线程落盘；调用方先占住会话防生成插入）。
+    pub fn history_save_meta(&self, meta: &SessionMeta) -> Result<(), String> {
+        self.history.save_meta(meta)
+    }
+
     /// 目的：删除会话（含它的整棵子树）——**纯读盘的计划**（可在调用方线程算，不占核心）。
     /// 约束：口径见 docs/session/session-model.md 七——**子会话不允许单独删**（它由核心按节点派生，删父会话会一起删掉）；
     ///   **删父带子**按 meta.parent 收集整棵子树；移出内存等核心内存账在 [`delete_detach`]。

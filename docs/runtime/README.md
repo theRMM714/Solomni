@@ -36,6 +36,7 @@
 - 建会话 / 启用历史会话 / 改配 / 删会话的 guest 启停与慢步骤在调用方线程或后台线程上跑（起停对象在 `src/units/business/session_ops/service/guest_job.rs`）；失败不留半成品（占名与空工作区目录都不留），启用本身不跑模型。
 - 删除与墓碑续删的用例在 `lifecycle`（见 [../lifecycle/README.md](../lifecycle/README.md)），HTTP 立即回执；删除工作区逐棵树走同一条删除链（`Handle::delete_workspace_off_core`），核心线程只接内存账，不读盘、不删目录。
 - 工作台 IO：`Handle` 持 `session_ops` 暴露的 `AnchorOps` / `WorkOps` 可克隆句柄（`src/units/business/session_ops/service/work_ops.rs`）；生成收尾锚点在生成收尾线程，受控 work CLI、只读查询与人的写版本动作在调用线程。写版本动作的核心短段只做整棵子树的生成态校验与会话占位（占位期间拒绝开始生成），版本库 IO 结束即释放。
+- 代理观察与历史读取：`observe_session` 的元信息、转录行与产物索引在调用线程读，核心只回「在跑 / 待裁决」这一条短状态；`read_session_messages` 的流水回放、`HistoryOps::list` / `open` 也直接在调用线程读盘，不进核心命令队列。
 
 ## 二、三条护栏
 
