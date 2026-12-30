@@ -14,7 +14,7 @@ use crate::units::pure::registry_model::api::ToolMode;
 fn prepared(name: &str, guest_os: Option<GuestOs>, cwd_view: &str) -> (String, std::path::PathBuf) {
     let private = scratch(name).join("private");
     let mut script = "echo ok".to_string();
-    prepare(&private, cwd_view, guest_os, None, &mut script).expect("写 shell-only 前缀");
+    prepare(&private, cwd_view, guest_os, &mut script).expect("写 shell-only 前缀");
     assert!(private.join(".solomni").join("solomni.py").is_file());
     (script, private)
 }
@@ -94,8 +94,80 @@ fn host_keeps_host_path_prefix() {
         .into_owned();
     assert!(script.contains(&host_py), "本机档继续用宿主路径：{script}");
     assert!(!script.contains(view), "本机档不能误用视图路径：{script}");
+    if cfg!(windows) {
+        assert!(
+            script.starts_with("function global:solomni { python '"),
+            "Windows 本机档只能走 shim，不能再把 filetools 直通到宿主 exe：{script}"
+        );
+        assert!(!script.contains("if ($args.Count"), "{script}");
+    } else {
+        assert!(
+            script.starts_with("solomni() { python '"),
+            "POSIX 本机档只能走 shim，不能再把 filetools 直通到宿主 exe：{script}"
+        );
+        assert!(!script.contains("= \"filetools\" ]"), "{script}");
+    }
     assert!(script.ends_with("echo ok"));
     let _ = std::fs::remove_dir_all(private.parent().expect("私有根"));
+}
+
+#[test]
+fn shell_cli_gate_routes_filetools_but_not_shell() {
+    let mut tools = native_member("a1", Vec::new(), Default::default(), Default::default())
+        .tools
+        .expect("成员带工具环境");
+    let book = command_book().expect("命令簿可构建").clone();
+    let allowed = vec![String::from("filetools_read"), String::from("shell")];
+    tools.face.mode = ToolMode::ShellOnly;
+    tools.face.commands = book.clone();
+    tools.face.allowed = allowed.clone();
+    tools.face.catalog = catalog_of(&allowed, &tools.face.modules, &book);
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+
+    let out = answer(
+        &mut tools,
+        &serde_json::json!({ "argv": ["filetools", "read", "--help"] }),
+        &cancel,
+    );
+    assert_eq!(out["exit"], 0, "{out}");
+    let help = out["output"].as_str().unwrap_or_default();
+    assert!(
+        help.contains("solomni filetools read") && help.contains("参数契约"),
+        "filetools 动作应经 CLI 门给同一份帮助：{out}"
+    );
+
+    let out = answer(
+        &mut tools,
+        &serde_json::json!({ "argv": ["filetools", "--help"] }),
+        &cancel,
+    );
+    assert_eq!(out["exit"], 0, "{out}");
+    let group = out["output"].as_str().unwrap_or_default();
+    assert!(
+        group.contains("solomni filetools <动作>") && group.contains("read"),
+        "filetools 组级帮助应列出可用动作：{out}"
+    );
+
+    let out = answer(
+        &mut tools,
+        &serde_json::json!({ "argv": ["filetools"] }),
+        &cancel,
+    );
+    assert_eq!(out["exit"], 2, "{out}");
+
+    let out = answer(
+        &mut tools,
+        &serde_json::json!({ "argv": ["tool", "run", "shell"] }),
+        &cancel,
+    );
+    assert_eq!(out["exit"], 2, "shell 不能被 CLI 门当成命令执行：{out}");
+    assert!(
+        out["output"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("没有这个 solomni 命令"),
+        "{out}"
+    );
 }
 
 #[test]

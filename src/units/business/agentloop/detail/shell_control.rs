@@ -24,7 +24,6 @@ pub(crate) fn prepare(
     private: &Path,
     cwd_view: &str,
     guest_os: Option<GuestOs>,
-    host_exe: Option<&str>,
     script: &mut String,
 ) -> Result<(), String> {
     let dir = private.join(".solomni");
@@ -53,14 +52,14 @@ pub(crate) fn prepare(
         "solomni.py"
     );
     let prefix = match guest_os {
-        Some(GuestOs::Windows) => windows::prefix(&view_py, None),
+        Some(GuestOs::Windows) => windows::prefix(&view_py),
         Some(_) => unix::prefix(
             &view_py,
             Some(crate::units::business::vm::api::MINI_GUEST_PATH),
             "python3",
         ),
-        None if crate::kernel::api::platform::IS_WINDOWS => windows::prefix(&host_py, host_exe),
-        None => unix::prefix(&host_py, host_exe, "python"),
+        None if crate::kernel::api::platform::IS_WINDOWS => windows::prefix(&host_py),
+        None => unix::prefix(&host_py, None, "python"),
     };
     *script = format!("{}{}", prefix, script);
     Ok(())
@@ -191,9 +190,7 @@ fn cli_path_for(worker: &MemberTools, id: &str) -> String {
 fn cli_target(worker: &MemberTools, words: &[String]) -> Option<(String, usize)> {
     let mut best: Option<(String, usize)> = None;
     for id in &worker.face.allowed {
-        if crate::units::pure::tool_names::api::is_meta(id)
-            || worker.face.commands.boundary_of(id) == Some(solomni_cli::Boundary::FencedProcess)
-        {
+        if cli_gate_skips(worker, id) {
             continue;
         }
         let path = cli_path_for(worker, id);
@@ -357,9 +354,7 @@ fn cli_root_help() -> String {
 fn cli_schema_index(worker: &MemberTools) -> String {
     let mut commands = Vec::new();
     for id in &worker.face.allowed {
-        if crate::units::pure::tool_names::api::is_meta(id)
-            || worker.face.commands.boundary_of(id) == Some(solomni_cli::Boundary::FencedProcess)
-        {
+        if cli_gate_skips(worker, id) {
             continue;
         }
         let path = cli_path_for(worker, id);
@@ -378,6 +373,50 @@ fn cli_schema_index(worker: &MemberTools) -> String {
     }
     serde_json::to_string_pretty(&serde_json::json!({ "command": "solomni", "commands": commands }))
         .unwrap_or_default()
+}
+
+/// 目的：这条能力是否不进入 shell-only 的 CLI 门。
+/// 约束：元工具不投影成 CLI；`fenced_process` 里只有 filetools 可由 CLI 门经 `run_one` 交给
+///   `ExecKind::FileTools` 受围 helper，`shell` 不提供 CLI 入口（模型只用 shell 工具本身）。
+fn cli_gate_skips(worker: &MemberTools, id: &str) -> bool {
+    crate::units::pure::tool_names::api::is_meta(id)
+        || (worker.face.commands.boundary_of(id) == Some(solomni_cli::Boundary::FencedProcess)
+            && !id.starts_with("filetools_"))
+}
+
+/// 目的：`solomni filetools --help` 的组级帮助——列出本席可用的 filetools 动作。
+fn cli_filetools_help(worker: &MemberTools) -> String {
+    let mut out = String::from(
+        "用法：solomni filetools <动作> [参数…] [--help | --schema] [--json]\n  文件工具：读、列、搜、比较、写、改、补丁、删、移\n\n动作\n",
+    );
+    for id in &worker.face.allowed {
+        if !id.starts_with("filetools_") {
+            continue;
+        }
+        let path = cli_path_for(worker, id);
+        let action = path.strip_prefix("filetools ").unwrap_or(&path);
+        let summary = worker
+            .face
+            .catalog
+            .iter()
+            .find(|i| &i.id == id)
+            .map(|i| i.summary.clone())
+            .unwrap_or_else(|| {
+                worker
+                    .face
+                    .commands
+                    .commands()
+                    .iter()
+                    .find(|c| &c.name == id)
+                    .map(|c| c.brief.clone())
+                    .unwrap_or_default()
+            });
+        out.push_str(&format!("  {action:<20} {summary}\n"));
+    }
+    out.push_str(
+        "\n查看参数：solomni filetools <动作> --help\n契约：solomni filetools <动作> --schema\n",
+    );
+    out
 }
 
 fn normalize_relative_paths(worker: &MemberTools, args: &mut serde_json::Value) {
@@ -512,6 +551,39 @@ fn cli_answer(worker: &mut MemberTools, m: &CliMods, cancel: &AtomicBool) -> (bo
         return (
             false,
             "用法：solomni tool run <id> [参数…]；帮助用 solomni tool run --help，契约用 solomni tool run <id> --schema".to_string(),
+            2,
+        );
+    }
+    if m.rest.iter().map(String::as_str).eq(["filetools"]) {
+        if m.help {
+            return (true, cli_filetools_help(worker), 0);
+        }
+        if m.schema {
+            let mut commands = Vec::new();
+            for id in &worker.face.allowed {
+                if !id.starts_with("filetools_") {
+                    continue;
+                }
+                let path = cli_path_for(worker, id);
+                commands.push(serde_json::json!({
+                    "command": format!("solomni {path}"),
+                    "schema": format!("solomni {path} --schema"),
+                }));
+            }
+            return (
+                true,
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "command": "solomni filetools",
+                    "commands": commands,
+                }))
+                .unwrap_or_default(),
+                0,
+            );
+        }
+        return (
+            false,
+            "用法：solomni filetools <动作> [参数…]；动作清单用 solomni filetools --help"
+                .to_string(),
             2,
         );
     }

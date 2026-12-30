@@ -3,14 +3,9 @@
 //! 不管：何时选它（`detail::shell_control::prepare` 按实际执行目标的 OS 选）、队列与工具执行。
 //! 联动：`detail::shell_control::prepare` 调它。
 /// 目的：按 PowerShell 单引号规则引用 shim 路径，返回可直接拼在用户命令前的函数前缀。
-/// 参数：`exe` = 本机档的真实 solomni 可执行文件；给定时 `filetools` 子命令直通它（不经过产品 CLI 队列），其余仍走 shim。
-pub(crate) fn prefix(py: &str, exe: Option<&str>) -> String {
+/// 约束：本机档与 Windows guest 都只走 shim（guest 的 filetools 由 guest 侧 `solomni-mini` 统一接），
+///   不在此处直通宿主可执行文件。
+pub(crate) fn prefix(py: &str) -> String {
     let py = py.replace('\'', "''");
-    if let Some(exe) = exe {
-        let exe = exe.replace('\'', "''");
-        return format!(
-            "function global:solomni {{ if ($args.Count -gt 0 -and $args[0] -eq 'filetools') {{ & '{exe}' @args }} else {{ python '{py}' @args }} }}; "
-        );
-    }
     format!("function global:solomni {{ python '{py}' @args }}; ")
 }
