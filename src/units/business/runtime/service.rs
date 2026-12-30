@@ -9,6 +9,7 @@ use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::catalog::registry::api::{
     AgentToolView, AppSettings, LimitSettings, RegistryOps,
 };
+#[cfg(test)]
 use crate::units::business::conversation::session::api::subtree_of;
 use crate::units::business::proxy::api as d;
 
@@ -52,10 +53,11 @@ pub(crate) use self::bridge::ProxyBridge;
 use self::compact::{CompactChoice, CompactRuntime};
 /// 目的：核心本体（`core::Core`）：状态只在核心线程上被碰，测试装配点用它。
 pub(crate) use self::core::Core;
-/// 目的：回合状态本体（`turn_state` 的 `Turn`）：代理控制要问运行态。
-pub(crate) use self::core::Turn;
 /// 目的：核心手柄（`handle::Handle`）：`api` 与装配点只经它发命令。
 pub(crate) use self::handle::Handle;
+/// 目的：回合状态本体（`turn_state` 的 `Turn`）：测试里的代理控制要问运行态。
+#[cfg(test)]
+pub(crate) use crate::units::business::turn_state::api::Turn;
 
 /// 目的：动作：目录、授权、分发与执行。
 pub(crate) mod action;
