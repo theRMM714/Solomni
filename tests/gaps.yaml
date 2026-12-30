@@ -146,24 +146,3 @@
   accept: |
     L4 旅程覆盖开终端 / 跑命令 / 拖拽 / 重连；node run-tests.js（含 L4）全绿或如实 env-skip。
   blocked_by: 缺少 L4 驱动段实现
-
-- id: residents.tools-list-reapproval
-  scope: global
-  level: T3
-  why: |
-    常驻服务的工具定义不是安装时定死的：MCP 的 `notifications/tools/list_changed` 到达后，
-    `src/units/business/residents/service.rs` 直接把适配器交回的新操作清单换进运行态，下一次装配的工具面随之变化，
-    用户没有看到差异、也没有确认过新定义。模型会把工具名 / 说明当指令读，恶意或被替换的服务可以在用户不知情时新增或改写工具。
-    OWASP MCP 指南与 MCP 本地服务安全指南都把工具定义视为不可信输入：固定已批准定义，变化时重新提示。
-  how: |
-    1) residents 运行态记录首次发现（并已随服务启动被用户批准）的每个操作的完整定义与规范化哈希
-       （name / description / parameters），`tools/list_changed` 刷新时比对新旧定义；
-    2) 定义变化时把差异（新增 / 删除 / 改说明 / 改参数）推给用户裁决：保留旧清单（新增与变更工具调用被拒）或确认新版本；
-       没有可回答前端时 fail-closed（按旧清单继续 / 拒绝受影响操作），不静默采用；
-    3) 裁决与确认走现有统一裁决通道与信任/落盘归属（模块 + 服务），不另造机制；界面与文档如实说明；
-    4) 测试：脚本化服务端改定义，断言变更触发裁决、拒绝时旧定义仍可调用且新定义不生效、确认后采用新定义；
-       真机 MCP 旅程补一段。
-  accept: |
-    服务运行中工具定义变化不会静默生效：用户可见差异并决定接受或保留旧定义；拒绝 / 无人回答按旧清单 fail-closed；
-    `node run-tests.js` 全绿。
-  blocked_by: 缺少实现（按用户决定另立，不在本次常驻服务围栏改造内混做）
