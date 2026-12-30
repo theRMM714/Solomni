@@ -35,7 +35,7 @@
 - 生成 / 节点 / 压缩 / 代理的线程由队列手柄点火（线程名 `solomni-*`），入口在 `turn`（`src/units/business/runtime/service/handle.rs`）。
 - 建会话 / 启用历史会话 / 改配 / 删会话的 guest 启停与慢步骤在调用方线程或后台线程上跑（起停对象在 `src/units/business/session_ops/service/guest_job.rs`）；失败不留半成品（占名与空工作区目录都不留），启用本身不跑模型。
 - 删除与墓碑续删的用例在 `lifecycle`（见 [../lifecycle/README.md](../lifecycle/README.md)），HTTP 立即回执；删除工作区逐棵树走同一条删除链（`Handle::delete_workspace_off_core`），核心线程只接内存账，不读盘、不删目录。
-- 工作台 IO：`Handle` 持 `session_ops` 暴露的 `AnchorOps` / `WorkOps` 可克隆句柄（`src/units/business/session_ops/service/work_ops.rs`）；生成收尾锚点在生成收尾线程，受控 work CLI 与只读查询在调用线程，写工作台动作仍留在核心队列做生成态判定。
+- 工作台 IO：`Handle` 持 `session_ops` 暴露的 `AnchorOps` / `WorkOps` 可克隆句柄（`src/units/business/session_ops/service/work_ops.rs`）；生成收尾锚点在生成收尾线程，受控 work CLI、只读查询与人的写版本动作在调用线程。写版本动作的核心短段只做整棵子树的生成态校验与会话占位（占位期间拒绝开始生成），版本库 IO 结束即释放。
 
 ## 二、三条护栏
 

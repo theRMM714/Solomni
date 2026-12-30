@@ -93,7 +93,7 @@ presets:
 
 - **唯一命令目录是参数契约的唯一真相**：`各单元的 commands.yaml` 声明产品命令、动作、系统工具与编排命令；`agent: true` 或 `engine: true` 的条目投影 agent `ToolBook`，`cli` 路径投影 CLI，脚本与交互流按资源分组解析。模块工具与常驻服务操作动态并入同一目录，不另建第二套清单。
 - **执行一处**：`CommandOps::execute`（`src/units/business/runtime/service/action.rs`）完成参数校验 → 分发 → 审计；不再按 `Caller` 身份拒绝，也不存在 `HUMAN_ACTIONS` 名单或 `human` 参数标记。
-- **多个适配器**：CLI / TUI 把词表解析成 `CommandCall`；Web 用 `GET /api/commands` 与 `POST /api/commands/{id}`；Agent 工具循环按该会话的固定工具面调用，经 `CommandHandler` 在核心线程执行同一个 `CommandCall`。
+- **多个适配器**：CLI / TUI 把词表解析成 `CommandCall`；Web 用 `GET /api/commands` 与 `POST /api/commands/{id}`；Agent 工具循环按该会话的固定工具面调用，经 `CommandHandler` 在生成线程调用同一个 `CommandCall`（动作体在调用线程执行，只有需要改核心状态的部分经 `Handle` 进入核心队列）。
 - **工具面不靠全局开放清单**：哪些命令进入某会话的 Agent 工具面只看该会话的 agent 工具面快照、工作台策略 `tools()`、该 agent 的模块工具与 `ServiceSpec.injected_tools`。登记处、密钥、安装与系统维护等动作不在任何 agent 工具面或模块工具表里，因此不进 Agent 工具面；人仍可调用。
 - **结果形态**：`CommandResult` 保留 `Done(payload)` / `Advanced(事件头)` / `Replayed(events)`；审计分账（呈现侧进运行日志，模型侧进可回放转录工具行）。
 - **登记处与密钥动作**：登记处、密钥与设置类动作在统一命令目录里；`api_key` 只进登记处。它们不在任何 agent 工具面或模块工具表里，因此不进 Agent 工具面，人仍可调用。

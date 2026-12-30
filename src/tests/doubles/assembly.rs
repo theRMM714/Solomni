@@ -742,6 +742,15 @@ pub(crate) fn core_with_anchor_ops(
     core
 }
 
+/// 目的：测试专用：替换核心的工作台 IO 执行面，验证人的写版本动作不在核心命令队列上跑。
+pub(crate) fn core_with_work_ops(
+    mut core: Core,
+    work_ops: Arc<dyn crate::units::business::session_ops::api::WorkOps>,
+) -> Core {
+    core.work_ops = work_ops;
+    core
+}
+
 /// 目的：真实文件系统承载 work 的网关装配——消息锚点、fork 与投喂需要真实 work 实例的用例用它。
 pub(crate) fn core_with_gateway_fs(
     modules: Vec<Module>,
