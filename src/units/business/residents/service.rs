@@ -4,6 +4,8 @@
 //!   启停开关（归 modules：用户覆盖 ?? 作者默认）；本单元只按有效值跑。
 //! 联动：api 见 `api.rs`，端口见 `ports.rs`；由 `main.rs` 装配。
 
+use crate::kernel::api::fence::{FencePlan, FenceRunPolicy, NetPolicy};
+use crate::kernel::ports::{FenceHost, Log};
 use crate::units::business::catalog::modules::api::{Module, Modules, Roster, ServiceDecl};
 use crate::units::business::catalog::packages::api as pkgs;
 use crate::units::business::catalog::secrets::api::SecretOps;
@@ -24,7 +26,12 @@ struct Running {
     instance: Box<dyn ServiceInstance>,
     operations: Vec<Operation>,
     adapter: String,
+    /// 目的：实例的**归属租约**（启动时传入；空 = 进程级，按会话回收不碰它），不是围栏生效租约。
     lease: String,
+    /// 目的：这个实例的围栏（停止/崩溃时按它释放本容器授权）；只对 `fenced` 档生效。
+    fence: FencePlan,
+    /// 目的：是否经 OS 围栏（`permissions.run: fenced`）。`full` 档不释放任何围栏授权。
+    fenced: bool,
 }
 
 /// 目的：常驻服务单元——持适配器注册表与运行态，按统一 API 答话。
@@ -43,6 +50,10 @@ pub struct ResidentsService {
         Arc<dyn pkgs::Packages + Send + Sync>,
         Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
     )>,
+    /// 目的：围栏授权释放端口（停止 / 崩溃时撤本容器 SID 的 ACE 与 profile）；只由组合根注入。
+    fence: Arc<dyn FenceHost + Send + Sync>,
+    /// 目的：运行日志（围栏释放失败等事实写这里）。
+    log: Arc<dyn Log + Send + Sync>,
 }
 
 impl ResidentsService {
@@ -51,6 +62,7 @@ impl ResidentsService {
         adapters: Vec<Arc<dyn ServiceAdapter + Send + Sync>>,
         modules: Arc<dyn Modules + Send + Sync>,
         secrets: Arc<dyn SecretOps + Send + Sync>,
+        fence: Arc<dyn FenceHost + Send + Sync>,
     ) -> ResidentsService {
         let mut map = BTreeMap::new();
         for a in adapters {
@@ -63,7 +75,28 @@ impl ResidentsService {
             running: Mutex::new(BTreeMap::new()),
             failed: Mutex::new(BTreeMap::new()),
             host: None,
+            fence,
+            log: Arc::new(crate::kernel::ports::NoopLog),
         }
+    }
+
+    /// 目的：组合根注入运行日志；未注入时走 `NoopLog`。
+    pub fn with_log(mut self, log: Arc<dyn Log + Send + Sync>) -> ResidentsService {
+        self.log = log;
+        self
+    }
+
+    /// 目的：释放一个 `fenced` 实例的围栏授权（只撤本容器 SID 的 ACE/profile，不动同租约其它调用）。
+    fn release_instance(&self, run: &Running) -> Result<(), String> {
+        if !run.fenced {
+            return Ok(());
+        }
+        self.fence.release_call(&run.fence).inspect_err(|e| {
+            self.log.warn(
+                "residents::fence",
+                &format!("常驻服务围栏授权释放未完成（{}）：{}", run.fence.tag, e),
+            );
+        })
     }
 
     /// 目的：组合根注入本机档运行包面（包库 + 宿主探测）；服务起进程时按宿主目标取 PATH/只读根。
@@ -107,6 +140,18 @@ impl ResidentOps for ResidentsService {
         let running = self.running.lock().expect("锁");
         let mut out = Vec::new();
         for m in &roster.modules {
+            // 运行档来自清单权限面（缺省 = fenced）；界面与信任卡片据此如实展示。
+            let run = if m
+                .manifest
+                .permissions
+                .as_ref()
+                .map(|p| p.runs_full())
+                .unwrap_or(false)
+            {
+                "full"
+            } else {
+                "fenced"
+            };
             for (name, decl) in &m.manifest.services {
                 let k = key(&m.manifest.id, name);
                 let mut reason = String::new();
@@ -145,6 +190,7 @@ impl ResidentOps for ResidentsService {
                     state,
                     operations,
                     reason,
+                    run: run.to_string(),
                 });
             }
         }
@@ -171,16 +217,46 @@ impl ResidentOps for ResidentsService {
                 self.adapter_ids()
             )
         })?;
+        // 权限档：缺省 fenced（模块作用域固定围栏）；显式 run: full 是宿主权限例外。
+        let declared_full = m
+            .manifest
+            .permissions
+            .as_ref()
+            .map(|p| p.runs_full())
+            .unwrap_or(false);
+        if !declared_full && let Some(perms) = &m.manifest.permissions {
+            // 常驻服务没有会话 / 工作区 / 调用方 agent 上下文：这些域在 fenced 服务上给不了，如实拒绝不静默忽略。
+            if perms.reads_workspace() {
+                return Err(format!(
+                    "模块 {} 的常驻服务 {} 声明了 permissions.fs.read: workspace：常驻服务没有工作区上下文，fenced 档给不了；需要读共享区请显式写 permissions.run: full",
+                    module, name
+                ));
+            }
+            if perms.touches_agent() {
+                return Err(format!(
+                    "模块 {} 的常驻服务 {} 声明了 permissions.fs 的 agent 域：常驻服务没有调用方 agent 沙箱，fenced 档给不了；需要访问调用方沙箱请显式写 permissions.run: full",
+                    module, name
+                ));
+            }
+        }
         // 该模块已配置的隐秘字段：只经环境变量注入该服务进程（值不进命令行）。
         let env = self.secrets.resolve(module)?;
-        // 服务围栏：与"人直接跑模块工具"同一条口径（模块根递归只读 + userdata 可写），并挂上会话租约。
-        let mut fence = crate::units::business::sandbox::api::plan_standalone(
+        // 服务围栏：模块作用域固定授予（模块目录只读 + userdata 可写），默认断网；无常驻服务的会话/工作区上下文。
+        let mut fence = crate::units::business::sandbox::api::plan_for_service(
             &m.root,
             m.private.as_deref(),
-            None,
+            module,
         );
-        fence.net = crate::kernel::api::fence::NetPolicy::Off;
-        fence.lease = lease.to_string();
+        // 租约语义：归属租约（启动时传入；空 = 进程级）用于按会话回收；围栏生效租约对进程级实例取一次性唯一租约。
+        let owner_lease = lease.to_string();
+        fence.lease = if declared_full {
+            owner_lease.clone()
+        } else if owner_lease.is_empty() {
+            crate::kernel::api::fence::call_lease(&format!("resident/{}/{}", module, name))
+        } else {
+            owner_lease.clone()
+        };
+        fence.net = NetPolicy::Off;
         fence.tag = format!("resident/{}/{}", module, name);
         // 本机档的运行包：与模块工具同一把尺子（HostProbe 提供事实，packages 给计划）。
         let (path, roots) = if let Some((packages, probe)) = &self.host {
@@ -207,6 +283,23 @@ impl ResidentOps for ResidentsService {
             (None, Vec::new())
         };
         fence.extend_read_tree(roots);
+        let policy = if declared_full {
+            // 显式宿主权限例外：不做任何 OS 围栏。
+            FenceRunPolicy {
+                unfenced: true,
+                ..Default::default()
+            }
+        } else {
+            // 对齐会话本机围栏：要求的每一项都必须真装上，机制不可用就起不来（fail-closed）。
+            FenceRunPolicy {
+                require_fs: true,
+                require_net: true,
+                require_tree: true,
+                require_env: true,
+                allow_degraded: false,
+                unfenced: false,
+            }
+        };
         let spec = LaunchSpec {
             module: module.to_string(),
             name: name.to_string(),
@@ -215,12 +308,8 @@ impl ResidentOps for ResidentsService {
             options: decl.options.clone(),
             env,
             path,
-            fence,
-            // 常驻服务是系统任务：固定「无沙箱」，与用户会话所选的执行环境无关。
-            policy: crate::kernel::api::fence::FenceRunPolicy {
-                unfenced: true,
-                ..Default::default()
-            },
+            fence: fence.clone(),
+            policy,
         };
         let (instance, operations) = adapter.start(&spec)?;
         // 重新启动清掉上一次的失败态。
@@ -231,7 +320,9 @@ impl ResidentOps for ResidentsService {
                 instance,
                 operations: operations.clone(),
                 adapter: decl.adapter.clone(),
-                lease: lease.to_string(),
+                lease: owner_lease,
+                fence,
+                fenced: !declared_full,
             },
         );
         Ok(operations)
@@ -240,8 +331,10 @@ impl ResidentOps for ResidentsService {
     fn stop(&self, module: &str, name: &str) -> Result<(), String> {
         let k = key(module, name);
         self.failed.lock().expect("锁").remove(&k);
-        if let Some(mut run) = self.running.lock().expect("锁").remove(&k) {
+        let removed = self.running.lock().expect("锁").remove(&k);
+        if let Some(mut run) = removed {
             run.instance.stop();
+            self.release_instance(&run)?;
         }
         Ok(())
     }
@@ -314,16 +407,17 @@ impl ResidentOps for ResidentsService {
             // 崩溃检测：进程已结束就如实标失败，并从运行态摘除（再调用要重新启动）。
             (receipt, run.instance.is_alive(), run.lease.clone())
         };
-        if !alive {
-            if let Some(mut dead) = running.remove(&k) {
-                dead.instance.stop();
-            }
+        let dead = if !alive { running.remove(&k) } else { None };
+        drop(running);
+        if let Some(mut dead) = dead {
+            dead.instance.stop();
+            // 崩溃摘除同样要释放本实例的围栏授权；失败只记日志（残留由启动对账兜底）。
+            let _ = self.release_instance(&dead);
             self.failed
                 .lock()
                 .expect("锁")
                 .insert(k.clone(), ("服务进程已结束".to_string(), lease));
         }
-        drop(running);
         // 回执出口按该模块的已知值脱敏（尽力而为；编码 / 变形挡不住，如实写在文档里）。
         let output = self.secrets.redact(module, &receipt.output)?;
         Ok(Receipt {
@@ -333,15 +427,22 @@ impl ResidentOps for ResidentsService {
     }
 
     fn reap(&self, lease: &str) -> Result<(), String> {
-        let mut running = self.running.lock().expect("锁");
-        let keys: Vec<String> = running
-            .iter()
-            .filter(|(_, r)| r.lease == lease)
-            .map(|(k, _)| k.clone())
-            .collect();
-        for k in keys {
-            if let Some(mut run) = running.remove(&k) {
-                run.instance.stop();
+        let runs: Vec<Running> = {
+            let mut running = self.running.lock().expect("锁");
+            let keys: Vec<String> = running
+                .iter()
+                .filter(|(_, r)| r.lease == lease)
+                .map(|(k, _)| k.clone())
+                .collect();
+            keys.into_iter()
+                .filter_map(|k| running.remove(&k))
+                .collect()
+        };
+        let mut errors = Vec::new();
+        for mut run in runs {
+            run.instance.stop();
+            if let Err(e) = self.release_instance(&run) {
+                errors.push(e);
             }
         }
         // 失败态也按租约回收：会话没了，它的失败记录不该留到下一次会话。
@@ -349,6 +450,10 @@ impl ResidentOps for ResidentsService {
             .lock()
             .expect("锁")
             .retain(|_, (_, lease_of)| lease_of != lease);
-        Ok(())
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("；"))
+        }
     }
 }

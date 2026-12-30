@@ -85,7 +85,30 @@ pub fn plan_for_session(sb: &Bench, net: NetPolicy) -> FencePlan {
     plan
 }
 
-/// 目的：**无会话**（人直接跑一个模块工具 / 常驻服务）的围栏——模块源码递归只读 + 它的私有区可写。
+/// 目的：为**常驻服务**派生模块作用域围栏——模块源码递归只读 + 私有区可写（带模块数据能力 scope）。
+/// 参数：`module_root` = 模块源码根；`private` = 私有区根（`data/modules/<id>/userdata`）；`module_id` = 模块 id。
+/// 约束：常驻服务没有会话 / 工作区 / 调用方 agent 上下文：不授共享区与 agent 沙箱，网络恒为 Off；
+///   模块目录走按容器 SID 的只读授予（不是机器级可信基座），随实例授权生命周期回收。
+///   私有区既是 home 也带 `data_scope`（Windows 按每模块数据能力收口），与 `plan_for_call` 的模块口径一致。
+pub fn plan_for_service(module_root: &Path, private: Option<&Path>, module_id: &str) -> FencePlan {
+    let home = private.map(Path::to_path_buf).unwrap_or_default();
+    let mut plan = FencePlan {
+        tag: String::new(),
+        lease: String::new(),
+        home,
+        cwd: module_root.to_path_buf(),
+        net: NetPolicy::Off,
+        grants: vec![Grant::read_tree(module_root)],
+    };
+    if let Some(private) = private {
+        plan.grants
+            .push(Grant::write_tree(private).with_data_scope(module_id));
+    }
+    plan.normalize();
+    plan
+}
+
+/// 目的：**无会话**（人直接跑一个模块工具）的围栏——模块源码递归只读 + 它的私有区可写。
 /// 参数：`module_root` = 模块源码根（`modules/<id>`）；`private` = 私有区根
 ///   （`data/modules/<id>/userdata`，由 `content` 单元给）；`work_root` = 替代 HOME 的工作根。
 /// 约束：这是模块自身进程的口径；agent 的沙箱对模块目录（含私有区）只读。

@@ -569,7 +569,19 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    /// 约束：改配会按租约撤掉旧围栏授权，租约绑定的常驻服务必须先停（下一次需要时按新配置重新拉起）；
+    ///   否则活着的服务会在 ACL 被撤后继续跑、读写被拒。
     pub(crate) fn commit_edit(&mut self, prepared: PreparedEdit) -> Result<(), String> {
+        let mut leases = vec![prepared.sid.clone()];
+        leases.extend(prepared.new_children.iter().map(|c| c.name.clone()));
+        for lease in leases {
+            if let Err(e) = self.residents.reap(&lease) {
+                self.log.warn(
+                    "runtime::edit_session",
+                    &format!("改配前回收常驻服务租约未完成（{}）：{}", lease, e),
+                );
+            }
+        }
         self.session_ops.commit_edit(&mut self.turn, prepared)
     }
 

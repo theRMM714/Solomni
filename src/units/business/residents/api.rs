@@ -58,6 +58,8 @@ pub struct ServiceView {
     pub operations: Vec<Operation>,
     /// 目的：不可用时的如实原因（未知适配器 / 缺声明等）；可用时为空串。
     pub reason: String,
+    /// 目的：运行档——`fenced`（经模块作用域本机围栏）或 `full`（显式宿主权限）。
+    pub run: String,
 }
 
 /// 目的：常驻服务的**唯一管理 API**——整个项目只从这里调用。

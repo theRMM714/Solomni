@@ -366,11 +366,13 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
                 ],
                 Arc::clone(&modules),
                 Arc::clone(&secrets),
+                Arc::clone(&fence_host),
             )
             .with_host_runtime(
                 Arc::clone(&packages),
                 Arc::new(crate::kernel::detail::HostProbeAdapter),
-            ),
+            )
+            .with_log(Arc::clone(&log)),
         );
 
     // 依赖补齐面先建出来：runtime 的核心（选虚拟根要读清单）与呈现层（setup 路由）各持同一份。

@@ -109,27 +109,28 @@ modules/<模块 id>/
 | `operations` | 映射 | 否 | 空 | 服务操作的静态声明：操作名 → `{ desc, parameters? }`；`desc` 必写，`parameters` 是该操作的 JSON Schema，原样给模型 |
 - `adapter` 与 `command` 必写（空 = 拒收）。`operations` 的每个操作带 `desc`；空操作名 / 空说明 = 拒收。
 - **操作静态进面**：`operations` 里声明的操作不论服务当前是停用 / 未启动 / 启动失败都会进入工具面；工具面只回答「有没有这个工具」，调用时服务没就绪由回执如实拒绝。服务 Ready 后，工具面以适配器发现的实际操作为准。
-- 服务进程以宿主权限运行（`full-trust`，不经会话围栏），清单必须用 `permissions.run: full` 如实声明：声明了 `services` 却没写 = 扫描期拒收（见「五、权限」；样本见 `modules/mcp-toolbox/module.yaml`）。
-- 安装第三方模块时把这一点展示给用户，不暗示它被沙箱隔离。
+- 常驻服务默认与模块工具同档（`permissions.run` 缺省 = `fenced`）：服务进程经本机围栏起，固定授予为模块目录只读、自己的私有区可写、运行包/工具链只读，网络断；要宿主权限或联网必须显式写 `run: full`（见「五、权限」；样本见 `modules/mcp-toolbox/module.yaml`）。
+- 安装第三方模块时按清单真实档位展示服务运行方式（围栏 / 宿主权限），不暗示 `fenced` 服务能被宿主代码绕开边界。
 - 核心只校验语法，不解释适配器名与 `options`；注册表匹配在常驻服务能力。
 - 模块停用（`module.yaml` 的 `enabled`）⇒ 它的服务一律有效地停用。
 
 ## 五、权限（`permissions`）
 | 字段 | 类型 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- | --- |
-| `run` | 字符串 | 否 | `fenced` | `fenced` = 经会话围栏；`full` = 宿主权限，不经围栏、不写容器 SID |
+| `run` | 字符串 | 否 | `fenced` | `fenced` = 经围栏（会话内走会话围栏；常驻服务走模块作用域固定围栏）；`full` = 宿主权限，不经围栏、不写容器 SID |
 | `fs.read` | 字符串数组 | 否 | `[]` | 额外要读的域：`module` / `agent` / `workspace` |
 | `fs.write` | 字符串数组 | 否 | `[]` | 额外要写的域：`agent` / `module`；`workspace` 一律拒收 |
 | `net` | 字符串 | 否 | `session` | `session` = 随会话；`off` = 断网（只能收窄） |
 - 缺省什么都不用写：不写 `permissions` = 围栏档、网络随会话、只有基线可达范围。
 - 声明只**如实说明**要求，既不替模块争取更多，也不收窄基线：写 `fs.read: [module]` 不会让它失去写自己私有区的能力。
-- 基线可达范围：模块目录递归只读、自己的私有区（`data/modules/<id>/userdata`）可写、共享区不可达、PATH 上的解释器可用（见「结构」）。
+- 基线可达范围：模块目录递归只读、自己的私有区（`data/modules/<id>/userdata`）可写、共享区不可达、PATH 上的解释器与运行包可用（见「结构」）。
+- 常驻服务的可达范围同样是基线：它没有会话 / 工作区上下文，因此 `fs.read: workspace` 与 `fs.*: agent` 在 `fenced` 服务上没有对象——启动时如实拒收并指出路（显式 `run: full`）；`net` 在服务上恒为断网（`session` 等价于 `off`）。
 - `run: full` 与 `fs` / `net` 互斥（同时写 = 拒收）：宿主权限之下没有路径域，也没有可收的网络边界。
 - `run: full` 的落地：那个模块的工具调用直接以宿主权限起子进程——不 prepare 围栏、不写容器 SID。虚拟机档给不了宿主权限，调用如实拒收并指向本机执行环境，不静默降级成「围栏里跑」。
-- `services` 非空 ⇒ 必须写 `run: full`：常驻服务本来就以宿主权限运行，声明必须与事实一致（漏写 = 扫描期拒收；样本见 `modules/mcp-toolbox/module.yaml`）。
-- `fs.read: workspace` = 共享区只读：只在那一个模块的调用里授一次；写共享区仍走 `work_commit` / `work_push`。
+- 常驻服务同一份权限面：缺省 `fenced`（不写 `permissions` 也是围栏档）；`run: full` 只是显式例外（宿主权限，需用户信任时可见）。
+- `fs.read: workspace` = 共享区只读：只在会话内模块工具的那一次调用里授一次；写共享区仍走 `work_commit` / `work_push`。
 - `net: off` 只作用于声明它的那个模块的调用：会话放行网络时，它的那次调用照样断网。
-- 校验在扫描期：词表外的值、重复项、互斥冲突、写 `workspace`、有服务却写 `fenced` 都拒收并说明原因。
+- 校验在扫描期：词表外的值、重复项、互斥冲突、写 `workspace` 都拒收并说明原因；服务的 `fs.*: agent` / `fs.read: workspace` 在启动期按「无常驻服务上下文」拒绝（见上）。
 
 ## 六、配置（`config`）
 模块可以声明一份**由用户经设置填写、由核心保存**的配置；Web / CLI 按声明渲染表单，值按字段分两条存储。
@@ -226,6 +227,7 @@ tools:
   build:
     command: build/indexer build
 permissions:
+  # 常驻服务缺省是 fenced（模块目录只读、私有区可写、断网）；要宿主权限或联网才显式写 run: full（与 fs/net 互斥）。
   run: full
 services:
   fs:

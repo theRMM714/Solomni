@@ -275,14 +275,17 @@ pub(crate) fn secrets(
     )
 }
 
-/// 目的：常驻服务入站面的装配：适配器注册表 + 模块清单 + 隐秘字段面；生命周期与协议全在该单元内。
-/// 约束：协议适配器只由组合根构造（核心不认识任何协议）；网络开关与运行包事实由调用方用它的 `with_*` 补。
+/// 目的：常驻服务入站面的装配：适配器注册表 + 模块清单 + 隐秘字段面 + 围栏释放端口；生命周期与协议全在该单元内。
+/// 约束：协议适配器与围栏端口只由组合根构造（核心不认识任何协议）；网络开关与运行包事实由调用方用它的 `with_*` 补。
 pub(crate) fn residents(
     adapters: Vec<Arc<dyn crate::units::business::residents::ports::ServiceAdapter + Send + Sync>>,
     modules: Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync>,
     secrets: Arc<dyn crate::units::business::catalog::secrets::api::SecretOps + Send + Sync>,
+    fence: Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
 ) -> crate::units::business::residents::service::ResidentsService {
-    crate::units::business::residents::service::ResidentsService::new(adapters, modules, secrets)
+    crate::units::business::residents::service::ResidentsService::new(
+        adapters, modules, secrets, fence,
+    )
 }
 
 /// 目的：托管终端入站面的装配：进程台账 + PTY 会话管理；生命周期在该单元内。

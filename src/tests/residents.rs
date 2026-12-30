@@ -4,7 +4,9 @@
 //! 联动：src/units/business/residents/api.rs；装配见 src/entry/assembly.rs。
 
 use super::prelude::*;
-use crate::units::business::catalog::modules::api::{OperationDecl, ServiceDecl};
+use crate::units::business::catalog::modules::api::{
+    FsPerms, OperationDecl, Permissions, ServiceDecl,
+};
 use crate::units::business::residents::api::{ResidentOps, ServiceState, ServiceView};
 
 /// 目的：一个带两个常驻服务（回显 / 一调就死）与一个未知适配器服务、一个停用服务的模块。
@@ -45,7 +47,27 @@ fn demo_modules() -> Vec<Module> {
         .services
         .insert("off".to_string(), svc("fake", "tools/off", false));
     m.manifest.config = Some(secret_config("token", "DEMO_TOKEN", "演示令牌"));
+    m.private = Some(abs(&["data", "modules", "demo", "userdata"]));
     vec![m]
+}
+
+/// 目的：一个只声明一条服务的最小模块（权限面与私有区由用例指定）。
+fn service_module(id: &str, permissions: Option<Permissions>) -> Module {
+    let mut m = module_of(id);
+    m.private = Some(abs(&["data", "modules", id, "userdata"]));
+    m.manifest.permissions = permissions;
+    m.manifest.services.insert(
+        "echo".to_string(),
+        ServiceDecl {
+            adapter: "fake".to_string(),
+            command: "tools/echo".to_string(),
+            desc: String::new(),
+            enabled: true,
+            options: Default::default(),
+            operations: Default::default(),
+        },
+    );
+    m
 }
 
 /// 目的：装好的一组入站面：常驻服务 + 值面 + 可观察的假适配器。
@@ -53,11 +75,16 @@ struct Harness {
     residents: Arc<dyn ResidentOps + Send + Sync>,
     fake: Arc<FakeServiceAdapter>,
     secrets: Arc<dyn crate::units::business::catalog::secrets::api::SecretOps + Send + Sync>,
+    fence: Arc<RecordingFence>,
 }
 
 fn harness() -> Harness {
+    harness_of(demo_modules())
+}
+
+fn harness_of(mods: Vec<Module>) -> Harness {
     let fake = Arc::new(FakeServiceAdapter::new());
-    let modules = test_modules(Arc::new(VecSource(demo_modules())));
+    let modules = test_modules(Arc::new(VecSource(mods)));
     let secrets = crate::entry::assembly::secrets_with(
         Arc::clone(&modules),
         Arc::new(InMemorySecretStore::new()),
@@ -65,6 +92,7 @@ fn harness() -> Harness {
     .expect("装隐秘字段入站面");
     let dying: Arc<dyn crate::units::business::residents::ports::ServiceAdapter + Send + Sync> =
         Arc::new(DyingServiceAdapter);
+    let fence = Arc::new(RecordingFence::new());
     let residents = crate::entry::assembly::residents(
         vec![
             Arc::clone(&fake)
@@ -73,11 +101,13 @@ fn harness() -> Harness {
         ],
         modules,
         Arc::clone(&secrets),
+        Arc::clone(&fence) as Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
     );
     Harness {
         residents: Arc::new(residents),
         fake,
         secrets,
+        fence,
     }
 }
 
@@ -266,4 +296,221 @@ pub(crate) fn stopped_services_still_carry_static_operations_into_faces() {
     let ready = view(&h, "echo");
     assert_eq!(ready.state, ServiceState::Ready);
     assert_eq!(ready.operations.len(), 1, "就绪后仍有同一个操作");
+}
+
+/// 目的：常驻服务缺省 fenced：模块目录只读、私有区可写（带模块数据能力 scope）、默认断网、严格围栏策略。
+#[test]
+pub(crate) fn fenced_service_derives_module_scoped_fence_and_strict_policy() {
+    let h = harness();
+    h.residents.start("demo", "echo", "L1").expect("启动");
+    let fences = h.fake.fences.lock().expect("锁");
+    let fence = fences.last().expect("记录到围栏");
+    let private = abs(&["data", "modules", "demo", "userdata"]);
+    assert_eq!(fence.lease, "L1", "会话租约进入围栏");
+    assert_eq!(fence.tag, "resident/demo/echo");
+    assert_eq!(fence.cwd, abs(&["demo"]));
+    assert_eq!(fence.home, private);
+    assert_eq!(
+        fence.net,
+        crate::kernel::api::fence::NetPolicy::Off,
+        "fenced 服务默认断网"
+    );
+    assert!(
+        fence.grants.iter().any(|g| {
+            g.access == crate::kernel::api::fence::Access::Read
+                && g.reach == crate::kernel::api::fence::Reach::Tree
+                && g.path == abs(&["demo"])
+        }),
+        "模块目录要作为只读子树授予：{:?}",
+        fence.grants
+    );
+    assert!(
+        fence.grants.iter().any(|g| {
+            g.access == crate::kernel::api::fence::Access::Write
+                && g.path == private
+                && g.data_scope.as_deref() == Some("demo")
+        }),
+        "私有区要可写且带模块数据能力 scope：{:?}",
+        fence.grants
+    );
+    let policies = h.fake.policies.lock().expect("锁");
+    let policy = policies.last().expect("记录到策略");
+    assert!(policy.require_fs, "文件系统围栏必须装上");
+    assert!(policy.require_net, "断网围栏必须装上");
+    assert!(policy.require_tree, "进程树要收住");
+    assert!(policy.require_env, "环境白名单要生效");
+    assert!(!policy.allow_degraded, "围栏装不上不许降级");
+    assert!(!policy.unfenced, "不是无围栏执行");
+}
+
+/// 目的：显式 permissions.run: full 仍是宿主权限例外：不做 OS 围栏，停止也不释放围栏授权。
+#[test]
+pub(crate) fn full_service_keeps_explicit_unfenced_policy_without_release() {
+    let full = Some(Permissions {
+        run: Some("full".to_string()),
+        fs: None,
+        net: None,
+    });
+    let h = harness_of(vec![service_module("fullmod", full)]);
+    h.residents.start("fullmod", "echo", "L1").expect("启动");
+    let policies = h.fake.policies.lock().expect("锁");
+    let policy = policies.last().expect("记录到策略");
+    assert!(policy.unfenced, "full = 显式无围栏执行");
+    drop(policies);
+    h.residents.stop("fullmod", "echo").expect("停止");
+    assert!(
+        h.fence.released.lock().expect("锁").is_empty(),
+        "full 档没有围栏授权可撤"
+    );
+}
+
+/// 目的：进程级 fenced 服务拿一次性唯一实例租约；会话回收不碰它，停止时按实例租约释放本容器授权。
+#[test]
+pub(crate) fn process_level_fenced_service_uses_instance_lease_and_releases_on_stop() {
+    let h = harness_of(vec![service_module("svc", None)]);
+    h.residents.start("svc", "echo", "").expect("启动");
+    let lease = {
+        let fences = h.fake.fences.lock().expect("锁");
+        fences.last().expect("记录到围栏").lease.clone()
+    };
+    assert!(
+        lease.starts_with("resident/svc/echo#call-"),
+        "进程级实例要有可回收的唯一租约：{}",
+        lease
+    );
+    h.residents.reap("L1").expect("回收别的租约");
+    let view = h
+        .residents
+        .services()
+        .expect("服务清单")
+        .into_iter()
+        .find(|v| v.module == "svc")
+        .expect("服务视图");
+    assert_eq!(view.state, ServiceState::Ready, "进程级实例不被会话回收");
+    assert_eq!(view.run, "fenced");
+    h.residents.stop("svc", "echo").expect("停止");
+    assert_eq!(
+        h.fence.released.lock().expect("锁").as_slice(),
+        &["resident/svc/echo".to_string()],
+        "停止要释放本实例容器授权"
+    );
+    assert_eq!(
+        h.fence.leases.lock().expect("锁").as_slice(),
+        &[lease],
+        "释放要带实例的生效租约"
+    );
+}
+
+/// 目的：fenced 服务的围栏授权在停止、崩溃摘除与按租约回收三条路径上都释放；崩溃仍如实标失败。
+#[test]
+pub(crate) fn fenced_service_releases_fence_on_stop_crash_and_reap() {
+    let h = harness();
+    h.residents.start("demo", "echo", "L1").expect("启动");
+    h.residents.stop("demo", "echo").expect("停止");
+    assert_eq!(
+        h.fence.released.lock().expect("锁").as_slice(),
+        &["resident/demo/echo".to_string()]
+    );
+
+    let h2 = harness();
+    h2.residents.start("demo", "boom", "L2").expect("启动");
+    let receipt = h2
+        .residents
+        .call("demo", "boom", "boom", &serde_json::json!({}))
+        .expect("调用有回执");
+    assert!(!receipt.ok);
+    assert_eq!(
+        h2.fence.released.lock().expect("锁").as_slice(),
+        &["resident/demo/boom".to_string()],
+        "崩溃摘除要释放围栏授权"
+    );
+
+    let h3 = harness();
+    h3.residents.start("demo", "echo", "L3").expect("启动");
+    h3.residents.reap("L3").expect("回收");
+    assert_eq!(
+        h3.fence.released.lock().expect("锁").as_slice(),
+        &["resident/demo/echo".to_string()],
+        "按租约回收要释放围栏授权"
+    );
+    assert_eq!(view(&h3, "echo").state, ServiceState::Stopped);
+}
+
+/// 目的：fenced 服务没有会话/工作区/调用方 agent 上下文：声明这些域时启动如实拒绝，不静默忽略也不拉起进程。
+#[test]
+pub(crate) fn fenced_service_refuses_workspace_and_agent_domains_at_start() {
+    let cases = [
+        (
+            "ws",
+            FsPerms {
+                read: vec!["workspace".to_string()],
+                write: Vec::new(),
+            },
+        ),
+        (
+            "agentr",
+            FsPerms {
+                read: vec!["agent".to_string()],
+                write: Vec::new(),
+            },
+        ),
+        (
+            "agentw",
+            FsPerms {
+                read: Vec::new(),
+                write: vec!["agent".to_string()],
+            },
+        ),
+    ];
+    for (id, fs) in cases {
+        let h = harness_of(vec![service_module(
+            id,
+            Some(Permissions {
+                run: None,
+                fs: Some(fs),
+                net: None,
+            }),
+        )]);
+        let e = h
+            .residents
+            .start(id, "echo", "L1")
+            .expect_err("fenced 服务给不了这些域");
+        assert!(e.contains("run: full"), "拒绝要给出路：{}", e);
+        assert!(
+            e.contains("workspace") || e.contains("agent"),
+            "拒绝要指出是哪一项域：{}",
+            e
+        );
+        assert!(
+            h.fake.fences.lock().expect("锁").is_empty(),
+            "拒绝时不拉起进程"
+        );
+    }
+}
+
+/// 目的：服务视图按清单真实档位报告 fenced / full（界面与信任卡片的数据源）。
+#[test]
+pub(crate) fn service_view_reports_run_mode_from_manifest() {
+    let h = harness_of(vec![
+        service_module("fencedmod", None),
+        service_module(
+            "fullmod",
+            Some(Permissions {
+                run: Some("full".to_string()),
+                fs: None,
+                net: None,
+            }),
+        ),
+    ]);
+    let views = h.residents.services().expect("服务清单");
+    let of = |id: &str| {
+        views
+            .iter()
+            .find(|v| v.module == id)
+            .expect("服务视图")
+            .run
+            .clone()
+    };
+    assert_eq!(of("fencedmod"), "fenced");
+    assert_eq!(of("fullmod"), "full");
 }
