@@ -67,9 +67,6 @@ pub struct Core {
 #[cfg(test)]
 pub(crate) use crate::units::business::turn_state::api::Session;
 
-/// 目的：回合状态本体（`turn_state` 的 `Turn`）：准入、派发闸、重建与代理由这里转调。
-pub(crate) use crate::units::business::turn_state::api::Turn;
-
 impl Core {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
