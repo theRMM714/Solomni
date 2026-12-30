@@ -131,6 +131,7 @@ impl SessionOpsService {
     ) -> SessionOpsService {
         let works = Arc::new(WorkOpsService::new(
             Arc::clone(&history),
+            Arc::clone(&workspace),
             Arc::clone(&versions),
             Arc::clone(&bench_policies),
             Arc::clone(&log),

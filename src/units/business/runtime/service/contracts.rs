@@ -405,12 +405,13 @@ impl RegistryOps for Handle {
 
 impl crate::units::business::turn_state::api::HistoryOps for Handle {
     fn list(&self) -> Result<Vec<HistoryView>, String> {
-        self.call(|core| Ok(core.lifecycle.history_list()))
+        // 读盘在调用线程：历史列表不占核心命令队列。
+        Ok(self.lifecycle.history_list())
     }
 
     fn open(&self, name: &str) -> Result<(SessionMeta, Vec<serde_json::Value>), String> {
-        let name = name.to_string();
-        self.call(move |core| core.lifecycle.history_open(&name))
+        // 读盘在调用线程：历史回放不占核心命令队列。
+        self.lifecycle.history_open(name)
     }
 
     fn delete(&self, name: &str) -> Result<bool, String> {

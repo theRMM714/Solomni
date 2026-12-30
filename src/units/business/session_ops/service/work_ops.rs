@@ -13,6 +13,7 @@ use crate::units::pure::permission::api::SharedScope;
 /// 目的：工作台 IO 的实现：与 `SessionOpsService` 共享同一批入站面，不另建状态。
 pub(crate) struct WorkOpsService {
     history: Arc<dyn History + Send + Sync>,
+    workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
     versions: Arc<dyn dw::Versions + Send + Sync>,
     bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
     log: Arc<dyn Log + Send + Sync>,
@@ -22,12 +23,14 @@ impl WorkOpsService {
     /// 目的：组合根专用：取会话历史、版本、工作台策略与日志的同一批入站面。
     pub(crate) fn new(
         history: Arc<dyn History + Send + Sync>,
+        workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
         versions: Arc<dyn dw::Versions + Send + Sync>,
         bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
         log: Arc<dyn Log + Send + Sync>,
     ) -> WorkOpsService {
         WorkOpsService {
             history,
+            workspace,
             versions,
             bench_policies,
             log,
@@ -309,6 +312,27 @@ impl WorkOpsService {
     ) -> Result<crate::units::business::versions::api::HistorySquashReport, String> {
         self.versions.work_history_squash(work, req)
     }
+
+    /// 目的：一个会话可引用的产物相对路径索引（共享区 `work/` 与各 agent 沙箱；只读）——
+    ///   供代理观察在调用线程直接算，不把目录清单读盘放进核心闭包。
+    pub(crate) fn work_artifact_index(&self, sid: &str) -> Result<Vec<String>, String> {
+        let (meta, _) = self
+            .history
+            .load(sid)
+            .map_err(|_| format!("无此会话：{}", sid))?;
+        let names: Vec<String> = meta.agents.iter().map(|a| a.name.clone()).collect();
+        let work = work_root(self.history.as_ref(), sid)?;
+        let files = self.workspace.files(&meta.workspace.id, &work, &names)?;
+        let mut out: Vec<String> = files.work.iter().map(|p| format!("work/{p}")).collect();
+        for a in &meta.agents {
+            if let Some(list) = files.agents.get(&a.name) {
+                for p in list {
+                    out.push(format!("{}/{p}", a.name));
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 impl AnchorOps for WorkOpsService {
@@ -445,5 +469,9 @@ impl WorkOps for WorkOpsService {
         req: &crate::units::business::versions::api::HistorySquashRequest,
     ) -> Result<crate::units::business::versions::api::HistorySquashReport, String> {
         WorkOpsService::work_history_squash(self, work, req)
+    }
+
+    fn work_artifact_index(&self, sid: &str) -> Result<Vec<String>, String> {
+        WorkOpsService::work_artifact_index(self, sid)
     }
 }

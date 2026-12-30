@@ -137,11 +137,32 @@ impl Handle {
                 }
             },
             d::ControlAction::Archive | d::ControlAction::Restore => {
-                let st = self.call({
-                    let s = sid.to_string();
-                    move |core| core.proxy_control(&s, action)
-                })?;
-                st.state
+                // meta 读写与子树枚举在调用线程；核心只做生成态占位（占位期间拒绝开始生成）。
+                let sids = self.lifecycle.history_subtree(sid);
+                let _hold = self.hold_work_write(sids)?;
+                match action {
+                    d::ControlAction::Archive => {
+                        for s in self.lifecycle.history_subtree(sid) {
+                            let mut m = self.lifecycle.history_meta(&s)?;
+                            if m.run != RunState::Archived {
+                                m.run = RunState::Archived;
+                                self.lifecycle.history_save_meta(&m)?;
+                            }
+                        }
+                        "archived".to_string()
+                    }
+                    d::ControlAction::Restore => {
+                        for s in self.lifecycle.history_subtree(sid) {
+                            let mut m = self.lifecycle.history_meta(&s)?;
+                            if m.run != RunState::Active {
+                                m.run = RunState::Active;
+                                self.lifecycle.history_save_meta(&m)?;
+                            }
+                        }
+                        "active".to_string()
+                    }
+                    _ => unreachable!("只处理归档 / 恢复"),
+                }
             }
         };
         if action != d::ControlAction::Continue {

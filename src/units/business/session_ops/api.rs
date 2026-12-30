@@ -582,6 +582,8 @@ pub trait WorkOps: Send + Sync {
         work: &str,
         req: &crate::units::business::versions::api::HistorySquashRequest,
     ) -> Result<crate::units::business::versions::api::HistorySquashReport, String>;
+    /// 目的：一个会话可引用的产物相对路径索引（只读，调用线程执行）。
+    fn work_artifact_index(&self, sid: &str) -> Result<Vec<String>, String>;
 }
 
 /// 目的：会话树的一行（只读投影；不含转录正文）。

@@ -14,44 +14,6 @@ fn tool_mode_str(m: crate::units::pure::registry_model::api::ToolMode) -> String
 }
 
 impl Core {
-    /// 一个会话的转录行（回放口径）：观察计数与消息倒查共用，避免两处各解析一遍。
-    fn proxy_lines(
-        &self,
-        sid: &str,
-    ) -> Result<Vec<crate::units::business::transcript::api::LineView>, String> {
-        let (_, events) = self.lifecycle.history_open(sid)?;
-        let mut out = Vec::new();
-        for ev in &events {
-            if ev.get("type").and_then(|t| t.as_str()) != Some("transcript") {
-                continue;
-            }
-            let Some(arr) = ev.get("lines").and_then(|l| l.as_array()) else {
-                continue;
-            };
-            for l in arr {
-                if let Ok(v) = serde_json::from_value::<
-                    crate::units::business::transcript::api::LineView,
-                >(l.clone())
-                {
-                    out.push(v);
-                }
-            }
-        }
-        Ok(out)
-    }
-
-    /// 产物索引：共享区与各 agent 沙箱里的**相对路径**（不泄漏真实私有路径）。
-    fn proxy_artifacts(&self, sid: &str) -> Result<(Vec<String>, usize), String> {
-        let files = self.files_view(sid)?;
-        let mut out: Vec<String> = files.work.iter().map(|p| format!("work/{}", p)).collect();
-        for a in &files.agents {
-            for p in &a.files {
-                out.push(format!("{}/{}", a.name, p));
-            }
-        }
-        Ok(d::cap_artifacts(out))
-    }
-
     /// 目的：代理工具：只读清单（agent / 模块 / 模型），只回公开事实，不碰密钥与私有路径。
     pub fn proxy_catalog(&self, scope: d::CatalogScope) -> Result<d::Catalog, String> {
         let agents = if scope.covers_agents() {
@@ -92,108 +54,13 @@ impl Core {
         })
     }
 
-    /// 目的：代理工具：观察（元信息；**不回消息正文**）。
-    pub fn proxy_observe(
-        &self,
-        sid: &str,
-        view: d::ObserveView,
-        since: Option<&str>,
-    ) -> Result<d::Snapshot, String> {
-        // 存在性与运行态都取 meta（**不回放流水**）；"此刻在不在跑"再看会话中心。
-        let meta = self
-            .history
-            .meta(sid)
-            .map_err(|_| format!("无此会话：{}", sid))?;
-        let list = self.lifecycle.history_list();
-        let sv = self.session_views(&list).into_iter().find(|v| v.sid == sid);
-        let state = match meta.run {
-            RunState::Active => match &sv {
-                Some(v) if v.running => "running",
-                Some(v) if v.done => "done",
-                _ => "idle",
-            }
-            .to_string(),
-            // 运行态（持久事实）优先：它比"此刻在不在跑"更能说明这条会话为什么不往前走。
-            other => other.as_str().to_string(),
-        };
-        let want = |w: d::ObserveView| view == d::ObserveView::Full || view == w;
-        let pending = if want(d::ObserveView::Pending) {
-            sv.as_ref()
-                .and_then(|v| v.pending.clone())
-                .map(|p| vec![p.to_string()])
-        } else {
-            None
-        };
-        let (artifacts, artifacts_total) = if want(d::ObserveView::Artifacts) {
-            let (list, total) = self.proxy_artifacts(sid)?;
-            (Some(list), Some(total))
-        } else {
-            (None, None)
-        };
-        let message_count = Some(self.proxy_lines(sid)?.len());
-        // 游标 = 消息条数。`since` 只用来给"自上次以来新增几条"这个增量信号；
-        // 回执其余部分是当前事实的**幂等快照**（调用方不因此漏读，也不因此重复读）。
-        let new_messages = match (
-            since.and_then(|s| s.trim().parse::<usize>().ok()),
-            message_count,
-        ) {
-            (Some(prev), Some(now)) => Some(now.saturating_sub(prev)),
-            _ => None,
-        };
-        Ok(d::Snapshot {
-            session: sid.to_string(),
-            state: state.to_string(),
-            agent: meta
-                .agents
-                .first()
-                .map(|a| a.name.clone())
-                .unwrap_or_default(),
-            parent: meta.parent.clone(),
-            pending,
-            artifacts,
-            artifacts_total,
-            message_count,
-            cursor: message_count.map(|n| n.to_string()),
-            new_messages,
-        })
-    }
-
-    /// 目的：代理工具：消息倒查（0 = 最新一条，按新→旧）。
-    pub fn proxy_messages(
-        &self,
-        sid: &str,
-        from: usize,
-        count: usize,
-    ) -> Result<d::MessagesPage, String> {
-        let lines = self.proxy_lines(sid)?;
-        let total = lines.len();
-        let mut out = Vec::new();
-        let mut i = from;
-        while i < total && out.len() < count {
-            let l = &lines[total - 1 - i];
-            out.push(d::MessageLine {
-                id: l.id,
-                speaker: l.speaker.clone(),
-                verb: l.verb.clone(),
-                kind: l.kind.clone(),
-                text: l.line.clone(),
-            });
-            i += 1;
-        }
-        let next = if i < total { Some(i) } else { None };
-        Ok(d::MessagesPage {
-            session: sid.to_string(),
-            messages: out,
-            next,
-        })
-    }
-
     /// 目的：代理工具：控制里的**归档与恢复**（只做运行态的状态转移，不启动也不停止生成——
     ///  停止 / 继续要 JobRegistry 与唤醒，只有句柄拿得到，见 `ProxyBridge::control`）。
     ///  可回放记录也由句柄那一侧写（它才推得到事件台）。
     ///  - archive：整棵子树收起。子树里还有在生成的就拒绝（先 stop / interrupt），不留半个状态；
     ///  - restore：整棵子树里归档的翻回 Active，**不唤醒**（恢复归档只是让它重新可用）；
     ///  - interrupt / stop / continue：级联停与解冻唤醒由句柄承担，不进这条。
+    #[cfg(test)]
     pub fn proxy_control(
         &self,
         sid: &str,
@@ -274,6 +141,191 @@ impl Core {
     }
 }
 
+/// 目的：从一条会话的流水事件里取转录行（回放口径）。
+fn transcript_lines(
+    events: &[serde_json::Value],
+) -> Vec<crate::units::business::transcript::api::LineView> {
+    let mut out = Vec::new();
+    for ev in events {
+        if ev.get("type").and_then(|t| t.as_str()) != Some("transcript") {
+            continue;
+        }
+        let Some(arr) = ev.get("lines").and_then(|l| l.as_array()) else {
+            continue;
+        };
+        for l in arr {
+            if let Ok(v) = serde_json::from_value::<crate::units::business::transcript::api::LineView>(
+                l.clone(),
+            ) {
+                out.push(v);
+            }
+        }
+    }
+    out
+}
+
+/// 目的：在调用线程读一条会话的转录行（代理观察与消息倒查共用；不占核心队列）。
+fn proxy_lines_from(
+    handle: &Handle,
+    sid: &str,
+) -> Result<Vec<crate::units::business::transcript::api::LineView>, String> {
+    let (_, events) = handle.lifecycle.history_open(sid)?;
+    Ok(transcript_lines(&events))
+}
+
+/// 目的：代理观察的调用线程实现：历史/产物索引在调用线程读，核心只回一条短动态状态（在跑 / 待裁决）。
+fn proxy_observe_snapshot(
+    handle: &Handle,
+    sid: &str,
+    view: d::ObserveView,
+    since: Option<&str>,
+) -> Result<d::Snapshot, String> {
+    let meta = handle
+        .lifecycle
+        .history_meta(sid)
+        .map_err(|_| format!("无此会话：{}", sid))?;
+    let lines = proxy_lines_from(handle, sid)?;
+    let sid_on_core = sid.to_string();
+    let (running, pending) = handle.call(move |core| {
+        let running = core.turn.is_running(&sid_on_core);
+        let pending = core
+            .turn
+            .desk()
+            .peek_gate(&sid_on_core)
+            .and_then(|d| d.json());
+        Ok((running, pending))
+    })?;
+    let state = match meta.run {
+        RunState::Active => if running { "running" } else { "idle" }.to_string(),
+        other => other.as_str().to_string(),
+    };
+    let want = |w: d::ObserveView| view == d::ObserveView::Full || view == w;
+    let pending = if want(d::ObserveView::Pending) {
+        pending.map(|p| vec![p.to_string()])
+    } else {
+        None
+    };
+    let (artifacts, artifacts_total) = if want(d::ObserveView::Artifacts) {
+        let (list, total) = d::cap_artifacts(handle.work_ops.work_artifact_index(sid)?);
+        (Some(list), Some(total))
+    } else {
+        (None, None)
+    };
+    let message_count = Some(lines.len());
+    // 游标 = 消息条数。`since` 只用来给"自上次以来新增几条"这个增量信号；
+    // 回执其余部分是当前事实的**幂等快照**（调用方不因此漏读，也不因此重复读）。
+    let new_messages = match (
+        since.and_then(|s| s.trim().parse::<usize>().ok()),
+        message_count,
+    ) {
+        (Some(prev), Some(now)) => Some(now.saturating_sub(prev)),
+        _ => None,
+    };
+    Ok(d::Snapshot {
+        session: sid.to_string(),
+        state,
+        agent: meta
+            .agents
+            .first()
+            .map(|a| a.name.clone())
+            .unwrap_or_default(),
+        parent: meta.parent.clone(),
+        pending,
+        artifacts,
+        artifacts_total,
+        message_count,
+        cursor: message_count.map(|n| n.to_string()),
+        new_messages,
+    })
+}
+
+/// 目的：代理消息倒查的调用线程实现（0 = 最新一条，按新→旧）。
+fn proxy_messages_page(
+    handle: &Handle,
+    sid: &str,
+    from: usize,
+    count: usize,
+) -> Result<d::MessagesPage, String> {
+    let lines = proxy_lines_from(handle, sid)?;
+    let total = lines.len();
+    let mut out = Vec::new();
+    let mut i = from;
+    while i < total && out.len() < count {
+        let l = &lines[total - 1 - i];
+        out.push(d::MessageLine {
+            id: l.id,
+            speaker: l.speaker.clone(),
+            verb: l.verb.clone(),
+            kind: l.kind.clone(),
+            text: l.line.clone(),
+        });
+        i += 1;
+    }
+    let next = if i < total { Some(i) } else { None };
+    Ok(d::MessagesPage {
+        session: sid.to_string(),
+        messages: out,
+        next,
+    })
+}
+/// 目的：测试专用的核心侧观察入口（契约用例直接从核心读，不走队列）。
+#[cfg(test)]
+impl Core {
+    pub fn proxy_observe(
+        &self,
+        sid: &str,
+        view: d::ObserveView,
+        since: Option<&str>,
+    ) -> Result<d::Snapshot, String> {
+        let meta = self
+            .history
+            .meta(sid)
+            .map_err(|_| format!("无此会话：{}", sid))?;
+        let lines = transcript_lines(&self.lifecycle.history_open(sid)?.1);
+        let running = self.turn.is_running(sid);
+        let pending = self.turn.desk().peek_gate(sid).and_then(|d| d.json());
+        let state = match meta.run {
+            RunState::Active => if running { "running" } else { "idle" }.to_string(),
+            other => other.as_str().to_string(),
+        };
+        let want = |w: d::ObserveView| view == d::ObserveView::Full || view == w;
+        let pending = if want(d::ObserveView::Pending) {
+            pending.map(|p| vec![p.to_string()])
+        } else {
+            None
+        };
+        let (artifacts, artifacts_total) = if want(d::ObserveView::Artifacts) {
+            let (list, total) = d::cap_artifacts(self.work_ops.work_artifact_index(sid)?);
+            (Some(list), Some(total))
+        } else {
+            (None, None)
+        };
+        let message_count = Some(lines.len());
+        let new_messages = match (
+            since.and_then(|s| s.trim().parse::<usize>().ok()),
+            message_count,
+        ) {
+            (Some(prev), Some(now)) => Some(now.saturating_sub(prev)),
+            _ => None,
+        };
+        Ok(d::Snapshot {
+            session: sid.to_string(),
+            state,
+            agent: meta
+                .agents
+                .first()
+                .map(|a| a.name.clone())
+                .unwrap_or_default(),
+            parent: meta.parent.clone(),
+            pending,
+            artifacts,
+            artifacts_total,
+            message_count,
+            cursor: message_count.map(|n| n.to_string()),
+            new_messages,
+        })
+    }
+}
 /// 目的：代理工具的**队列宿主**：把 ProxyHost 的每个方法交给核心线程执行。
 ///  为什么需要它：代理工具会改核心状态（建会话 / 派发），而模型循环跑在工作线程上——
 ///  状态所有权不变（只有核心线程写），这里只做“发一条命令并等回包”。
@@ -425,9 +477,8 @@ impl crate::units::business::proxy::api::ProxyHost for ProxyBridge {
         view: d::ObserveView,
         since: Option<&str>,
     ) -> Result<d::Snapshot, String> {
-        let session = session.to_string();
-        let since = since.map(|s| s.to_string());
-        self.call(move |core| core.proxy_observe(&session, view, since.as_deref()))
+        let handle = self.handle.lock().unwrap_or_else(|e| e.into_inner());
+        proxy_observe_snapshot(&handle, session, view, since)
     }
 
     fn control(
@@ -457,8 +508,8 @@ impl crate::units::business::proxy::api::ProxyHost for ProxyBridge {
         from: usize,
         count: usize,
     ) -> Result<d::MessagesPage, String> {
-        let session = session.to_string();
-        self.call(move |core| core.proxy_messages(&session, from, count))
+        let handle = self.handle.lock().unwrap_or_else(|e| e.into_inner());
+        proxy_messages_page(&handle, session, from, count)
     }
 }
 
