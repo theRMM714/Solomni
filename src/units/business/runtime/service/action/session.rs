@@ -4,6 +4,27 @@
 //! 联动：execute_action 的建会话与控会话分支调它；调用者身份由动作表给出。
 
 use super::*;
+
+/// 目的：人的写版本动作的核心侧占位：Drop 时把 `sids` 从核心回合状态里释放。
+/// 约束：占位成功后调用线程才做版本 IO；生成准入在占位期间拒绝这些会话。
+pub(super) struct WorkWriteHold {
+    pub(super) handle: Handle,
+    pub(super) sids: Vec<String>,
+}
+
+impl Drop for WorkWriteHold {
+    fn drop(&mut self) {
+        if self.sids.is_empty() {
+            return;
+        }
+        let sids = std::mem::take(&mut self.sids);
+        let _ = self.handle.call(move |core| {
+            core.turn.end_work_write(&sids);
+            Ok(())
+        });
+    }
+}
+
 use crate::units::pure::registry_model::api::AgentMeta;
 
 impl Handle {
