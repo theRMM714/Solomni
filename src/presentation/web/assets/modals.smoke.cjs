@@ -551,8 +551,11 @@ if (!loadErrors.length) {
           [{ id: 'research', version: '0.1.0', brief: '调研', enabled: true,
              permissions: { run: 'full' }, permissions_text: '宿主权限（run: full，不经围栏）',
              services: [{ name: 'fs', enabled: false }] },
+           { id: 'fencedmod', version: '0.1.0', brief: '围栏服务', enabled: true,
+             permissions: null, services: [{ name: 'svc', enabled: true }] },
            { id: 'lonely', brief: '只有 system', enabled: false, permissions: null, services: [] }],
-          [{ module: 'research', name: 'fs', adapter: 'mcp', state: '未启动' }],
+          [{ module: 'research', name: 'fs', adapter: 'mcp', state: '未启动', sandbox: 'none' },
+           { module: 'fencedmod', name: 'svc', adapter: 'mcp', state: '运行中', sandbox: 'fenced' }],
           async () => {});
         const walk = (n, out) => { out.push(n); for (const c of (n.children || [])) walk(c, out); return out; };
         const nodes = walk($('#modal-root'), []);
@@ -561,11 +564,14 @@ if (!loadErrors.length) {
         return {
           version: texts.some((t) => t.indexOf('research 0.1.0') >= 0),
           service: texts.some((t) => t.indexOf('fs · mcp · 未启动') >= 0),
+          fullNote: texts.some((t) => t.indexOf('常驻服务以宿主权限运行（run: full') >= 0),
+          fencedNote: texts.some((t) => t.indexOf('常驻服务在围栏中运行') >= 0),
+          fencedRow: texts.some((t) => t.indexOf('svc · mcp · 运行中 · 围栏运行（fenced）') >= 0),
           noInvoke: labels.indexOf('运行') < 0 && labels.indexOf('使用') < 0,
         };
       })()
     `, sandbox);
-    return mods.version && mods.service && mods.noInvoke;
+    return mods.version && mods.service && mods.fullNote && mods.fencedNote && mods.fencedRow && mods.noInvoke;
   });
   // ⑧ 核心默认块：设置模型页顶部有下拉与保存，容器须给二者留间距（保存按钮紧贴下拉的回归）。
   check("核心默认块：下拉与保存按钮在设置模型页且有间距", () => {
