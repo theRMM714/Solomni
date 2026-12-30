@@ -872,9 +872,13 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     const oldExtraMsg = await act(nameM, 'send_message', { text: 'MCP 工具箱：旧会话新增操作' });
     assert(oldExtraMsg.status === 200, '旧会话新增操作发言', oldExtraMsg.text.slice(0, 200));
     const rowsOldExtra = await toolRows(nameM);
-    const oldExtra = rowsOldExtra.filter((r) => r.module === MCP_MODULE && r.name === 'toolbox.extra').pop();
-    assert(!!oldExtra && oldExtra.ok === false,
-      '既有会话的工具面不被修改：新操作不在旧会话面里', JSON.stringify(oldExtra || {}).slice(0, 300));
+    // 不在本席工具面里的调用在派发前被拒绝：tool 行只带模型发出的工具名，module 为空（不冒领模块归属）。
+    const oldExtraRows = rowsOldExtra.filter((r) => r.name === 'toolbox.extra');
+    const oldExtra = oldExtraRows[oldExtraRows.length - 1];
+    assert(!!oldExtra && oldExtra.ok === false && /没有工具|不在.*工具面/.test(String(oldExtra.output)),
+      '既有会话的工具面不被修改：新操作被拒（不在旧会话面里）', JSON.stringify(oldExtra || {}).slice(0, 300));
+    assert(!oldExtraRows.some((r) => r.ok === true),
+      '既有会话没有任何一次成功调用新操作', JSON.stringify(oldExtraRows).slice(0, 300));
     // 新建会话看到已批准的新说明与新操作。
     const nameM2 = 'e2e-mcp-new-' + Date.now();
     const cM2 = await api('POST', '/api/commands/session_create', {
