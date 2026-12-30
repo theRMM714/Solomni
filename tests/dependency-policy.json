@@ -71,6 +71,11 @@
       "crate": "cfg_aliases",
       "reason": "nix 重复的连带：nix 0.28 的 build-dep 钉 cfg_aliases 0.1，nix 0.31 钉 0.2；版本随 nix 分裂，仅编译期。重复只在 macOS 目标出现，Windows / Linux 目标没有。",
       "revisit": "随 nix 条目一并删除（portable-pty 与 zip 统一 nix 时）"
+    },
+    {
+      "crate": "zruntime",
+      "reason": "Linux / macOS 的 secret-service 6.0.0 仍钉 zruntime 0.2.5；修复 RUSTSEC-2026-0740 需要 zbus >=6.10.0，而 zbus 6.10+ 改用 zruntime 0.3.x（当前 0.3.1）。上游 secret-service 升级前无法统一，重复只影响 Linux / macOS 目标。",
+      "revisit": "secret-service 发布依赖 zruntime 0.3+（或后续兼容版本）时删除本条"
     }
   ]
 }
