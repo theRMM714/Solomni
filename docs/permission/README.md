@@ -35,7 +35,7 @@
 - 策略**没有声明任何网络能力**（`net_off` / `net_public` 都没有，例如 `none`）时，创建向导、会话配置与状态栏都不显示网络档位：完全信任的执行环境不做网络围栏，档位没有可执行的语义；向导与保存也不提交 `permission` 字段。
 - 策略在创建时把「权限档 + 策略能力」编译成 `AccessPlan` 落进 `meta.yaml`：`AccessPlan.net` 就是这一趟围栏用的 `NetPolicy`。改档会重算 `AccessPlan`，不靠运行时读全局设置。
 - 代理不特殊、不默认联网：未显式选择档位时用 `PermissionDefaults::default()` 的 `offline`，与普通会话同一条创建路径、同一套校验（`ProxySeed.profile = None` 表示用默认档）。
-- 独立模块工具、常驻服务与构建没有会话策略可依：它们按显式 `FenceRunPolicy` 跑，不读任何全局网络开关。常驻服务缺省与模块工具同档（`permissions.run` 缺省 `fenced`）：经模块作用域固定授予（模块目录只读、自己的私有区可写、运行包/工具链只读、默认断网），停/崩溃与按租约回收会释放本容器授权；需要宿主权限或联网时清单显式 `run: full`（宿主权限例外，与 `fs`/`net` 互斥，见 `src/units/business/catalog/modules/domain/module.rs` 的 `check_permissions`）。常驻服务没有会话/工作区上下文：`fs.read: workspace` 与 `fs.*: agent` 在 `fenced` 服务上启动时如实拒收；执行期缺口验收见 `tests/gaps.yaml#residents.service-fence`。
+- 独立模块工具、常驻服务与构建没有会话策略可依：它们按显式 `FenceRunPolicy` 跑，不读任何全局网络开关。常驻服务缺省与模块工具同档（`permissions.run` 缺省 `fenced`）：经模块作用域固定授予（模块目录只读、自己的私有区可写、运行包/工具链只读、默认断网），停/崩溃与按租约回收会释放本容器授权；需要宿主权限或联网时清单显式 `run: full`（宿主权限例外，与 `fs`/`net` 互斥，见 `src/units/business/catalog/modules/domain/module.rs` 的 `check_permissions`）。常驻服务没有会话/工作区上下文：`fs.read: workspace` 与 `fs.*: agent` 在 `fenced` 服务上启动时如实拒收。
 - 模块可以只收窄网络：声明 `permissions.net: off` 的模块，它那次调用的 `FencePlan.net` 被收到 `Off`——会话放行网络时也照样断网。
 - 档位名不描述「能读哪里」——没有那样的档位，也没有逐工具决定。
 - `FencePlan.net` 还有第三态 `Local { ports }`：它**不是档位**，而是一次调用的显式例外——`shell` 的 `local_ports` 只放行那几个宿主回环端口，清单外连不上，产品自己监听的端口一律拒（判据与中继在 `crates/kernel/src/kernel/detail/container/relay.rs`）。
