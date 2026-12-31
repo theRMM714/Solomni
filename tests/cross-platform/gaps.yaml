@@ -2,23 +2,4 @@
 #
 # 跑门禁前的工作区完整性前提（DSH 的 Windows 写沙箱后端会给授权根打 Low 完整性标签）
 # 见 rules/testing/execution-ci.md 的「真机入口」一节。
-- id: workspace.reveal-host-launch-unverified
-  scope: cross-platform
-  level: T5
-  why: |
-    「在文件夹显示」的成功路径（真拉起宿主文件管理器并定位到共享根）现在只有契约级断言：
-    平台命令映射与前置拒绝（crates/kernel/src/kernel/detail/reveal.rs 内联用例）与 T5 旅程段 reveal 的自动寻址断言。
-    真拉起 explorer.exe / open / xdg-open 会开宿主窗口，CI 不宜断言窗口内容；自动断言只到寻址与拉起，
-    窗口定位与三平台真机跑通仍需人工验收。
-  how: |
-    1) 跑 T5 旅程段 `reveal`（tests/cross-platform/e2e/driver.js）：设 SOLOMNI_HOST_OPEN_LIVE=1 后执行
-       `node run-tests.js --journey=reveal`，经真实 HTTP 动作 create_workspace / reveal_workspace_root 断言：
-       内部与外部工作区正向 reveal 返回 200 且 root 寻址正确；缺失外部根返回 400（工作区已不存在）；
-       外部根变成同名普通文件返回 400（工作区已不是目录）。自动断言只证明寻址正确且 opener 进程已拉起；
-    2) 窗口是否真打开并定位到共享根留人工验收（结论登记在 PR 说明），自动断言不断言窗口内容。
-  accept: |
-    三平台在真机图形会话下设 SOLOMNI_HOST_OPEN_LIVE=1 跑通 `node run-tests.js --journey=reveal`，
-    且三平台人工确认文件管理器窗口打开并定位到共享根（结论登记在 PR 说明）。
-  blocked_by: |
-    需要三平台真机图形会话下 opt-in 旅程跑通 + 三平台人工确认（窗口中显示共享根）；本机 / CI 未设
-    SOLOMNI_HOST_OPEN_LIVE=1 时为 env-skip（不算通过）。
+# 当前没有未收口的条目。
