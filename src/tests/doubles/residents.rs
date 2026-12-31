@@ -263,35 +263,47 @@ impl AskUser for ScriptedAsk {
 }
 
 /// 目的：阻塞型提问端口——ask 一直等到测试 release 才返回（验证提问期间不持运行锁 / 同服务单飞）。
+/// 约束：等待条件（entered / released / outcome）必须同受一把 Mutex 保护，并只配这一个 Condvar。
+/// std::sync::Condvar 只服务一把互斥锁：同一 Condvar 不能先以某把锁等待、再以另一把锁等待
+/// （macOS pthread 会直接 panic「attempted to use a condition variable with two mutexes」，
+/// 其它平台同样是竞态）。所以 wait_entered 与 ask 都在 state 这一把锁上等待，
+/// 状态变化后 notify_all 唤醒所有等待者。
 pub(crate) struct BlockingAsk {
     asks: Mutex<Vec<Ask>>,
-    entered: Mutex<bool>,
-    released: Mutex<bool>,
-    outcome: Mutex<AskOutcome>,
+    state: Mutex<BlockingAskState>,
     cv: std::sync::Condvar,
+}
+
+struct BlockingAskState {
+    entered: bool,
+    released: bool,
+    outcome: AskOutcome,
 }
 
 impl BlockingAsk {
     pub(crate) fn new() -> BlockingAsk {
         BlockingAsk {
             asks: Mutex::new(Vec::new()),
-            entered: Mutex::new(false),
-            released: Mutex::new(false),
-            outcome: Mutex::new(AskOutcome::NoAnswer),
+            state: Mutex::new(BlockingAskState {
+                entered: false,
+                released: false,
+                outcome: AskOutcome::NoAnswer,
+            }),
             cv: std::sync::Condvar::new(),
         }
     }
     /// 目的：等到有调用线程真的进了 ask（卡片已发出、正阻塞等答）。
     pub(crate) fn wait_entered(&self) {
-        let mut entered = self.entered.lock().expect("锁");
-        while !*entered {
-            entered = self.cv.wait(entered).expect("锁");
+        let mut state = self.state.lock().expect("锁");
+        while !state.entered {
+            state = self.cv.wait(state).expect("锁");
         }
     }
     /// 目的：放行阻塞中的 ask，并指定它拿到的结果。
     pub(crate) fn release(&self, outcome: AskOutcome) {
-        *self.outcome.lock().expect("锁") = outcome;
-        *self.released.lock().expect("锁") = true;
+        let mut state = self.state.lock().expect("锁");
+        state.outcome = outcome;
+        state.released = true;
         self.cv.notify_all();
     }
     pub(crate) fn asks(&self) -> Vec<Ask> {
@@ -302,13 +314,13 @@ impl BlockingAsk {
 impl AskUser for BlockingAsk {
     fn ask(&self, ask: &Ask) -> AskOutcome {
         self.asks.lock().expect("锁").push(ask.clone());
-        *self.entered.lock().expect("锁") = true;
+        let mut state = self.state.lock().expect("锁");
+        state.entered = true;
         self.cv.notify_all();
-        let mut released = self.released.lock().expect("锁");
-        while !*released {
-            released = self.cv.wait(released).expect("锁");
+        while !state.released {
+            state = self.cv.wait(state).expect("锁");
         }
-        self.outcome.lock().expect("锁").clone()
+        state.outcome.clone()
     }
     fn halt(&self, _why: &str) {}
 }
