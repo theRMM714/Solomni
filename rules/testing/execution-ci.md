@@ -222,6 +222,13 @@ node run-tests.js --fence-live
 - 缺省宿主机跑不了虚拟机档：入口按 `env-skip` 记进报告（`node run-tests.js` 的口径：env-skip 不是通过）。真机证据只能在有 KVM / WHPX 的机器上手工产出——CI 的 runner 没有硬件加速，三个工作流都不设 `SOLOMNI_VM_*`。
 - 统一 guest 虚拟根的构建与发布走 `.github/workflows/guest-image.yml` 的手动 `workflow_dispatch`（不是验收门禁）：固定 `links.yaml` 的 Debian 快照 → `solomni --build-guest-image` → 打包 `debian-13-amd64-<快照>.tar.xz` + `SHA256SUMS` → 发 `guest/debian-13-<快照>` release。Linux runner 要先放开 `kernel.apparmor_restrict_unprivileged_userns`（构造里的 `unshare -r` 需要非特权 userns，与 quality job 同一前置）；构建不需要 KVM。
 
+### 宿主文件管理器真机档（本地 opt-in）
+
+- 总闸是 `SOLOMNI_HOST_OPEN_LIVE=1`（只作用于 `tests/cross-platform/e2e/driver.js` 的 `reveal` 段）；不复用 `SOLOMNI_VM_LIVE` / `--fence-live`。未设时驱动打 `[探针]` 跳过本段、段内不做断言——`env-skip` 不算通过，CI 工作流都不设这个变量。
+- 命令：`node run-tests.js --journey=reveal`（带 `SOLOMNI_HOST_OPEN_LIVE=1` 前缀或先导出环境变量）。前置条件：图形会话可用，且该平台 opener 可用（Windows `explorer.exe` / macOS `open` / Linux `xdg-open`）。本段只走工作区动作与宿主 opener，不依赖带围栏的版本控制工作台：只选中 `reveal` 时，Windows 安全模式（本机围栏不可用）不会触发 L4 的整段 `[探针]` 跳过（其它旅程仍按原口径）。外部根目录落在 `target/e2e-reveal-<pid>-ok|missing|file`（不写系统临时目录、不动仓库跟踪的夹具树），段末 best-effort 清理。
+- 自动断言边界：只证明工作区根寻址正确且 opener 进程已拉起——内部 / 外部工作区正向 `reveal_workspace_root` 返回 200 且 `root` 非空（外部根与所绑目录同一落点），缺失外部根与同名普通文件回归 400 且 `error` 前缀如实（「工作区已不存在」/「工作区已不是目录」）；**不证明**窗口出现或定位成功——函数按设计不看退出码（explorer 成功也退 1），`xdg-open` / `open` 也可能拉起后异步失败。
+- 人工判定：确认文件管理器窗口确实打开并定位到共享根（内部工作区为产品共享区根，外部工作区为所绑外部根）。三平台人工验收结论登记在 PR 说明；本机 / CI 未设开关时为 `env-skip`，不算通过；三平台未全通且未人工确认前，缺口 `workspace.reveal-host-launch-unverified` 保留在 `tests/cross-platform/gaps.yaml`。
+
 ### 覆盖率报告（Linux）
 
 ```text

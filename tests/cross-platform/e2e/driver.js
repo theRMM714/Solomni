@@ -370,7 +370,11 @@ assert(st.status === 200 && Array.isArray(st.json.agents), 'GET /api/state 带 a
 const tiers = await api('GET', '/api/tiers');
 const hostView = ((((tiers.json || {}).tiers || {}).policies) || []).find((p) => p.decl && p.decl.id === 'host');
 FENCED = !!(hostView && hostView.available);
-if (!FENCED) {
+// 不依赖带围栏版本控制工作台的旅程（只走工作区动作与宿主 opener）：只选中它们时，本机围栏不可用也不整段拦下；
+// 其它旅程（单 agent、上传、外部工作区等）照旧依赖本机围栏，整段跳过而不是降成另一套语义假装跑过。
+const FENCE_FREE_JOURNEYS = new Set(['reveal']);
+const onlyFenceFree = !!selectedJourneys && [...selectedJourneys].every((id) => FENCE_FREE_JOURNEYS.has(id));
+if (!FENCED && !onlyFenceFree) {
   // 没有可用的文件围栏 = 没有版本控制工作台：L4 的旅程（单 agent、上传、外部工作区等）全都依赖它。
   // 安全模式不写本机权限项，所以这里如实跳过，而不是把整条旅程降成另一套语义再假装跑过。
   console.log('[探针] 本机围栏未授权（安全模式）：L4 需要带围栏的版本控制工作台，跳过；用 node run-tests.js --fence-live 跑完整 e2e');
@@ -380,6 +384,9 @@ if (!FENCED) {
   process.exitCode = 20;
   setTimeout(() => process.exit(20), 250);
   return;
+}
+if (!FENCED && onlyFenceFree) {
+  console.log('[诊断] 本机围栏不可用（安全模式）：本次只选了不依赖版本控制工作台的旅程 ' + [...selectedJourneys].join(',') + '，继续执行');
 }
 
 await journey('registry', async () => {
@@ -1487,6 +1494,96 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
         }
       } finally {
         fs.rmSync(extDir, { recursive: true, force: true });
+      }
+    }
+  }
+  });
+
+  await journey('reveal', async () => {
+  // 「在文件夹显示」的成功路径与拒绝路径（opt-in 宿主文件管理器真机档）：总闸 SOLOMNI_HOST_OPEN_LIVE=1，
+  // 不复用虚拟机档 / 围栏档开关。外部根放 target/（仓库内、产品根 e2e/root 之外）：不写系统临时目录，
+  // 不动仓库跟踪的夹具树。自动断言只到「寻址 + opener 进程已拉起」，窗口是否打开并定位到共享根由人工验收。
+  const hostOpenLive = process.env.SOLOMNI_HOST_OPEN_LIVE === '1';
+  if (!hostOpenLive) {
+    console.log('    [探针] 未开启宿主文件管理器真机验收：设 SOLOMNI_HOST_OPEN_LIVE=1 后重跑（本段跳过，不做断言；env-skip 不是通过）');
+  } else {
+    const revealOkDir = path.resolve(__dirname, '..', '..', '..', 'target', 'e2e-reveal-' + process.pid + '-ok');
+    const revealMissingDir = path.resolve(__dirname, '..', '..', '..', 'target', 'e2e-reveal-' + process.pid + '-missing');
+    const revealFileDir = path.resolve(__dirname, '..', '..', '..', 'target', 'e2e-reveal-' + process.pid + '-file');
+    const revealDirs = [revealOkDir, revealMissingDir, revealFileDir];
+    for (const d of revealDirs) {
+      fs.rmSync(d, { recursive: true, force: true });
+      fs.mkdirSync(d, { recursive: true });
+    }
+    try {
+      // ① 正向（内部工作区）：create_workspace 不带 root → 200；reveal 的 root 非空且是已存在的目录（产品返回路径）。
+      const innerName = 'e2e-reveal-inner-' + Date.now();
+      const cwIn = await reg('create_workspace', { name: innerName });
+      assert(cwIn.status === 200 && cwIn.json && cwIn.json.id, '建内部工作区（create_workspace 不带 root）→ 200', cwIn.text.slice(0, 240));
+      if (cwIn.status === 200 && cwIn.json && cwIn.json.id) {
+        const rvIn = await reg('reveal_workspace_root', { workspace: cwIn.json.id });
+        assert(rvIn.status === 200, '内部工作区 reveal_workspace_root → 200', rvIn.text.slice(0, 240));
+        const rootIn = rvIn.json && typeof rvIn.json.root === 'string' ? rvIn.json.root : '';
+        let rootInIsDir = false;
+        try { rootInIsDir = !!rootIn && fs.statSync(rootIn).isDirectory(); } catch {}
+        assert(
+          rvIn.status === 200 && rootIn !== '' && rootInIsDir,
+          '内部工作区 reveal 的 root 非空且是已存在目录（自动断言只证明寻址正确且 opener 进程已拉起，不证明窗口出现/定位）',
+          rvIn.text.slice(0, 240),
+        );
+      }
+      // ② 正向（外部工作区）：外部根 okDir 建工作区（工作区 id 就是目录名），reveal 的 root 与 okDir 同一落点。
+      const okWs = path.basename(revealOkDir);
+      const cwOk = await reg('create_workspace', { name: okWs, root: revealOkDir, confirm: true });
+      assert(cwOk.status === 200, '建外部工作区（外部根 ok 目录）→ 200', cwOk.text.slice(0, 240));
+      if (cwOk.status === 200) {
+        const rvOk = await reg('reveal_workspace_root', { workspace: okWs });
+        assert(
+          rvOk.status === 200 && rvOk.json && typeof rvOk.json.root === 'string' && rvOk.json.root !== '',
+          '外部工作区 reveal_workspace_root → 200 且带 root',
+          rvOk.text.slice(0, 240),
+        );
+        assert(
+          rvOk.status === 200 && rvOk.json && samePath(rvOk.json.root, revealOkDir),
+          '外部工作区 reveal 的 root 与外部根同一落点（自动断言只证明寻址正确且 opener 进程已拉起，不证明窗口出现/定位）',
+          rvOk.text.slice(0, 240),
+        );
+      }
+      // ③ 拒绝（外部根缺失）：建工作区后删掉外部根 → 400，error 以「工作区已不存在」开头。
+      const missingWs = path.basename(revealMissingDir);
+      const cwMissing = await reg('create_workspace', { name: missingWs, root: revealMissingDir, confirm: true });
+      assert(cwMissing.status === 200, '建外部工作区（外部根 missing 目录）→ 200', cwMissing.text.slice(0, 240));
+      if (cwMissing.status === 200) {
+        fs.rmSync(revealMissingDir, { recursive: true, force: true });
+        const rvMissing = await reg('reveal_workspace_root', { workspace: missingWs });
+        const errMissing = rvMissing.json && typeof rvMissing.json.error === 'string' ? rvMissing.json.error : '';
+        assert(
+          rvMissing.status === 400 && errMissing.startsWith('工作区已不存在'),
+          '外部根缺失时 reveal → 400 且 error 以「工作区已不存在」开头',
+          rvMissing.text.slice(0, 240),
+        );
+      }
+      // ④ 拒绝（外部根变成普通文件）：删掉目录、在该路径写同名普通文件 → 400，error 以「工作区已不是目录」开头。
+      const fileWs = path.basename(revealFileDir);
+      const cwFile = await reg('create_workspace', { name: fileWs, root: revealFileDir, confirm: true });
+      assert(cwFile.status === 200, '建外部工作区（外部根 file 目录）→ 200', cwFile.text.slice(0, 240));
+      if (cwFile.status === 200) {
+        fs.rmSync(revealFileDir, { recursive: true, force: true });
+        fs.writeFileSync(revealFileDir, 'e2e-reveal: replaced directory with plain file');
+        const rvFile = await reg('reveal_workspace_root', { workspace: fileWs });
+        const errFile = rvFile.json && typeof rvFile.json.error === 'string' ? rvFile.json.error : '';
+        assert(
+          rvFile.status === 400 && errFile.startsWith('工作区已不是目录'),
+          '外部根替换为同名普通文件时 reveal → 400 且 error 以「工作区已不是目录」开头',
+          rvFile.text.slice(0, 240),
+        );
+      }
+      console.log('    [人工验收] 自动断言只证明寻址正确且 opener 进程已拉起，不证明窗口出现/定位（函数按设计不看退出码，explorer 成功也退 1）；请人工确认文件管理器窗口打开并定位到共享根');
+    } finally {
+      for (const d of revealDirs) {
+        try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 2 }); } catch (e) {
+          console.log('    [清理] 未能删除 ' + d + '：' + e.message);
+        }
       }
     }
   }

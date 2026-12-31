@@ -34,6 +34,9 @@ const JOURNEYS = [
   // 环境档：SOLOMNI_VM_LIVE=1 或 SOLOMNI_VM_QEMU，且虚拟根装齐；缺则驱动记 [探针] 跳过（driver.js 的 journey('vm')）。
   // 共享后端按环境分两趟：登记 SOLOMNI_VM_VIRTIOFSD 走 virtiofs，本机确实没有 virtiofsd 时走 9p（段内按挂载表判实际档位）。
   { id: "vm", unit: "vm", title: "虚拟机档：guest 内工具与 shell、外部工作区、删除即销毁", deps: ["registry", "native-tools"] },
+  // 环境档：宿主文件管理器真机档（SOLOMNI_HOST_OPEN_LIVE=1）；未设时驱动记 [探针] 跳过（driver.js 的 journey('reveal')）。
+  // 自动断言只到「寻址 + opener 已拉起」，窗口是否打开并定位到共享根由人工验收（不证明窗口内容）。
+  { id: "reveal", unit: "workspace", title: "工作区根「在文件夹显示」：寻址与失联拒绝（宿主文件管理器真机档）", deps: [] },
   { id: "parent-death", unit: "residents", title: "父死子亡：核心被强杀后常驻服务进程跟着消失", deps: ["registry", "mcp"] },
 ];
 

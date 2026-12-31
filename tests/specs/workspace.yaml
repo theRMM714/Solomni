@@ -33,3 +33,6 @@ cases:
   - id: cargo/tests::detail::workspace
     tier: T2
     note: 工作区根的真实文件系统身份：文本写法互不包含但落点包含时 check_bounds 拒绝
+  - id: e2e/reveal
+    tier: T5
+    note: 在文件夹显示：内部 / 外部工作区根寻址成功，外部根缺失或变成普通文件时如实拒绝（宿主文件管理器真机档，SOLOMNI_HOST_OPEN_LIVE=1，窗口定位人工验收）
