@@ -264,10 +264,10 @@ impl AskUser for ScriptedAsk {
 
 /// 目的：阻塞型提问端口——ask 一直等到测试 release 才返回（验证提问期间不持运行锁 / 同服务单飞）。
 /// 约束：等待条件（entered / released / outcome）必须同受一把 Mutex 保护，并只配这一个 Condvar。
-/// std::sync::Condvar 只服务一把互斥锁：同一 Condvar 不能先以某把锁等待、再以另一把锁等待
-/// （macOS pthread 会直接 panic「attempted to use a condition variable with two mutexes」，
-/// 其它平台同样是竞态）。所以 wait_entered 与 ask 都在 state 这一把锁上等待，
-/// 状态变化后 notify_all 唤醒所有等待者。
+///   std::sync::Condvar 只服务一把互斥锁：同一 Condvar 不能先以某把锁等待、再以另一把锁等待
+///   （macOS pthread 会直接 panic「attempted to use a condition variable with two mutexes」，
+///   其它平台同样是竞态）。所以 wait_entered 与 ask 都在 state 这一把锁上等待，
+///   状态变化后 notify_all 唤醒所有等待者。
 pub(crate) struct BlockingAsk {
     asks: Mutex<Vec<Ask>>,
     state: Mutex<BlockingAskState>,
