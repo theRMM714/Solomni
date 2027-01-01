@@ -192,6 +192,7 @@ pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> SessionSpec {
         name: agent_name.to_string(),
         transient: true,
         modules: modules.iter().map(|s| s.to_string()).collect(),
+        connections: Vec::new(),
         model: None,
         chara: String::new(),
     }];

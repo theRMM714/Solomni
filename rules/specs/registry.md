@@ -66,15 +66,17 @@ data/.home/
 | --- | --- | --- | --- | --- |
 | `<agent 名>` | 映射 | 否 | 空 | agent 名 → 存档 |
 | `modules` | 字符串数组 | 否 | `[]` | 成员模块；可以为空（模块工具归模块，系统工具由 `tools` 单独声明） |
+| `connections` | 字符串数组 | 否 | `[]` | 成员 MCP 连接 id 列表（必须已在 `mcp-connections.yaml` 登记；按成员暴露 `<连接>.<工具>`）；保序去重 |
 | `tools` | 字符串数组 | 否 | `[]` | 用户加入的系统工具完整清单（id 必须来自 `commands.yaml` 的 `agent: true`）；空 = 不开放任何系统工具，**不继承**内置预设 |
 | `model` | 字符串 | 否 | 无 | 默认模型；缺省 = 用核心默认 |
 | `note` | 字符串 | 否 | 空 | 一句话说明（给人看） |
 | `chara` | 字符串 | 否 | 空 | 人设 / 身份（给模型看，可多行） |
-- agent 只是「用户编排选择的存档」，不是能力注册表——模块能力仍在 `modules/` 公地（见 `docs/philosophy.md`）；系统工具只能是 `commands.yaml` 已声明 `agent: true` 的产品命令。
+- agent 只是「用户编排选择的存档」，不是能力注册表——模块能力仍在 `modules/` 公地（见 `docs/philosophy.md`）；系统工具只能是 `commands.yaml` 已声明 `agent: true` 的产品命令；MCP 连接只能是 `mcp-connections.yaml` 已登记的连接 id。
+- `connections` 是 agent 的成员连接清单：这些连接的工具按 `<连接>.<工具>` 进入该 agent 的工具面（只取连接已批准基线；与模块 id 冲突在登记连接时已拒绝，装配时也不覆盖模块）。连接被任何 agent 引用时禁止删除，错误列出引用者；保存时拒绝不存在的连接并列出可选连接。
 - `tools` 没有缺省继承：用户加入什么，这个 agent 就有什么；零模块且 `tools: []` 的 agent 没有任何系统工具。内置 `standard` / `proxy` 预设才使用各自 `agents/presets.yaml` 的固定工具面。
 - 人类内联临时 agent（`session_create` 的 `agents[].tools`）和它一样使用调用方给出的完整清单；agent 侧的 `create_session` 与 `multi_node` 临时 agent 固定为标准预设 + 自选模块，不接受工具清单。
 - `note` 与 `chara` 是两件事：前者给人看（列表 / 推荐理由），后者进这个 agent 的身份提示词；`chara` 为空时不产生人设块。
-- 建会话时把 agent 的组合（名字 / 模块 / 模型 / 人设）取一份 copy 落进 `meta.yaml` 的 `agents`，工具面快照落在 `meta.spec.tools`；之后改登记处不影响已开会话，会话配置里改的也只是这份 copy。
+- 建会话时把 agent 的组合（名字 / 模块 / 连接 / 模型 / 人设）取一份 copy 落进 `meta.yaml` 的 `agents`，工具面快照落在 `meta.spec.tools`；之后改登记处不影响已开会话，会话配置里改的也只是这份 copy。
 - 同一个模块可以在一次工作里被多个 agent 共用（各自独立沙箱与调用）；每个 agent 的模块列表按出现顺序去重，`meta.modules` 是去重后的扁平清单。
 - agent 名会成为会话内的沙箱目录名，校验比 id 严（见「六、名字与 id」）。
 
@@ -165,6 +167,7 @@ core: fast
 agents:
   researcher:
     modules: [research]
+    connections: [remote]
     tools: [shell, filetools_read, filetools_write]
     model: fast
     note: 资料整理
@@ -175,7 +178,7 @@ agents:
 ## 校验与拒收
 - `providers.yaml`：`<供应商 id>`、`base_url` 不能为空；出现 `api_key` 直接拒收；更新时 `api_key` 留空且 vault 里没有旧值 = 报错；删除仍被模型引用的供应商 = 拒绝并列出引用者，删除后清 vault key。
 - `models.yaml`：`name` / `api_model` / `provider` 必填；`provider` 不指向已存在的供应商 = 拒绝新增；`tools` 不是 `standard` / `shell-only` / `envelope` = 拒收；原生形态保存前实测不通过 = 拒绝新增 / 更新；`thinking` 片段覆盖协议字段 = 保存时拒收；删除核心默认模型 = 拒绝；`core` 未设定或解析失败 = 建会话 / 核心操作如实拒绝。
-- `agents.yaml`：agent 名不满足「六、名字与 id」的校验 = 拒收；`tools` 中出现未声明 `agent: true` 的 id = 拒绝（错误列出可选目录）；同一工作内重名按兜底规则处理。
+- `agents.yaml`：agent 名不满足「六、名字与 id」的校验 = 拒收；`tools` 中出现未声明 `agent: true` 的 id = 拒绝（错误列出可选目录）；`connections` 中出现未登记连接 id = 拒绝（错误列出可选连接）；同一工作内重名按兜底规则处理。
 - `settings.yaml`：`thinking.levels` 的标签为空、有首尾空白 / 控制字符或重复 = 拒收；删掉仍被引用的档位、模型默认档不在目录里 = 拒绝；拼错键 / 未知键 / 类型不符 = 启动即报 `settings.yaml 配置非法`；`storage` 与 `limits` 字段范围、组合非法（后台份额超总量、单 owner 预算超总量）保存与加载都校验。
 - 密钥边界：通道密钥与模块隐秘字段统一存在加密 `secrets.vault`；通道密钥只在核心出站调用里用，永不进入提示词、转录、日志、模块工作区。
 - 密钥边界：模块隐秘字段由核心按模块作用域经环境变量注入该模块自己的工具 / 服务进程——值不进提示词、转录、日志、模块工作区与命令行；字段的声明与注入名在 `module.yaml` 的 `secrets:`。

@@ -266,6 +266,7 @@ pub(crate) fn agent_upsert_with_tools(
     let draft = crate::units::pure::registry_model::api::AgentDraft {
         name: name.to_string(),
         modules: modules.iter().map(|m| m.to_string()).collect(),
+        connections: Vec::new(),
         model: model.to_string(),
         note: note.to_string(),
         chara: chara.to_string(),

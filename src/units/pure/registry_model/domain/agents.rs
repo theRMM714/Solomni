@@ -18,6 +18,9 @@ pub struct AgentMeta {
     #[serde(default)]
     pub transient: bool,
     pub modules: Vec<String>,
+    /// 目的：该 agent 挂的核心级 MCP 连接 id（按名字引用连接登记处；工具面为 `<连接>.<工具>`）。
+    #[serde(default)]
+    pub connections: Vec<String>,
     #[serde(default)]
     pub model: Option<String>,
     /// 目的：人设 / 身份（建会话时从登记处或临时声明里快照；之后与会话一起走）。
@@ -35,6 +38,18 @@ impl AgentMeta {
         chara: impl Into<String>,
         transient: bool,
     ) -> AgentMeta {
+        AgentMeta::with_connections(name, modules, Vec::new(), model, chara, transient)
+    }
+
+    /// 目的：带 MCP 连接成员的唯一构造口径；模块与连接都保序去重、去首尾空白、丢空项。
+    pub fn with_connections(
+        name: impl Into<String>,
+        modules: Vec<String>,
+        connections: Vec<String>,
+        model: Option<String>,
+        chara: impl Into<String>,
+        transient: bool,
+    ) -> AgentMeta {
         let mut unique: Vec<String> = Vec::with_capacity(modules.len());
         for m in modules {
             let id = m.trim().to_string();
@@ -42,10 +57,18 @@ impl AgentMeta {
                 unique.push(id);
             }
         }
+        let mut links: Vec<String> = Vec::with_capacity(connections.len());
+        for connection in connections {
+            let id = connection.trim().to_string();
+            if !id.is_empty() && !links.contains(&id) {
+                links.push(id);
+            }
+        }
         AgentMeta {
             name: name.into().trim().to_string(),
             transient,
             modules: unique,
+            connections: links,
             model: model
                 .map(|m| m.trim().to_string())
                 .filter(|m| !m.is_empty()),
@@ -59,6 +82,9 @@ impl AgentMeta {
 pub struct Agent {
     /// 目的：该 agent 的成员模块（能力）。
     pub modules: Vec<String>,
+    /// 目的：该 agent 挂的核心级 MCP 连接 id（工具按 `<连接>.<工具>` 暴露）。
+    #[serde(default)]
+    pub connections: Vec<String>,
     /// 目的：默认模型（模型 id）；None = 用核心默认。
     #[serde(default)]
     pub model: Option<String>,
@@ -89,6 +115,9 @@ pub struct AgentToolView {
 pub struct AgentView {
     pub name: String,
     pub modules: Vec<String>,
+    /// 目的：该 agent 挂的核心级 MCP 连接 id；内置预设为空。
+    #[serde(default)]
+    pub connections: Vec<String>,
     pub model: Option<String>,
     pub note: String,
     pub chara: String,
@@ -103,9 +132,10 @@ pub struct AgentView {
 /// 目的：登记处视图 → 会话里的 agent 实例（`transient=false`）。**唯一**的转换口径：
 ///   点名建工作与「无参 = 全部」两条路都经这里，不在调用方各写一份同形转换（R15）。
 pub fn agent_meta(v: &AgentView) -> AgentMeta {
-    AgentMeta::normalized(
+    AgentMeta::with_connections(
         v.name.clone(),
         v.modules.clone(),
+        v.connections.clone(),
         v.model.clone(),
         v.chara.clone(),
         false,
@@ -167,6 +197,7 @@ impl AgentPresets {
         AgentView {
             name: p.id.clone(),
             modules: p.modules.clone(),
+            connections: Vec::new(),
             model: p.model.clone(),
             note: if p.note.trim().is_empty() {
                 p.name.clone()
@@ -229,6 +260,8 @@ impl AgentPresets {
 pub struct AgentDraft {
     pub name: String,
     pub modules: Vec<String>,
+    /// 目的：该 agent 选定的核心级 MCP 连接成员（按存在性与命名冲突校验后保存）。
+    pub connections: Vec<String>,
     pub model: String,
     pub note: String,
     pub chara: String,
@@ -262,6 +295,7 @@ pub fn views(agents: &Agents) -> Vec<AgentView> {
         .map(|(name, a)| AgentView {
             name: name.clone(),
             modules: a.modules.clone(),
+            connections: a.connections.clone(),
             model: a.model.clone(),
             note: a.note.clone(),
             chara: a.chara.clone(),

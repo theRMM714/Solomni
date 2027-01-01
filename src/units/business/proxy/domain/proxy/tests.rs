@@ -9,6 +9,7 @@ fn facts() -> Catalog {
         agents: vec![crate::units::pure::registry_model::api::AgentView {
             name: "a".to_string(),
             modules: vec!["m1".to_string()],
+            connections: Vec::new(),
             model: Some("gpt".to_string()),
             note: String::new(),
             chara: "已存人设".to_string(),

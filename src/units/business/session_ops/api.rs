@@ -140,6 +140,9 @@ pub struct ConfigAgent {
     pub name: String,
     #[serde(default)]
     pub modules: Vec<String>,
+    /// 目的：会话快照里的 MCP 连接成员（编辑会话时保留创建时快照；不在这里改连接清单）。
+    #[serde(default)]
+    pub connections: Vec<String>,
     #[serde(default)]
     pub model: String,
     /// 目的：人设 / 身份（会话快照；配置界面允许临时改）。

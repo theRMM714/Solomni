@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：agent 的存档形态 `Agent` 与入档草稿 `AgentDraft`、会话名单的唯一形状 `AgentMeta`（R15）、视图 `AgentView` 与名单聚合 `Agents`（`BTreeMap<String, Agent>`）、拟名条目 `RosterPick`；名字规则 `validate_name` / `check_reserved`；名录渲染与点名 `agent_meta` / `listing` / `views` / `pick`。
+- 管：agent 的存档形态 `Agent` 与入档草稿 `AgentDraft`、会话名单的唯一形状 `AgentMeta`（R15，含成员模块与 MCP 连接 `connections`）、视图 `AgentView` 与名单聚合 `Agents`（`BTreeMap<String, Agent>`）、拟名条目 `RosterPick`；名字规则 `validate_name` / `check_reserved`；名录渲染与点名 `agent_meta` / `listing` / `views` / `pick`。
 - 管：供应商与模型的值形态 `Provider` / `ModelEntry` / `ModelDraft`、工具调用形态 `ToolMode`、思考档位 `ThinkingLevel` / `ThinkingCatalog` / `ThinkingSpec`、缓存预算 `StorageSettings`、三张视图 `ProviderView` / `ModelView` / `ModelThinkingView` 与思考目录校验 `validate_thinking_catalog`；参数声明形状 `Param` / `ParamType`（模块工具、系统工具、命令与沙箱策略共用）。
 - 不管：名单落地与唯一实例命名（`src/units/business/catalog/registry/domain/picks.rs` 的 `resolve_picks` / `unique_instance_name` / `model_listing` 要读 modules 的 `Roster`）；设置状态与通道解析（`src/units/business/catalog/registry/domain/providers.rs` 的 `AppSettings` / `SandboxSettings` / `Settings` 与 `resolve`）；四份 yaml 的读写（`src/units/business/catalog/registry/detail/yaml_settings.rs`）；登记处的写用例与端口（`src/units/business/catalog/registry/service.rs` / `ports.rs`）。
 - 不管：不碰 IO、不持端口、不持有状态——纯单元的判据见 [direction.md](../../rules/architecture/direction.md) 的「`pure` 的内容判据」。

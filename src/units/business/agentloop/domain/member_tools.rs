@@ -156,6 +156,8 @@ pub struct ModuleTools {
     pub system: String,
     /// 目的：模块的一句话摘要（module.yaml 的 brief）——工具卡的组说明。
     pub brief: String,
+    /// 目的：这一组是不是核心级 MCP 连接（而不是模块）——只影响展示分组与帮助字段，不影响授权。
+    pub connection: bool,
     /// 目的：工具名 → 启动命令（模块作者在 module.yaml 的 tools.<名字>.command 里声明）。
     pub commands: BTreeMap<String, String>,
     /// 目的：工具名 → 一句话摘要（含没有参数契约的工具：books 为空时仍要有 desc）。
@@ -183,6 +185,8 @@ pub struct ServiceOp {
     pub description: String,
     /// 目的：参数契约——服务给的 **JSON Schema 原样**（可能为空）；核心不校验，只声明给模型。
     pub parameters: Option<serde_json::Value>,
+    /// 目的：这一操作属于核心级 MCP 连接（调用转 `connection_call`）；false = 模块声明的常驻服务。
+    pub connection: bool,
 }
 
 /// 目的：工具卡的一项——给模型看的 id、组与一句话摘要（参数与用法不在卡里，按需 help）。
@@ -462,7 +466,15 @@ impl MemberTools {
         } else if self.face.commands.boundary_of(id) == Some(solomni_cli::Boundary::HostCli) {
             "host_cli"
         } else if id.contains('.') {
-            "module"
+            if id
+                .split_once('.')
+                .and_then(|(m, _)| self.face.modules.get(m))
+                .is_some_and(|m| m.connection)
+            {
+                "connection"
+            } else {
+                "module"
+            }
         } else {
             "action"
         };
@@ -487,6 +499,16 @@ impl MemberTools {
                     "rules": self.prompt.text(Segment::ModuleRules).trim(),
                 }),
             );
+            if mt.connection {
+                doc.insert(
+                    "connection".to_string(),
+                    serde_json::json!({
+                        "id": module,
+                        "brief": mt.brief,
+                        "rules": self.prompt.text(Segment::ModuleRules).trim(),
+                    }),
+                );
+            }
             if let Some(schema) = mt.books.get(name) {
                 doc.insert("description".to_string(), serde_json::json!(schema.desc));
                 doc.insert(
@@ -574,8 +596,13 @@ fn fallback_catalog(face: &ToolFace) -> Vec<ToolInfo> {
                 ("工具".to_string(), first_line(&schema.desc))
             } else if let Some((module, name)) = id.split_once('.') {
                 let mt = face.modules.get(module);
+                let is_connection = mt.is_some_and(|m| m.connection);
                 (
-                    format!("模块 {}", module),
+                    if is_connection {
+                        format!("MCP 连接 {}", module)
+                    } else {
+                        format!("模块 {}", module)
+                    },
                     mt.and_then(|m| m.descs.get(name).cloned())
                         .or_else(|| {
                             mt.and_then(|m| m.services.get(name).map(|s| s.description.clone()))
@@ -684,7 +711,11 @@ pub fn catalog_of(
                 let params = mt.books.get(name).and_then(|s| s.params.as_ref());
                 return ToolInfo {
                     id: id.clone(),
-                    group: format!("模块 {}", module),
+                    group: if mt.connection {
+                        format!("MCP 连接 {}", module)
+                    } else {
+                        format!("模块 {}", module)
+                    },
                     summary: first_line(&summary),
                     required_cli: required_usage_named(params, &format!("solomni {cli_path}")),
                     required: required_param_labels(params),
@@ -745,6 +776,7 @@ pub fn tool_table(
                     root: m.root.clone(),
                     system: m.manifest.system.clone(),
                     brief: m.manifest.brief.clone(),
+                    connection: false,
                     commands: m
                         .manifest
                         .tools

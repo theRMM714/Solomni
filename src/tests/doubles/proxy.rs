@@ -40,6 +40,7 @@ impl FakeProxyHost {
             agents: vec![crate::units::pure::registry_model::api::AgentView {
                 name: "a".to_string(),
                 modules: vec!["m1".to_string()],
+                connections: Vec::new(),
                 model: Some("gpt".to_string()),
                 note: "已存".to_string(),
                 chara: "人设".to_string(),

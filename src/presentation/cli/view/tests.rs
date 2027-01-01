@@ -325,6 +325,7 @@ impl RegistryOps for BrokenRegistry {
 fn agent(modules: &[&str], model: Option<&str>) -> Agent {
     Agent {
         modules: modules.iter().map(|m| m.to_string()).collect(),
+        connections: Vec::new(),
         model: model.map(str::to_string),
         note: String::new(),
         chara: String::new(),

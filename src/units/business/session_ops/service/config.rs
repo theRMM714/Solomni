@@ -38,6 +38,7 @@ impl SessionOpsService {
                 .map(|a| ConfigAgent {
                     name: a.name.clone(),
                     modules: a.modules.clone(),
+                    connections: a.connections.clone(),
                     model: a.model.clone().unwrap_or_default(),
                     chara: a.chara.clone(),
                 })
@@ -142,9 +143,16 @@ impl SessionOpsService {
                 }
                 registry.resolve(&a.model)?;
             }
-            metas.push(AgentMeta::normalized(
+            let old_connections = meta
+                .agents
+                .iter()
+                .find(|x| x.name == a.name)
+                .map(|x| x.connections.clone())
+                .unwrap_or_else(|| a.connections.clone());
+            metas.push(AgentMeta::with_connections(
                 a.name.clone(),
                 a.modules.clone(),
+                old_connections,
                 Some(a.model.clone()),
                 a.chara.clone(),
                 !registry.has_agent(&a.name),

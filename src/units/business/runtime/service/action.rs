@@ -1001,9 +1001,10 @@ impl Core {
             .agents
             .iter()
             .map(|a| {
-                AgentMeta::normalized(
+                AgentMeta::with_connections(
                     a.name.clone(),
                     a.modules.clone(),
+                    a.connections.clone(),
                     a.model.clone(),
                     a.chara.clone(),
                     a.transient,

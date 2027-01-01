@@ -221,6 +221,7 @@ pub(crate) fn agent_crud_and_work_with_agents() {
             name: "调研".to_string(),
             transient: false,
             modules: vec!["a".to_string(), "b".to_string()],
+            connections: Vec::new(),
             model: Some("m".to_string()),
             chara: "严谨的资料整理者".to_string(),
         }],
@@ -570,4 +571,72 @@ pub(crate) fn context_docs_default_to_two_conventions_and_reject_bad_entries() {
     too_many.context_docs = (0..17).map(|i| format!("d{i}.md")).collect();
     let err = core.registry_mut().set_app_settings(too_many).unwrap_err();
     assert!(err.contains("16 条"), "超条数要拒：{}", err);
+}
+
+#[test]
+pub(crate) fn agent_connections_are_validated_saved_and_snapshotted() {
+    use crate::units::business::catalog::registry::api::{AgentDraft, save_agent};
+    let mut core = core_with(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    let roster = core.modules_handle().roster();
+    let reserved = core.reserved_agents();
+    let allowed_tools = core.commands_handle().agent_tool_ids();
+    let draft = |connections: Vec<&str>| AgentDraft {
+        name: "连接甲".to_string(),
+        modules: vec!["a".to_string()],
+        connections: connections.into_iter().map(str::to_string).collect(),
+        model: String::new(),
+        note: String::new(),
+        chara: String::new(),
+        tools: Vec::new(),
+    };
+    let known = vec!["remote".to_string()];
+    let err = core
+        .registry_write(|r| {
+            save_agent(
+                r,
+                &draft(vec!["remote"]),
+                &roster,
+                &reserved,
+                &allowed_tools,
+                &[],
+            )
+        })
+        .unwrap_err();
+    assert!(err.contains("无此 MCP 连接"), "未登记的连接要拒：{}", err);
+    core.registry_write(|r| {
+        save_agent(
+            r,
+            &draft(vec!["remote", "remote", " "]),
+            &roster,
+            &reserved,
+            &allowed_tools,
+            &known,
+        )
+    })
+    .expect("登记的连接可以保存");
+    let view = core
+        .registry()
+        .agent_views()
+        .into_iter()
+        .find(|v| v.name == "连接甲")
+        .expect("agent 在册");
+    assert_eq!(
+        view.connections,
+        vec!["remote".to_string()],
+        "去重保存连接成员"
+    );
+    let meta = crate::units::pure::registry_model::api::agent_meta(&view);
+    assert_eq!(
+        meta.connections,
+        vec!["remote".to_string()],
+        "快照保留连接成员"
+    );
+    assert!(
+        core.registry()
+            .agent_views()
+            .iter()
+            .filter(|v| v.builtin)
+            .all(|v| v.connections.is_empty()),
+        "内置预设不带连接"
+    );
 }

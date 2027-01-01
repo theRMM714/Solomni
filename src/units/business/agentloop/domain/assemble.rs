@@ -12,7 +12,7 @@ use crate::units::business::agentloop::domain::member_tools::{
 };
 use crate::units::business::catalog::modules::api::Module;
 use crate::units::business::prompt::api::Prompt;
-use crate::units::business::residents::api::{ResidentOps, ServiceView};
+use crate::units::business::residents::api::{ConnectionView, ResidentOps, ServiceView};
 use crate::units::business::workbench::api::Bench;
 use crate::units::pure::exec_model::api::ToolHandler;
 
@@ -28,10 +28,72 @@ pub fn service_ops_of(views: &[ServiceView]) -> BTreeMap<String, Vec<ServiceOp>>
                 op: op.name.clone(),
                 description: op.description.clone(),
                 parameters: op.parameters.clone(),
+                connection: false,
             });
         }
     }
     out
+}
+
+/// 目的：核心级 MCP 连接的**暴露面**操作：只取连接已批准基线里的工具，映射为 `<连接>.<工具>` 的操作项。
+pub fn connection_ops_of(
+    connections: &[String],
+    views: &[ConnectionView],
+) -> BTreeMap<String, Vec<ServiceOp>> {
+    let mut out: BTreeMap<String, Vec<ServiceOp>> = BTreeMap::new();
+    for id in connections {
+        let Some(view) = views.iter().find(|v| &v.id == id) else {
+            continue;
+        };
+        if view.operations.is_empty() {
+            continue;
+        }
+        let ops = out.entry(id.clone()).or_default();
+        for op in &view.operations {
+            ops.push(ServiceOp {
+                tool: op.name.clone(),
+                service: id.clone(),
+                op: op.name.clone(),
+                description: op.description.clone(),
+                parameters: op.parameters.clone(),
+                connection: true,
+            });
+        }
+    }
+    out
+}
+
+/// 目的：把该 agent 成员的连接放进工具表（`connection: true` 的合成组）并返回它们的操作项；
+///   与模块 id 冲突的连接不覆盖模块（保存时已拒绝，这里再兜一层）。
+pub fn add_connection_tables(
+    table: &mut BTreeMap<String, ModuleTools>,
+    connections: &[String],
+    views: &[ConnectionView],
+) -> BTreeMap<String, Vec<ServiceOp>> {
+    let mut usable: Vec<String> = Vec::new();
+    for id in connections {
+        if table.contains_key(id) || usable.contains(id) {
+            continue;
+        }
+        if views.iter().any(|v| &v.id == id) {
+            usable.push(id.clone());
+            table.insert(
+                id.clone(),
+                ModuleTools {
+                    root: std::path::PathBuf::new(),
+                    system: String::new(),
+                    brief: "MCP 连接（核心级）".to_string(),
+                    connection: true,
+                    commands: BTreeMap::new(),
+                    descs: BTreeMap::new(),
+                    books: BTreeMap::new(),
+                    parallel: std::collections::BTreeSet::new(),
+                    services: BTreeMap::new(),
+                },
+            );
+        }
+    }
+    connection_ops_of(&usable, views)
 }
 
 /// 目的：把已就绪服务的操作并进模块工具表，并拼出提示词要的两组行（模块工具行、服务参数行）。
@@ -80,6 +142,8 @@ pub struct FaceInput<'a> {
     /// 目的：创建者（如 multi-node 编排工具）在创建时注入的会话协议工具。
     pub injected_tools: &'a [String],
     pub modules: &'a [Module],
+    /// 目的：该 agent 成员的 MCP 连接 id（只暴露已批准基线的工具，按 `<连接>.<工具>` 命名）。
+    pub connections: &'a [String],
     /// 目的：组合根命令簿（开放配置按它的 toolbook 选 id；不再回读中央命令文件）。
     pub commands: &'a solomni_cli::CommandBook,
     pub bench: &'a Bench,
@@ -133,10 +197,11 @@ pub(crate) fn face_ids(
 /// 约束：别的路径（核心操作、核心核实、回合换席）都调这里，不得各写一份；`install_seat` 也用它现拼一席。
 pub fn assemble(input: FaceInput<'_>) -> SeatFace {
     let mut table = tool_table(input.modules);
-    let started = service_ops_for_modules(
-        service_ops_of(&input.residents.services().unwrap_or_default()),
-        input.modules,
-    );
+    let services = input.residents.services().unwrap_or_default();
+    let connection_views = input.residents.connections().unwrap_or_default();
+    let mut started = service_ops_for_modules(service_ops_of(&services), input.modules);
+    let link_ops = add_connection_tables(&mut table, input.connections, &connection_views);
+    started.extend(link_ops);
     let (module_tool_lines, service_param_lines) = serviced_tools(&started, &mut table);
     // 工作台策略开这一席的执行者与回合边界钩子——命令面与工具集不再由它另出一份名单。
     let plan = match (input.workspace_name.is_some(), input.policy.as_ref()) {

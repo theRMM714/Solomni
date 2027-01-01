@@ -46,6 +46,25 @@ pub trait RegistryOps: Send + Sync {
         chara: &str,
         tools: &[String],
     ) -> Result<(), String>;
+    /// 目的：带 MCP 连接成员的 agent 保存（连接可选清单由核心从 `residents::connections()` 取）。
+    ///   默认实现保留旧行为：连接为空委托 `upsert_agent`，非空如实报不支持（测试替身不必实现连接）。
+    #[allow(clippy::too_many_arguments)]
+    fn upsert_agent_with_connections(
+        &self,
+        name: &str,
+        modules: &[String],
+        connections: &[String],
+        model: &str,
+        note: &str,
+        chara: &str,
+        tools: &[String],
+    ) -> Result<(), String> {
+        if connections.is_empty() {
+            self.upsert_agent(name, modules, model, note, chara, tools)
+        } else {
+            Err("此登记处实现不支持 MCP 连接成员".to_string())
+        }
+    }
     fn remove_agent(&self, name: &str) -> Result<bool, String>;
     fn settings(&self) -> Result<AppSettings, String>;
     fn set_settings(&self, app: AppSettings) -> Result<(), String>;

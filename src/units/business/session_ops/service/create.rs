@@ -108,9 +108,10 @@ impl SessionOpsService {
                     .next()
                     .ok_or_else(|| format!("agent {} 不在登记处", name))?;
                 (
-                    AgentMeta::normalized(
+                    AgentMeta::with_connections(
                         view.name,
                         view.modules,
+                        view.connections,
                         view.model,
                         view.chara,
                         view.builtin,
@@ -247,9 +248,10 @@ impl SessionOpsService {
                 &a.name, &taken,
             );
             taken.push(name.clone());
-            metas.push(AgentMeta::normalized(
+            metas.push(AgentMeta::with_connections(
                 name,
                 a.modules.clone(),
+                a.connections.clone(),
                 a.model.clone(),
                 a.chara.clone(),
                 a.transient,

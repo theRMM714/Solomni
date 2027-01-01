@@ -264,6 +264,7 @@ pub(crate) fn native_member(
             root: abs(&["mods", "root"]),
             system: String::new(),
             brief: String::new(),
+            connection: false,
             descs: BTreeMap::new(),
             commands: BTreeMap::new(),
             books: BTreeMap::new(),

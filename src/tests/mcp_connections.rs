@@ -759,3 +759,62 @@ pub(crate) fn connection_start_failure_and_forget_connection_trust() {
     assert!(view.operations.is_empty(), "清掉基线后暴露面为空");
     assert_eq!(view.approval, ApprovalState::Unconfirmed);
 }
+
+#[test]
+pub(crate) fn connection_tools_enter_face_only_after_baseline_approval() {
+    let (residents, _conn, _) = lifecycle_harness("mcp-conn-face", vec![echo_op("回显")]);
+    residents.connection_start("remote", "L1").expect("启动");
+    let prompt = test_prompts();
+    let book = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
+    let bench = test_sandbox("甲", &[]);
+    let params = serde_json::Value::Null;
+    let face_of = |connections: &[String]| {
+        crate::units::business::agentloop::api::assemble(
+            crate::units::business::agentloop::api::FaceInput {
+                workspace_name: Some(bench.work_name.as_str()),
+                mode_tools: &[],
+                injected_tools: &[],
+                modules: &[],
+                connections,
+                commands: book,
+                bench: &bench,
+                prompt: &prompt,
+                residents: residents.as_ref(),
+                policy: None,
+                workspace_params: &params,
+            },
+        )
+    };
+    let ids = vec!["remote".to_string()];
+    let before = face_of(&ids);
+    assert!(
+        before.allowed.is_empty(),
+        "未批准基线不得暴露连接工具：{:?}",
+        before.allowed
+    );
+    residents
+        .connection_approve_operations("remote")
+        .expect("确认");
+    let after = face_of(&ids);
+    assert!(
+        after.allowed.contains(&"remote.echo".to_string()),
+        "批准后出现 <连接>.<工具>：{:?}",
+        after.allowed
+    );
+    let mt = after.modules.get("remote").expect("连接工具表");
+    assert!(mt.connection, "合成工具组要标成连接");
+    assert!(
+        mt.services
+            .get("echo")
+            .is_some_and(|op| op.connection && op.service == "remote")
+    );
+    assert!(
+        after
+            .catalog
+            .iter()
+            .any(|t| t.id == "remote.echo" && t.group == "MCP 连接 remote")
+    );
+    // 没有连接的 agent 看不到它。
+    let none = face_of(&[]);
+    assert!(none.allowed.is_empty(), "连接成员不进别人的面");
+}

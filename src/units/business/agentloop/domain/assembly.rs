@@ -47,6 +47,8 @@ pub struct MemberEnvParts {
 pub struct MemberSpec<'a> {
     /// 目的：这一席挂的模块（工具表与隐私注入项按它算）。
     pub modules: &'a [Module],
+    /// 目的：这一席的 MCP 连接成员（只把已批准基线的连接工具并入工具面）。
+    pub connections: &'a [String],
     /// 目的：这一席的沙箱（工作名、agent 实例名与生效权限）。
     pub bench: &'a Bench,
     /// 目的：本档位下缺运行包、不能执行工具的模块（机制侧据此拒绝执行）。
@@ -157,6 +159,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         mode_tools: spec.mode_tools,
         injected_tools: spec.injected_tools,
         modules: spec.modules,
+        connections: spec.connections,
         commands: command_book.as_ref(),
         bench: sb,
         prompt: &*ports.prompt,

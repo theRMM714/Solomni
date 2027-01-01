@@ -784,7 +784,12 @@ pub(crate) fn dispatch_external(
                 return (module.clone(), refuse(why));
             }
         };
-        let outcome = match ctx.residents.call(&module, &op.service, &op.op, &args, ask) {
+        let receipt = if op.connection {
+            ctx.residents.connection_call(&module, &op.op, &args, ask)
+        } else {
+            ctx.residents.call(&module, &op.service, &op.op, &args, ask)
+        };
+        let outcome = match receipt {
             Ok(receipt) => ToolOutcome::new(receipt.ok, receipt.output),
             Err(e) => ToolOutcome::new(false, e),
         };
