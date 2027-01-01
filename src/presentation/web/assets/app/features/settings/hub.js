@@ -3,13 +3,19 @@
  * 不管：各页内容（pages.js / runtime.js / storage.js）、弹层栈（ui/modal.js）。
  * 联动：侧栏与向导调用 openSettingsHub；本文件按页调用各页构建函数。
  */
+import { settingsCopy } from './copy.js';
+
 let g, doc, state, ui, app, api;
+const mcpCopy = settingsCopy.mcp;
+function fillCopy(tpl, vars) {
+  return String(tpl).replace(/\{(\w+)\}/g, (m, k) => Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m);
+}
 let btn, emptyHint;
 /** 挂载：把本功能的入口登记到 app；跨功能调用一律经 app 晚绑定。 */
 export function mount(root, deps) {
   ({ g, doc, state, ui, app, api } = deps);
   ({ btn, emptyHint } = ui);
-  Object.assign(root, { openSettingsHub, agentsPage, mcpPage });
+  Object.assign(root, { openSettingsHub, agentsPage, mcpPage, openMcpDetail, mcpPending, mcpApprovalText });
 }
 function openSettingsHub(page, layered = false) {
   const open = layered ? ui.openModalLayer : ui.openModal;
@@ -120,7 +126,8 @@ function agentsPage(c) {
     const listWrap = doc.createElement('div'); listWrap.className = 'reg-list';
     const toolbar = doc.createElement('div'); toolbar.className = 'wf-inline';
     const add = btn('+ 新建 agent', 'btn btn-primary');
-    add.onclick = () => app.openAgentEditor({ onSaved: (name) => c.setMsg('已保存 agent：' + name) });
+    const savedMsg = (name, pending) => '已保存 agent：' + name + (pending && pending.length ? '（注意：' + pending.length + ' 个 MCP 连接工具定义待确认，模型看不到其工具；请到 设置 → MCP 连接 确认后新建 / 重建会话）' : '');
+    add.onclick = () => app.openAgentEditor({ onSaved: (name, pending) => c.setMsg(savedMsg(name, pending)) });
     toolbar.appendChild(add);
     function renderList() {
       listWrap.innerHTML = '';
@@ -129,7 +136,7 @@ function agentsPage(c) {
         listWrap.appendChild(app.agentCard(a, {
           onEdit: () => app.openAgentEditor({
             agent: a,
-            onSaved: (name) => c.setMsg('已保存 agent：' + name),
+            onSaved: (name, pending) => c.setMsg(savedMsg(name, pending)),
           }),
           onRemove: async () => {
             try {
@@ -147,38 +154,92 @@ function agentsPage(c) {
 }
 
 /* ---------- 设置 · MCP 连接（核心级）：列表 / 增删改 / 启停 / 查看与确认操作定义 ---------- */
+function mcpApprovalCode(c) { return (c && c.approval_code) || ''; }
+function mcpPending(c) {
+  if (!c) return false;
+  const code = mcpApprovalCode(c);
+  return code === 'unconfirmed' || code === 'pending' || c.pending === true;
+}
+function mcpApprovalText(c) {
+  const code = mcpApprovalCode(c);
+  if (code === 'confirmed') return '已确认';
+  if (code === 'kept_old') return '已保留旧清单';
+  if (code === 'pending') return '待确认：工具定义有变更';
+  return '未确认：工具定义待确认';
+}
+function mcpApprovalBadge(c) {
+  const code = mcpApprovalCode(c) || 'unconfirmed';
+  const span = doc.createElement('span');
+  span.className = 'mcp-approval-badge ' + code;
+  span.textContent = mcpApprovalText(c);
+  return span;
+}
+async function fetchMcpDetail(id) {
+  const r = await api('GET', '/api/mcp-connections/' + encodeURIComponent(id));
+  return r && r.connection ? r.connection : null;
+}
+function mcpConfirmSuccessMessage(id) {
+  return fillCopy(mcpCopy.confirmSuccess, { id });
+}
+function mcpKeepOldMessage(id) {
+  return fillCopy(mcpCopy.keepOldSuccess, { id });
+}
 function mcpPage(c) {
+  const bannerWrap = doc.createElement('div'); bannerWrap.className = 'mcp-banner';
   const listWrap = doc.createElement('div'); listWrap.className = 'reg-list';
   const toolbar = doc.createElement('div'); toolbar.className = 'wf-inline';
   const add = btn('+ 新建 MCP 连接', 'btn btn-primary');
   add.onclick = () => openMcpEditor(null, c);
   toolbar.appendChild(add);
-  function codeLabel(code) {
-    if (code === 'confirmed') return '已确认';
-    if (code === 'pending') return '待确认';
-    if (code === 'kept_old') return '保留旧清单';
-    return '未确认';
+  function renderBanner(list) {
+    bannerWrap.innerHTML = '';
+    const pending = list.filter(mcpPending);
+    if (!pending.length) return;
+    bannerWrap.appendChild(ui.callout({
+      tone: 'warn',
+      title: fillCopy(mcpCopy.pendingTitle, { n: pending.length }),
+      text: mcpCopy.bannerText,
+      actions: pending.slice(0, 3).map((p) => ({
+        label: '确认 ' + p.id,
+        cls: 'btn btn-primary',
+        onClick: () => openMcpDetail(p.id, c),
+      })),
+    }));
   }
   function renderList() {
     listWrap.innerHTML = '';
     const list = state.mcp_connections || [];
+    renderBanner(list);
     if (!list.length) { listWrap.appendChild(emptyHint('（还没有 MCP 连接：点「+ 新建 MCP 连接」添加）')); return; }
     for (const item of list) {
-      const row = doc.createElement('div'); row.className = 'reg-item';
+      const pending = mcpPending(item);
+      const row = doc.createElement('div'); row.className = 'reg-item' + (pending ? ' mcp-unconfirmed' : '');
       const main = doc.createElement('div'); main.className = 'reg-main';
-      const id = doc.createElement('div'); id.className = 'reg-id';
-      id.textContent = item.id + ' · ' + item.transport + ' · ' + (item.state || '未启动');
-      main.appendChild(id);
+      const head = doc.createElement('div'); head.className = 'reg-id mcp-row-head';
+      const title = doc.createElement('span');
+      title.textContent = item.id + ' · ' + item.transport + ' · ' + (item.state || '未启动');
+      head.appendChild(title);
+      head.appendChild(mcpApprovalBadge(item));
+      main.appendChild(head);
       const note = doc.createElement('div'); note.className = 'reg-note';
       note.textContent = (item.target || '') +
         ' · 密钥' + (item.key_configured ? '已配置' : '未配置') +
-        ' · 操作定义' + codeLabel(item.approval_code || '') +
         (item.operations && item.operations.length ? ' · 工具：' + item.operations.join('、') : '') +
         (item.enabled ? '' : ' · 已禁用');
       main.appendChild(note);
+      if (pending) {
+        const warn = doc.createElement('div'); warn.className = 'mcp-warn-line';
+        warn.textContent = mcpApprovalCode(item) === 'pending' ? mcpCopy.listWarnPending : mcpCopy.listWarnUnconfirmed;
+        main.appendChild(warn);
+      }
       if (item.reason) { const why = doc.createElement('div'); why.className = 'wf-why'; why.textContent = item.reason; main.appendChild(why); }
       if (item.refresh_problem) { const why = doc.createElement('div'); why.className = 'wf-why'; why.textContent = '刷新验证失败（调用已冻结）：' + item.refresh_problem; main.appendChild(why); }
       const acts = doc.createElement('div'); acts.className = 'wf-inline';
+      if (pending) {
+        const confirm = btn('确认工具定义', 'btn btn-primary mcp-confirm-btn');
+        confirm.onclick = () => openMcpDetail(item.id, c);
+        acts.appendChild(confirm);
+      }
       const running = item.state === '运行中';
       const toggle = btn(item.enabled ? '禁用' : '启用', 'link-btn');
       toggle.onclick = async () => {
@@ -195,7 +256,7 @@ function mcpPage(c) {
         } catch (e) { c.setMsg(e.message, true); }
       };
       acts.appendChild(runBtn);
-      const view = btn('查看 / 确认', 'link-btn');
+      const view = btn(pending ? '查看定义' : (item.approval_code === 'kept_old' ? '查看定义 / 旧清单' : '查看定义'), 'link-btn');
       view.onclick = () => openMcpDetail(item.id, c);
       acts.appendChild(view);
       const edit = btn('编辑', 'link-btn');
@@ -215,8 +276,47 @@ function mcpPage(c) {
   }
   c.onRegistryChange(renderList);
   renderList();
+  c.body.appendChild(bannerWrap);
   c.body.appendChild(toolbar);
   c.body.appendChild(listWrap);
+}
+
+async function afterMcpSaved(id, enabled, editing, c) {
+  const base = '已保存 MCP 连接：' + id;
+  if (!enabled) {
+    let detail = null;
+    try { detail = await fetchMcpDetail(id); } catch (e) { detail = null; }
+    if (detail && !mcpPending(detail)) {
+      const tail = detail.approval_code === 'kept_old' ? '（保留旧清单）' : '';
+      if (c.setMsg) c.setMsg(fillCopy(mcpCopy.savedDisabledConfirmed, { id, tail }));
+    } else if (c.setMsg) {
+      c.setMsg(fillCopy(mcpCopy.savedDisabledPending, { id }));
+    }
+    return;
+  }
+  if (c.setMsg) c.setMsg(fillCopy(mcpCopy.autoStarting, { id }));
+  try {
+    await c.mutate('control_mcp_connection', { id, action: 'start' });
+  } catch (e) {
+    if (c.setMsg) c.setMsg(fillCopy(mcpCopy.autoStartFailed, { id, why: e.message }), true);
+    return;
+  }
+  let detail = null;
+  try { detail = await fetchMcpDetail(id); }
+  catch (e) {
+    if (c.setMsg) c.setMsg(fillCopy(mcpCopy.autoDetailFailed, { id, why: e.message }), true);
+    return;
+  }
+  if (!detail) {
+    if (c.setMsg) c.setMsg(fillCopy(mcpCopy.autoNoDetail, { id }), true);
+    return;
+  }
+  if (editing && !mcpPending(detail)) {
+    if (c.setMsg) c.setMsg(fillCopy(mcpCopy.savedRestartedConfirmed, { id }));
+    return;
+  }
+  if (c.setMsg) c.setMsg(fillCopy(mcpCopy.savedStartedConfirm, { id }));
+  openMcpDetail(id, c, { detail: detail });
 }
 
 function openMcpEditor(existing, c) {
@@ -263,6 +363,7 @@ function openMcpEditor(existing, c) {
       if (timeout !== undefined && (!Number.isInteger(timeout) || timeout < 1 || timeout > 600)) {
         m.setMsg('超时必须是 1..600 的整数秒', true); return;
       }
+      const enabledNow = !!enabled.box.checked;
       const payload = {
         id,
         transport: transportSel.value,
@@ -271,14 +372,14 @@ function openMcpEditor(existing, c) {
         auth: authSel.value,
         header: headerIn.value.trim(),
         api_key: keyIn.value,
-        enabled: !!enabled.box.checked,
+        enabled: enabledNow,
       };
       if (timeout !== undefined) payload.timeout_secs = timeout;
       try {
         await m.mutate('upsert_mcp_connection', payload);
-        if (c.setMsg) c.setMsg('已保存 MCP 连接：' + id);
-        m.close();
-      } catch (e) { m.setMsg(e.message, true); }
+      } catch (e) { m.setMsg(e.message, true); return; }
+      m.close();
+      await afterMcpSaved(id, enabledNow, editing, c);
     };
     m.body.appendChild(save);
     const cancel = btn('取消', 'btn btn-block'); cancel.onclick = m.close;
@@ -286,24 +387,37 @@ function openMcpEditor(existing, c) {
   }, true);
 }
 
-async function openMcpDetail(id, c) {
+async function openMcpDetail(id, c, opts) {
+  const o = opts || {};
   ui.openModalLayer('MCP 连接：' + id, async (m) => {
     const box = doc.createElement('div'); box.className = 'form-col';
     box.textContent = '读取中…';
     m.body.appendChild(box);
-    let detail = null;
-    try {
-      const r = await api('GET', '/api/mcp-connections/' + encodeURIComponent(id));
-      detail = r && r.connection ? r.connection : null;
-    } catch (e) { box.textContent = '读取失败：' + e.message; return; }
+    let detail = o.detail || null;
+    if (!detail) {
+      try { detail = await fetchMcpDetail(id); }
+      catch (e) { box.textContent = '读取失败：' + e.message; return; }
+    }
     if (!detail) { box.textContent = '未读到连接详情'; return; }
     box.innerHTML = '';
-    const head = doc.createElement('div'); head.className = 'reg-id';
-    head.textContent = detail.id + ' · ' + detail.transport + ' · ' + detail.target + ' · ' + detail.state + ' · ' + detail.approval;
+    const head = doc.createElement('div'); head.className = 'reg-id mcp-row-head';
+    const headText = doc.createElement('span');
+    headText.textContent = detail.id + ' · ' + detail.transport + ' · ' + detail.target + ' · ' + detail.state;
+    head.appendChild(headText);
+    head.appendChild(mcpApprovalBadge(detail));
     box.appendChild(head);
     const meta = doc.createElement('div'); meta.className = 'reg-note';
     meta.textContent = '密钥' + (detail.key_configured ? '已配置' : '未配置') + ' · 鉴权 ' + detail.auth + (detail.header ? '（' + detail.header + '）' : '') + ' · 超时 ' + detail.timeout_secs + ' 秒';
     box.appendChild(meta);
+    const pending = mcpPending(detail);
+    if (pending) {
+      box.appendChild(ui.callout({
+        tone: 'warn',
+        title: detail.approval_code === 'pending' ? mcpCopy.detailPendingTitle : mcpCopy.detailUnconfirmedTitle,
+        text: detail.approval_code === 'pending' ? mcpCopy.detailPendingText : mcpCopy.detailUnconfirmedText,
+        note: mcpCopy.detailNote,
+      }));
+    }
     if (detail.reason) { const p = doc.createElement('div'); p.className = 'reg-note'; p.textContent = detail.reason; box.appendChild(p); }
     if (detail.refresh_problem) { const p = doc.createElement('div'); p.className = 'wf-why'; p.textContent = '刷新验证失败（调用已冻结）：' + detail.refresh_problem; box.appendChild(p); }
     const addList = (title, items) => {
@@ -325,19 +439,38 @@ async function openMcpDetail(id, c) {
       line.textContent = '· ' + ch.name + ' [' + ch.kind + ']' + (ch.description_changed ? ' 说明变更' : '') + (ch.parameters_changed ? ' 参数变更' : '');
       box.appendChild(line);
     }
-    const acts = doc.createElement('div'); acts.className = 'wf-inline';
+    const acts = doc.createElement('div'); acts.className = 'wf-inline mcp-detail-acts';
     const approve = btn('确认当前定义', 'btn btn-primary');
     approve.onclick = async () => {
-      try { await m.mutate('control_mcp_connection', { id, action: 'approve' }); if (c.setMsg) c.setMsg('已确认 ' + id); m.close(); }
-      catch (e) { m.setMsg(e.message, true); }
+      try {
+        await m.mutate('control_mcp_connection', { id, action: 'approve' });
+        const msg = mcpConfirmSuccessMessage(id);
+        if (c && typeof c.setMsg === 'function') c.setMsg(msg); else m.setMsg(msg);
+        if (typeof o.onChanged === 'function') o.onChanged();
+        m.close();
+      } catch (e) { m.setMsg(e.message, true); }
     };
-    const keep = btn('保留旧清单', 'btn');
-    keep.onclick = async () => {
-      try { await m.mutate('control_mcp_connection', { id, action: 'keep_old' }); if (c.setMsg) c.setMsg('已保留旧清单：' + id); m.close(); }
-      catch (e) { m.setMsg(e.message, true); }
-    };
-    acts.appendChild(approve); acts.appendChild(keep);
+    acts.appendChild(approve);
+    const canKeep = detail.approval_code === 'pending' || detail.approval_code === 'kept_old' || ((detail.approved || []).length > 0 && (detail.changes || []).length > 0);
+    if (canKeep) {
+      const keep = btn('保留旧清单', 'btn');
+      keep.onclick = async () => {
+        try {
+          await m.mutate('control_mcp_connection', { id, action: 'keep_old' });
+          const msg = mcpKeepOldMessage(id);
+          if (c && typeof c.setMsg === 'function') c.setMsg(msg); else m.setMsg(msg);
+          if (typeof o.onChanged === 'function') o.onChanged();
+          m.close();
+        } catch (e) { m.setMsg(e.message, true); }
+      };
+      acts.appendChild(keep);
+    }
     box.appendChild(acts);
-    const close = btn('关闭', 'btn btn-block'); close.onclick = m.close; box.appendChild(close);
+    const close = btn(pending ? '稍后确认' : '关闭', 'btn btn-block');
+    close.onclick = () => {
+      if (pending && c && typeof c.setMsg === 'function') c.setMsg(fillCopy(mcpCopy.closedStillPending, { id }));
+      m.close();
+    };
+    box.appendChild(close);
   }, true);
 }

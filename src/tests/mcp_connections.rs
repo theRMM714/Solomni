@@ -201,16 +201,17 @@ pub(crate) fn connection_view_and_detail_expose_non_secret_config_for_management
     assert_eq!(summary["header"], "X-Api-Key");
     assert_eq!(summary["timeout_secs"], 45);
     assert_eq!(summary["key_configured"], true);
+    assert_eq!(summary["approval_code"], "unconfirmed");
+    assert_eq!(summary["pending"], true);
     assert!(summary.get("api_key").is_none(), "列表不得回显密钥");
     let detail = residents.connection_detail("remote").expect("连接详情");
     assert_eq!(detail.auth, "header");
     assert_eq!(detail.header, "X-Api-Key");
     assert_eq!(detail.timeout_secs, 45);
     let detail_json = detail.to_json();
-    assert!(
-        detail_json["connection"].get("api_key").is_none(),
-        "详情不得回显密钥"
-    );
+    assert_eq!(detail_json["approval_code"], "unconfirmed");
+    assert_eq!(detail_json["pending"], true);
+    assert!(detail_json.get("api_key").is_none(), "详情不得回显密钥");
     assert_eq!(
         secrets.connection_key("remote").expect("读密钥"),
         Some("sk-very-secret".to_string())

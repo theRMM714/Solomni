@@ -122,6 +122,29 @@ impl crate::units::business::residents::api::ResidentOps for FakeFaces {
     ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
         self.service_detail(module, name)
     }
+    fn connections(
+        &self,
+    ) -> Result<Vec<crate::units::business::residents::api::ConnectionView>, String> {
+        self.guard()?;
+        Ok(vec![
+            crate::units::business::residents::api::ConnectionView {
+                id: "pending-one".to_string(),
+                transport: "http".to_string(),
+                target: "https://mcp.example/rpc".to_string(),
+                enabled: true,
+                key_configured: true,
+                auth: "bearer".to_string(),
+                header: String::new(),
+                timeout_secs: 60,
+                state: crate::units::business::residents::api::ServiceState::Ready,
+                reason: String::new(),
+                operations: Vec::new(),
+                approval: crate::units::business::residents::api::ApprovalState::Pending,
+                refresh_problem: None,
+            },
+        ])
+    }
+
     fn connection_detail(
         &self,
         id: &str,
@@ -1546,6 +1569,21 @@ fn state_carries_worktree_not_bench_policies() {
     let s: serde_json::Value = serde_json::from_str(&text).expect("JSON");
     assert_eq!(s["agent_tools"][0]["id"], json!("shell"), "{text}");
     assert_eq!(s["agent_tools"][0]["brief"], json!("执行命令"), "{text}");
+}
+
+/// 目的：状态快照持续暴露核心级 MCP 连接的待确认状态码 / pending 字段供前端显著提示，且不回显密钥。
+#[test]
+fn state_exposes_mcp_connection_approval_and_pending_fields() {
+    let ops = fake_ops_on(None, crate::units::business::turn::turn::api::event_bus());
+    let (code, text) = call(&ops, "GET", "/api/state", "");
+    assert_eq!(code, 200, "{}", text);
+    let s: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let c = &s["mcp_connections"][0];
+    assert_eq!(c["id"], json!("pending-one"), "{}", text);
+    assert_eq!(c["approval_code"], json!("pending"));
+    assert_eq!(c["pending"], json!(true));
+    assert_eq!(c["approval"], json!("待确认（发现变更）"));
+    assert!(c.get("api_key").is_none(), "状态快照不得携带密钥：{}", text);
 }
 
 #[test]

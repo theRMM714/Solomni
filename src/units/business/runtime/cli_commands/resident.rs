@@ -335,7 +335,7 @@ pub(super) fn mcp_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage:
             if let Some(enabled) = args.get("enabled").and_then(Value::as_bool) {
                 payload["enabled"] = json!(enabled);
             }
-            act_and_print(
+            let code = act_and_print(
                 ctx,
                 CommandCall {
                     id: "upsert_mcp_connection".to_string(),
@@ -344,7 +344,22 @@ pub(super) fn mcp_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage:
                     out: Output::Final,
                 },
                 json,
-            )
+            );
+            if code == 0 && !json {
+                let enabled = args.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+                if enabled {
+                    ctx.emit_line(&format!(
+                        "下一步：mcp start {} 启动并发现工具，mcp view {} 查看定义，mcp approve {} 确认当前定义（首次基线必须由你显式确认，未确认前模型看不到该连接的工具；已建立会话需新建 / 重建后才能使用）。",
+                        id, id, id
+                    ));
+                } else {
+                    ctx.emit_line(&format!(
+                        "提示：连接 {} 未启用 / 未启动，工具定义待确认；mcp enable {} 启用并启动后再执行 mcp approve {}（未确认前模型看不到该连接的工具）。",
+                        id, id, id
+                    ));
+                }
+            }
+            code
         }
         Some("rm") => {
             let Some(id) = text(args, "id") else {
@@ -481,5 +496,14 @@ pub(super) fn mcp_detail(ctx: &dyn CliCommandHost, id: &str, json: bool) -> i32 
             ctx.emit_line(&format!("    - {} [{}]", c.name, c.kind.label()));
         }
     }
+    if detail.approval.pending() {
+        ctx.emit_line(&format!(
+            "  下一步：mcp approve {} 确认当前定义；mcp keep_old {} 保留旧清单（未确认前模型看不到该连接的工具）。",
+            detail.id, detail.id
+        ));
+    }
+    ctx.emit_line(
+        "  说明：已建立会话保留创建时的工具面快照；确认后需新建 / 重建会话才会出现新工具。",
+    );
     0
 }

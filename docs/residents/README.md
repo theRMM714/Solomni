@@ -19,7 +19,7 @@
 - **崩溃检测**：适配器按连接事实回答 `ServiceInstance::is_alive`；下一次 `call` 发现会话已结束（EOF）时，如实标 `Failed`（原因「服务进程已结束」+ 租约）并从运行态摘除。
 - **不可用的回执**：`call` 先按 `modules` 的有效值判可用性，再按运行态给**真实原因**——`模块 <m> 已停用` / `已停用（需先启用）` / `进程已结束（上次：…）` / `未启动`。回执交给模型（工具循环把它当工具结果），不靠会话侧缓存或刷新。
 - **连接可见面**：`ConnectionView.operations` 只来自**已批准基线**；连接没有静态声明，运行中但未批准 / 待确认的发现绝不进工具面（fail-closed）。连接与模块服务共用操作定义批准 / 待确认 / 已拒绝状态、调用期授权门、刷新冻结与统一裁决通道（`connection_ask`，`kind = service_tools`，选项 id 仍为 `accept` / `keep_old`）。
-- **模块服务可见面**：`ServiceView.operations` 是**暴露面**——服务就绪且已有批准基线时是已批准的操作定义；未就绪或无基线时是 `ServiceDecl.operations` 的静态声明；适配器发现但未获批准的定义绝不进这里。`GET /api/state` 的 `services` 只放状态摘要（含 `approval` / `approval_code` / `pending` / `refresh_problem`），完整定义 / 差异按需读 `GET /api/residents/{module}/{name}`。CLI `resident list|start|stop|enable|disable|view|approve|keep_old|call` 是终端入口；核心级连接用 `mcp list|add|rm|view|start|stop|enable|disable|approve|keep_old|call`，Web 在 设置 → MCP 连接 管理（新增 / 编辑 / 启停 / 查看确认 / 删除），`GET /api/state` 的 `mcp_connections` 只放状态摘要，完整定义按需读 `GET /api/mcp-connections/{id}`；密钥字段永不回显，编辑留空 = 保留原密钥。
+- **模块服务可见面**：`ServiceView.operations` 是**暴露面**——服务就绪且已有批准基线时是已批准的操作定义；未就绪或无基线时是 `ServiceDecl.operations` 的静态声明；适配器发现但未获批准的定义绝不进这里。`GET /api/state` 的 `services` 只放状态摘要（含 `approval` / `approval_code` / `pending` / `refresh_problem`），完整定义 / 差异按需读 `GET /api/residents/{module}/{name}`。CLI `resident list|start|stop|enable|disable|view|approve|keep_old|call` 是终端入口；核心级连接用 `mcp list|add|rm|view|start|stop|enable|disable|approve|keep_old|call`，Web 在 设置 → MCP 连接 管理（新增 / 编辑 / 启停 / 查看确认 / 删除）：保存启用连接后自动启动并发现，未确认 / 待确认时自动打开确认弹窗；未启用不自动启动并明确提示未启用 / 未启动与待确认；自动启动或读取详情失败时保留已保存事实并给出原因与待确认提示；任何自动流程都绝不自动批准，关闭弹窗保持待确认状态（`unconfirmed` / `pending`）。确认 / 保留后明确提示已建立会话的工具面是创建时快照、不会自动重建会话，新工具需新建 / 重建会话后模型才能使用。Web 列表与 agent 配置的 chips / 选择弹层以显著徽标和警示标出待确认（未确认前模型看不到该连接的工具），并提供「确认工具定义」主操作；CLI `mcp add` 成功后输出下一步（启动 / 查看 / 确认）提示。`GET /api/state` 的 `mcp_connections` 只放状态摘要（持续推进 `approval` / `approval_code` / `pending`），完整定义按需读 `GET /api/mcp-connections/{id}`；密钥字段永不回显，编辑留空 = 保留原密钥。
 - **参数契约**：`Operation.parameters` 是服务给的 **JSON Schema 原样**（MCP 的 `inputSchema`）；核心**不解释、不校验**它——原生通道原样发进工具声明，信封通道渲染成参数说明（名字 / 类型 / 必填 / 缺省 / 可选值 / 说明）。参数错了由服务如实回绝（`isError`）。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
@@ -57,7 +57,7 @@
 - **会话内裁决**：受影响操作在等待 / 未获批准时默认拒绝（不能等回答才拒绝），并经统一裁决通道 `AskUser` 弹出差异卡（`kind = service_tools`，选项 id 稳定为 `accept` / `keep_old`，`detail` 带完整差异）。NoAnswer / Stopped / NoOptions 一律按保留旧清单收场但不落盘；只有用户明确选 `keep_old` 才把候选摘要记为已拒绝并落盘，同一候选不再重复弹卡（手动 `approve` / `resident approve` 仍可重新确认）（`src/units/business/residents/service.rs`）。
 - **并发与过期**：同服务提问单飞；提问期间不持有运行锁；回答后按当前状态重判，候选已变则过期答案不写回（不写基线、不写拒绝），必要时对新候选重新询问。
 - **刷新时序**：调用前与调用后都检查刷新；启动握手发现走同一套基线比较。刷新失败 / 非法候选 → 冻结该服务的所有调用（不只受影响操作），直到一次成功验证；详情（管理面）如实给出 `refresh_problem`，模型侧回执只说明状态、不回显原因细节或未批准定义。
-- **管理面动作**（均 human-only，不开放给 agent）：`control_resident` 支持 `start / stop / enable / disable / approve / keep_old`；`resident` 命令支持 `view`（完整定义 / 差异 / 批准状态）与 `approve` / `keep_old`；Web 模块页的「操作定义」入口弹层查看并按需确认。`/api/state` 不携带完整定义。
+- **管理面动作**（均 human-only，不开放给 agent）：`control_resident` 支持 `start / stop / enable / disable / approve / keep_old`；`resident` 命令支持 `view`（完整定义 / 差异 / 批准状态）与 `approve` / `keep_old`；Web 模块页的「操作定义」入口弹层查看并按需确认；Web 核心级 MCP 连接列表的主操作「确认工具定义」与详情弹窗的「确认当前定义」/「保留旧清单」都只由用户显式点击触发，自动启动后仅打开弹窗，不自动批准。`/api/state` 不携带完整定义。
 - **撤销模块信任**：`untrust_module` 停掉该模块的服务并清掉它的服务批准记录（含已拒绝候选摘要）；重新信任后需要重新确认操作定义。
 - **损坏的信任文档**：`services-trust.yaml` 解码失败、操作名与定义不一致、摘要与定义不一致 → 装配失败（fail-closed）并如实报错；保存失败如实报错且不改内存基线。
 

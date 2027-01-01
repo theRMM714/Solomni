@@ -1026,6 +1026,37 @@ body {
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .mod-grid .reg-empty { grid-column: 1 / -1; }
+/* ---- 核心级 MCP 连接：待确认状态徽标 / 警示 / 确认入口（沿用现有色令牌） ---- */
+.mcp-banner { margin-bottom: 12px; }
+.mcp-banner:empty { display: none; }
+.mcp-row-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mcp-approval-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px;
+  border: 1px solid var(--color-border-strong); border-radius: 999px;
+  font-size: var(--fs-s); line-height: var(--lh-snug); color: var(--color-text-dim); white-space: nowrap;
+}
+.mcp-approval-badge.unconfirmed, .mcp-approval-badge.pending {
+  color: var(--color-warn); border-color: var(--color-warn); background: var(--color-warn-weak); font-weight: 600;
+}
+.mcp-approval-badge.kept_old { color: var(--color-warn); border-color: var(--color-warn-line); }
+.mcp-approval-badge.confirmed { color: var(--color-ok); border-color: var(--color-ok); }
+.reg-item.mcp-unconfirmed { border: 1px solid var(--color-warn-line); }
+.mcp-warn-line { color: var(--color-warn); font-size: var(--fs-s); line-height: var(--lh-base); font-weight: 600; }
+.mcp-confirm-btn { font-weight: 600; }
+.mcp-conn-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mcp-conn-warn:empty, .mcp-pick-warn:empty { display: none; }
+.mcp-conn-warn .callout { width: 100%; }
+.mcp-chip-pending { border-color: var(--color-warn); background: var(--color-warn-weak); }
+.mcp-chip-badge {
+  display: inline-flex; align-items: center; padding: 0 5px; border-radius: 999px;
+  border: 1px solid var(--color-warn-line); color: var(--color-warn); font-size: var(--fs-s); line-height: var(--lh-snug);
+}
+.mod-tile.is-unconfirmed { border: 1px solid var(--color-warn); background: var(--color-warn-weak); }
+.mcp-tile-badge {
+  flex: none; margin-left: auto; padding: 1px 6px; border-radius: 999px;
+  border: 1px solid var(--color-warn-line); color: var(--color-warn); font-size: var(--fs-s); line-height: var(--lh-snug); white-space: nowrap;
+}
+.mcp-detail-acts { margin-top: 2px; }
 .agent-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .agent-preview {
   font-size: var(--fs-s); color: var(--color-text-dim);
