@@ -8,6 +8,9 @@ cases:
   - id: cargo/tests::detail::mcp
     tier: T2
     note: 常驻服务（MCP）契约
+  - id: cargo/tests::detail::mcp_connection
+    tier: T2
+    note: 核心级 MCP 连接客户端契约：协议纯函数、stdio / Streamable HTTP 现代与旧版回退、SSE 与头注入
   - id: cargo/tests::detail::residents_trust
     tier: T2
     note: 常驻服务操作信任文档（services-trust.yaml）落盘往返与损坏 fail-closed

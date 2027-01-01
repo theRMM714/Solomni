@@ -8,8 +8,7 @@
 use crate::kernel::ports::{Service, ServiceHost, ServiceSpec};
 use crate::units::business::residents::api::Operation;
 use crate::units::business::residents::ports::{
-    ConnectionAdapter, ConnectionLaunchSpec, LaunchSpec, OperationsRefresh, ServiceAdapter,
-    ServiceInstance,
+    LaunchSpec, OperationsRefresh, ServiceAdapter, ServiceInstance,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -25,15 +24,6 @@ pub struct McpAdapter {
     pub(super) host: Arc<dyn ServiceHost + Send + Sync>,
     /// 运行日志：协议版本这类"服务回选的事实"记在这里——入站面保持协议中立，不带协议字段。
     pub(super) log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
-}
-
-impl ConnectionAdapter for McpAdapter {
-    fn start_connection(
-        &self,
-        _spec: &ConnectionLaunchSpec,
-    ) -> Result<(Box<dyn ServiceInstance>, Vec<Operation>), String> {
-        Err("核心级 MCP 连接适配器尚未启用".to_string())
-    }
 }
 
 impl McpAdapter {
@@ -128,7 +118,7 @@ impl ServiceInstance for McpInstance {
             json!({ "name": op, "arguments": args }),
             &mut self.list_changed,
         )?;
-        let text = content_text(&result);
+        let text = super::mcp_protocol::content_text(&result);
         if result
             .get("isError")
             .and_then(Value::as_bool)
@@ -252,65 +242,4 @@ fn list_tools(
         }
     }
     Ok(out)
-}
-
-/// 目的：把 `tools/call` 的回执拼成给上层的文本——`content` 各项**如实**（非文本项标注，不静默丢），
-///   并带上 `structuredContent`（较新协议的结构化结果）；一项都没有才回整个结果的 JSON。
-fn content_text(result: &Value) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    for item in result
-        .get("content")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        match item.get("text").and_then(Value::as_str) {
-            Some(text) => parts.push(text.to_string()),
-            None => parts.push(content_label(item)),
-        }
-    }
-    if let Some(structured) = result.get("structuredContent") {
-        parts.push(format!(
-            "[structuredContent] {}",
-            serde_json::to_string(structured).unwrap_or_else(|_| "{}".to_string())
-        ));
-    }
-    if parts.is_empty() {
-        serde_json::to_string(result).unwrap_or_else(|_| "{}".to_string())
-    } else {
-        parts.join("\n")
-    }
-}
-
-/// 目的：一个非文本 `content` 项的如实标注（图片 / 音频 / 资源 / 未知类型），不猜内容。
-fn content_label(item: &Value) -> String {
-    let ty = item
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or("unknown");
-    match ty {
-        "image" | "audio" => {
-            let mime = item.get("mimeType").and_then(Value::as_str).unwrap_or("");
-            let bytes = item
-                .get("data")
-                .and_then(Value::as_str)
-                .map(str::len)
-                .unwrap_or(0);
-            format!("[{} {} {} 字节 base64]", ty, mime, bytes)
-        }
-        "resource" => {
-            let uri = item
-                .get("resource")
-                .and_then(|r| r.get("uri"))
-                .and_then(Value::as_str)
-                .or_else(|| item.get("uri").and_then(Value::as_str))
-                .unwrap_or("");
-            format!("[resource {}]", uri)
-        }
-        _ => format!(
-            "[{}] {}",
-            ty,
-            serde_json::to_string(item).unwrap_or_else(|_| "{}".to_string())
-        ),
-    }
 }

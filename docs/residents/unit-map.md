@@ -18,7 +18,10 @@
 | `src/units/business/residents/domain/operations.rs` | 规范化 JSON（键序 / 数字 / 数组）、操作与候选摘要、重名校验、基线差异分类 |
 | `src/units/business/residents/domain/trust.rs` | 信任记录模型与 YAML 编解码、批准 / 保留旧清单 / 清模块与连接、调用判定、模块服务与连接的差异裁决卡文案与选项 id |
 | `src/units/business/residents/domain/connection.rs` | 核心级 MCP 连接配置模型（传输 / 认证 / 超时 / 启停）、id 与字段校验、`mcp-connections.yaml` 编解码 |
-| `src/units/business/residents/detail.rs` | 机制实现入口（只有组合根能构造）：声明 `mcp`、`yaml_service_trust` 与 `yaml_connections` 并重导出 |
+| `src/units/business/residents/detail.rs` | 机制实现入口（只有组合根能构造）：声明 `mcp`、`mcp_connection`、`mcp_protocol`、`mcp_http`、`yaml_service_trust` 与 `yaml_connections` 并重导出 |
 | `src/units/business/residents/detail/mcp.rs` | 模块声明的 MCP stdio 适配器（初始化为 2024-11-05 握手 / tools/list / tools/call / list_changed 刷新三态） |
 | `src/units/business/residents/detail/yaml_service_trust.rs` | 操作信任记录的 YAML 落盘适配器（`data/.home/services-trust.yaml`；文件不存在 = 空） |
+| `src/units/business/residents/detail/mcp_connection.rs` | 核心级 MCP 连接适配器：stdio 会话、现代 2026-07-28 探测与旧版回退、工具列表 / 调用 / 通知刷新；`impl ConnectionAdapter for McpAdapter` |
+| `src/units/business/residents/detail/mcp_protocol.rs` | MCP 协议纯函数：版本常量、`_meta`、JSON-RPC / SSE 解析、结果文本、头值编码、`x-mcp-header` 校验与取值 |
+| `src/units/business/residents/detail/mcp_http.rs` | Streamable HTTP 会话：现代发现 / 旧版 initialize 回退、POST 与 SSE、协议 / 会话 / 认证 / `Mcp-Name` / `Mcp-Param-*` 头、核心出站准入 |
 | `src/units/business/residents/detail/yaml_connections.rs` | 核心级 MCP 连接登记的 YAML 落盘适配器（`data/.home/mcp-connections.yaml`；文件不存在 = 空） |
