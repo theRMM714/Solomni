@@ -70,7 +70,7 @@ pub trait ServiceAdapter: Send + Sync {
 
 /// 目的：拉起一个核心级 MCP 连接实例所需的事实（传输、端点 / 命令、鉴权与超时；密钥只在内存里传）。
 #[derive(Clone)]
-#[allow(dead_code)] // 连接适配器在协议实现接入前先保留字段。
+#[allow(dead_code)] // 管理面未接上前，连接适配器入口暂只被测试构造。
 pub struct ConnectionLaunchSpec {
     /// 目的：连接 id（日志、临时目录与准入 owner 用）。
     pub id: String,

@@ -46,6 +46,7 @@
 ## 二、操作定义信任（批准基线）
 
 - 连接与模块服务共用本节的摘要 / 差异 / 首次基线必须人工确认 / 拒绝与刷新冻结判据；连接按连接 id 记 `connections`，不做模块启用 / 服务声明检查（改查连接配置的 `enabled`）。
+- 连接生命周期（`service/connection.rs`）：`connection_start` 发现工具但不建基线、`connection_stop` 只停实例；`start_enabled` 拉起所有 `enabled` 连接；`reap(lease)` 回收该租约的连接实例与失败态（释放围栏授权）；崩溃按 `Failed(原因)` 标记并拒绝后续调用直到重新启动；`upsert_connection` 更新配置会停掉旧实例（下一次启动用新配置），`set_connection_enabled(false)` 立即停实例并落盘；删除连接先校验被 agent 引用（`ConnectionRefs`），再停实例、删登记、忘信任记录、清 vault 密钥。`forget_connection` 是幂等的信任清理入口。
 
 - **完整定义**：一个操作 = `name` / `description` / `parameters`（JSON Schema）。**摘要** = 完整定义规范化 JSON 的 SHA-256（`kernel::api::hash::Sha256`）：对象键递归按字典序排序、数组保序、忽略空白与输入键序；数字统一成确定的十进制（整数值写成不带小数点的十进制，`1` 与 `1.0` 等价，`-0.0` 归一为 `0`；非整数取最短往返十进制）。`parameters` 缺省写成 `null`。实现与规则在 `src/units/business/residents/domain/operations.rs`，测试钉住键序 / 数字 / 数组顺序。
 - **候选**：当前适配器发现的操作清单（按操作名校验唯一；**重复 / 空操作名是非法候选**，启动直接失败、刷新得到则冻结该服务调用且不能确认）。候选摘要 = 按操作名排序的完整定义数组（规范化 JSON）的 SHA-256。

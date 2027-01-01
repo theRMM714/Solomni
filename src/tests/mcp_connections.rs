@@ -4,12 +4,18 @@
 //! 联动：src/units/business/residents/service/connection.rs、detail/yaml_connections.rs、domain/connection.rs。
 
 use super::prelude::*;
+use crate::kernel::api::types::{Ask, AskOutcome};
+use crate::kernel::ports::AskUser;
 use crate::units::business::catalog::secrets::api::{SecretOps, SecretOwner};
-use crate::units::business::residents::api::{ConnectionDraft, Operation, ResidentOps};
+use crate::units::business::residents::api::{
+    ApprovalState, ConnectionDraft, Operation, ResidentOps, ServiceState,
+};
 use crate::units::business::residents::detail::YamlConnections;
 use crate::units::business::residents::ports::{
-    ConnectionAdapter, ConnectionLaunchSpec, ConnectionRefs, ConnectionStore, ServiceInstance,
+    ConnectionAdapter, ConnectionLaunchSpec, ConnectionRefs, ConnectionStore, OperationsRefresh,
+    ServiceInstance,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct NoConnAdapter;
 
@@ -62,6 +68,15 @@ fn service_with(
     store: Arc<dyn ConnectionStore + Send + Sync>,
     refs: Arc<dyn ConnectionRefs + Send + Sync>,
 ) -> Result<ServicePair, String> {
+    service_with_adapter(mods, store, refs, Arc::new(NoConnAdapter))
+}
+
+fn service_with_adapter(
+    mods: Vec<Module>,
+    store: Arc<dyn ConnectionStore + Send + Sync>,
+    refs: Arc<dyn ConnectionRefs + Send + Sync>,
+    adapter: Arc<dyn ConnectionAdapter + Send + Sync>,
+) -> Result<ServicePair, String> {
     let modules = test_modules(Arc::new(VecSource(mods)));
     let secrets = crate::entry::assembly::secrets_with(
         Arc::clone(&modules),
@@ -70,7 +85,7 @@ fn service_with(
     let trust = Arc::new(InMemoryServiceTrust::new());
     let fence = Arc::new(RecordingFence::new());
     let r = crate::entry::assembly::residents(vec![], modules, Arc::clone(&secrets), fence, trust)?;
-    let r = r.with_connections(store, Arc::new(NoConnAdapter), refs)?;
+    let r = r.with_connections(store, adapter, refs)?;
     Ok((Arc::new(r), secrets))
 }
 
@@ -289,4 +304,458 @@ pub(crate) fn secrets_owner_connection_key_round_trips_redacts_and_clears() {
     secrets.clear_connection_key("remote").expect("清值");
     assert!(!secrets.connection_configured("remote"));
     assert_eq!(secrets.connection_key("remote").expect("读密钥"), None);
+}
+
+// ---------- 生命周期与操作信任（脚本化连接适配器） ----------
+// 目的：脚本化的连接实例：操作清单可变、刷新可失败、进程可判死；调用现场可观察。
+struct ScriptConn {
+    ops: Mutex<Vec<Operation>>,
+    calls: Mutex<Vec<String>>,
+    dirty: AtomicBool,
+    fail_refresh: AtomicBool,
+    alive: AtomicBool,
+    start_error: Mutex<Option<String>>,
+    call_output: Mutex<String>,
+    call_error: Mutex<Option<String>>,
+}
+
+impl ScriptConn {
+    fn new(ops: Vec<Operation>) -> Arc<ScriptConn> {
+        Arc::new(ScriptConn {
+            ops: Mutex::new(ops),
+            calls: Mutex::new(Vec::new()),
+            dirty: AtomicBool::new(false),
+            fail_refresh: AtomicBool::new(false),
+            alive: AtomicBool::new(true),
+            start_error: Mutex::new(None),
+            call_output: Mutex::new("ok".to_string()),
+            call_error: Mutex::new(None),
+        })
+    }
+    fn set_ops(&self, ops: Vec<Operation>) {
+        *self.ops.lock().expect("锁") = ops;
+        self.dirty.store(true, Ordering::SeqCst);
+    }
+    fn fail_refresh_once(&self) {
+        self.fail_refresh.store(true, Ordering::SeqCst);
+    }
+    fn die(&self) {
+        self.alive.store(false, Ordering::SeqCst);
+    }
+    fn fail_start(&self, why: &str) {
+        *self.start_error.lock().expect("锁") = Some(why.to_string());
+    }
+    fn set_output(&self, text: &str) {
+        *self.call_output.lock().expect("锁") = text.to_string();
+    }
+    fn fail_call(&self, why: &str) {
+        *self.call_error.lock().expect("锁") = Some(why.to_string());
+    }
+    fn calls(&self) -> Vec<String> {
+        self.calls.lock().expect("锁").clone()
+    }
+}
+
+struct ScriptInstance {
+    owner: Arc<ScriptConn>,
+}
+
+impl ServiceInstance for ScriptInstance {
+    fn call(&mut self, op: &str, _args: &serde_json::Value) -> Result<String, String> {
+        self.owner
+            .calls
+            .lock()
+            .expect("锁")
+            .push(format!("call:{}", op));
+        if let Some(why) = self.owner.call_error.lock().expect("锁").clone() {
+            return Err(why);
+        }
+        Ok(self.owner.call_output.lock().expect("锁").clone())
+    }
+    fn stop(&mut self) {
+        self.owner
+            .calls
+            .lock()
+            .expect("锁")
+            .push("stop".to_string());
+    }
+    fn is_alive(&self) -> bool {
+        self.owner.alive.load(Ordering::SeqCst)
+    }
+    fn take_refreshed_operations(&mut self) -> OperationsRefresh {
+        if self.owner.fail_refresh.swap(false, Ordering::SeqCst) {
+            return OperationsRefresh::Failed("临时刷新失败".to_string());
+        }
+        if self.owner.dirty.swap(false, Ordering::SeqCst) {
+            return OperationsRefresh::Refreshed(self.owner.ops.lock().expect("锁").clone());
+        }
+        OperationsRefresh::NoChange
+    }
+}
+
+struct ScriptConnAdapter(Arc<ScriptConn>);
+
+impl ConnectionAdapter for ScriptConnAdapter {
+    fn start_connection(
+        &self,
+        spec: &ConnectionLaunchSpec,
+    ) -> Result<(Box<dyn ServiceInstance>, Vec<Operation>), String> {
+        if let Some(why) = self.0.start_error.lock().expect("锁").clone() {
+            return Err(why);
+        }
+        self.0
+            .calls
+            .lock()
+            .expect("锁")
+            .push(format!("start:{}", spec.id));
+        let ops = self.0.ops.lock().expect("锁").clone();
+        Ok((
+            Box::new(ScriptInstance {
+                owner: Arc::clone(&self.0),
+            }),
+            ops,
+        ))
+    }
+}
+
+struct PickAsk {
+    pick: &'static str,
+    seen: Mutex<Vec<String>>,
+}
+
+impl PickAsk {
+    fn new(pick: &'static str) -> PickAsk {
+        PickAsk {
+            pick,
+            seen: Mutex::new(Vec::new()),
+        }
+    }
+    fn seen(&self) -> Vec<String> {
+        self.seen.lock().expect("锁").clone()
+    }
+}
+
+impl AskUser for PickAsk {
+    fn halt(&self, _why: &str) {}
+    fn ask(&self, ask: &Ask) -> AskOutcome {
+        self.seen.lock().expect("锁").push(ask.title.clone());
+        AskOutcome::Chosen(self.pick.to_string())
+    }
+}
+
+struct ChangingAsk {
+    conn: Arc<ScriptConn>,
+    next: Vec<Operation>,
+    seen: Mutex<usize>,
+}
+
+impl AskUser for ChangingAsk {
+    fn halt(&self, _why: &str) {}
+    fn ask(&self, _ask: &Ask) -> AskOutcome {
+        let mut seen = self.seen.lock().expect("锁");
+        *seen += 1;
+        if *seen == 1 {
+            self.conn.set_ops(self.next.clone());
+        }
+        AskOutcome::Chosen("accept".to_string())
+    }
+}
+
+fn echo_op(description: &str) -> Operation {
+    Operation {
+        name: "echo".to_string(),
+        description: description.to_string(),
+        parameters: Some(
+            serde_json::json!({"type":"object","properties":{"x":{"type":"integer"}}}),
+        ),
+    }
+}
+
+fn lifecycle_harness(
+    name: &str,
+    ops: Vec<Operation>,
+) -> (
+    Arc<dyn ResidentOps + Send + Sync>,
+    Arc<ScriptConn>,
+    Arc<dyn SecretOps + Send + Sync>,
+) {
+    let conn = ScriptConn::new(ops);
+    let refs = Arc::new(FakeRefs::new());
+    let root = crate::tests::scratch(name);
+    let store: Arc<dyn ConnectionStore + Send + Sync> = Arc::new(YamlConnections::new(
+        crate::entry::assembly::home_docs(&root),
+    ));
+    let adapter: Arc<dyn ConnectionAdapter + Send + Sync> =
+        Arc::new(ScriptConnAdapter(Arc::clone(&conn)));
+    let (residents, secrets) =
+        service_with_adapter(vec![], store, refs, adapter).expect("装配连接登记处");
+    residents
+        .upsert_connection(http_draft(
+            "remote",
+            "https://mcp.example/rpc",
+            "sk-live-key",
+        ))
+        .expect("登记连接");
+    (residents, conn, secrets)
+}
+
+#[test]
+pub(crate) fn connection_start_requires_approval_then_allows_redacted_calls() {
+    let (residents, conn, secrets) =
+        lifecycle_harness("mcp-conn-lifecycle-approve", vec![echo_op("旧")]);
+    let ops = residents.connection_start("remote", "L1").expect("启动");
+    assert_eq!(ops.len(), 1);
+    assert!(conn.calls().iter().any(|c| c == "start:remote"));
+    let view = residents
+        .connections()
+        .expect("清单")
+        .pop()
+        .expect("有一条");
+    assert_eq!(view.state, ServiceState::Ready);
+    assert!(view.operations.is_empty(), "未批准发现不进暴露面");
+    assert_eq!(view.approval, ApprovalState::Unconfirmed);
+    let err = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), None)
+        .expect_err("无基线要拒绝");
+    assert!(err.contains("待用户确认"), "{}", err);
+    let detail = residents.connection_detail("remote").expect("详情");
+    assert_eq!(detail.discovered.len(), 1);
+    assert!(detail.approved.is_empty());
+    assert_eq!(detail.approval, ApprovalState::Unconfirmed);
+    let _ = detail.to_json();
+    let approved = residents
+        .connection_approve_operations("remote")
+        .expect("确认基线");
+    assert_eq!(approved.approval, ApprovalState::Confirmed);
+    assert_eq!(approved.approved.len(), 1);
+    assert_eq!(approved.approved[0].operation.name, "echo");
+    let view = residents
+        .connections()
+        .expect("清单")
+        .pop()
+        .expect("有一条");
+    assert_eq!(view.operations.len(), 1, "批准后暴露面出现");
+    assert_eq!(view.approval, ApprovalState::Confirmed);
+    conn.set_output("echo sk-live-key");
+    let receipt = residents
+        .connection_call("remote", "echo", &serde_json::json!({"x":1}), None)
+        .expect("批准后调用");
+    assert!(receipt.ok);
+    assert!(
+        receipt.output.contains("***"),
+        "回执要脱敏：{}",
+        receipt.output
+    );
+    assert!(
+        !receipt.output.contains("sk-live-key"),
+        "{}",
+        receipt.output
+    );
+    assert!(secrets.connection_key("remote").expect("读密钥").is_some());
+    conn.fail_call("工具执行失败 sk-live-key");
+    let failed = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), None)
+        .expect("适配器错误仍是工具回执");
+    assert!(!failed.ok, "失败要标 ok=false");
+    assert!(
+        failed.output.contains("工具执行失败") && !failed.output.contains("sk-live-key"),
+        "错误回执也要脱敏：{}",
+        failed.output
+    );
+}
+
+#[test]
+pub(crate) fn connection_change_asks_and_keeps_old_or_accepts_new_baseline() {
+    let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-ask", vec![echo_op("旧")]);
+    residents.connection_start("remote", "L1").expect("启动");
+    residents
+        .connection_approve_operations("remote")
+        .expect("首次确认");
+    // 定义变更：用户选保留旧清单 -> 拒绝候选并落盘，同一候选不再弹卡。
+    conn.set_ops(vec![echo_op("新")]);
+    let keep = PickAsk::new("keep_old");
+    let err = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), Some(&keep))
+        .expect_err("保留旧清单时受影响的工具不可用");
+    assert!(err.contains("保留旧清单"), "{}", err);
+    assert_eq!(keep.seen().len(), 1, "应弹一次差异卡：{:?}", keep.seen());
+    let detail = residents.connection_detail("remote").expect("详情");
+    assert_eq!(detail.rejected.len(), 1, "拒绝摘要要记住");
+    let err = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), Some(&keep))
+        .expect_err("同一候选不再询问且仍拒绝");
+    assert!(err.contains("保留旧清单"), "{}", err);
+    assert_eq!(keep.seen().len(), 1, "同一候选不应再弹卡");
+    // 再变一次：用户选确认新定义 -> 写新基线并继续执行本次调用。
+    conn.set_ops(vec![echo_op("又新")]);
+    let accept = PickAsk::new("accept");
+    let receipt = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), Some(&accept))
+        .expect("确认新定义后放行");
+    assert!(receipt.ok);
+    assert_eq!(accept.seen().len(), 1);
+    let detail = residents.connection_detail("remote").expect("详情");
+    assert_eq!(detail.approved[0].operation.description, "又新");
+    assert_eq!(detail.approval, ApprovalState::Confirmed);
+}
+
+#[test]
+pub(crate) fn connection_stale_ask_answer_is_not_written_back() {
+    let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-stale", vec![echo_op("旧")]);
+    residents.connection_start("remote", "L1").expect("启动");
+    residents
+        .connection_approve_operations("remote")
+        .expect("首次确认");
+    conn.set_ops(vec![echo_op("候选一")]);
+    let ask = ChangingAsk {
+        conn: Arc::clone(&conn),
+        next: vec![echo_op("候选二")],
+        seen: Mutex::new(0),
+    };
+    let receipt = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), Some(&ask))
+        .expect("候选变化后重新询问并批准当前候选");
+    assert!(receipt.ok);
+    assert_eq!(
+        *ask.seen.lock().expect("锁"),
+        2,
+        "旧答案不写回，重新问新候选"
+    );
+    let detail = residents.connection_detail("remote").expect("详情");
+    assert_eq!(detail.approved[0].operation.description, "候选二");
+}
+
+#[test]
+pub(crate) fn connection_refresh_failure_freezes_until_valid_refresh() {
+    let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-refresh", vec![echo_op("旧")]);
+    residents.connection_start("remote", "L1").expect("启动");
+    residents
+        .connection_approve_operations("remote")
+        .expect("确认");
+    conn.fail_refresh_once();
+    let err = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), None)
+        .expect_err("刷新失败要冻结");
+    assert!(err.contains("刷新验证失败"), "{}", err);
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert!(view.refresh_problem.is_some());
+    let detail = residents.connection_detail("remote").expect("详情");
+    assert!(detail.refresh_problem.is_some());
+    // 成功重列后解除冻结并恢复调用。
+    conn.set_ops(vec![echo_op("旧")]);
+    let receipt = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), None)
+        .expect("恢复后调用");
+    assert!(receipt.ok);
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert!(view.refresh_problem.is_none());
+}
+
+#[test]
+pub(crate) fn connection_crash_marks_failed_and_lease_reaps_running_and_failed() {
+    let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-reap", vec![echo_op("旧")]);
+    residents.connection_start("remote", "L1").expect("启动");
+    residents
+        .connection_approve_operations("remote")
+        .expect("确认");
+    conn.die();
+    let _ = residents.connection_call("remote", "echo", &serde_json::json!({}), None);
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert!(
+        matches!(view.state, ServiceState::Failed(_)),
+        "{:?}",
+        view.state
+    );
+    let err = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), None)
+        .expect_err("崩溃后调用要拒绝");
+    assert!(err.contains("不可用"), "{}", err);
+    residents.reap("L1").expect("按租约回收失败态");
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert_eq!(view.state, ServiceState::Stopped);
+    // 重新拉起后按会话租约回收运行中实例（调用停止并释放围栏）。
+    conn.alive.store(true, Ordering::SeqCst);
+    residents
+        .connection_start("remote", "L2")
+        .expect("再次启动");
+    residents.reap("L2").expect("按租约回收运行中");
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert_eq!(view.state, ServiceState::Stopped);
+    assert!(conn.calls().iter().any(|c| c == "stop"), "回收要停实例");
+}
+
+#[test]
+pub(crate) fn connection_enable_disable_start_enabled_and_upsert_stop_running() {
+    let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-toggle", vec![echo_op("旧")]);
+    residents.connection_start("remote", "L1").expect("启动");
+    residents
+        .set_connection_enabled("remote", false)
+        .expect("停用");
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert_eq!(view.state, ServiceState::Disabled);
+    let err = residents
+        .connection_start("remote", "L1")
+        .expect_err("停用后不能启动");
+    assert!(err.contains("未启用"), "{}", err);
+    residents
+        .set_connection_enabled("remote", true)
+        .expect("启用");
+    let lines = residents.start_enabled();
+    assert!(
+        lines.iter().any(|l| l.contains("[MCP 连接] 已拉起 remote")),
+        "{:?}",
+        lines
+    );
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert_eq!(view.state, ServiceState::Ready);
+    residents.connection_stop("remote").expect("停止");
+    assert_eq!(
+        residents
+            .connections()
+            .expect("清单")
+            .pop()
+            .expect("一条")
+            .state,
+        ServiceState::Stopped
+    );
+    residents.connection_start("remote", "L1").expect("再启动");
+    // 更新配置会停掉旧实例，下一次启动用新配置。
+    let mut update = http_draft("remote", "https://mcp2.example/rpc", "");
+    update.timeout_secs = Some(30);
+    residents.upsert_connection(update).expect("更新");
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert_eq!(view.state, ServiceState::Stopped);
+    assert!(conn.calls().iter().filter(|c| *c == "stop").count() >= 2);
+}
+
+#[test]
+pub(crate) fn connection_start_failure_and_forget_connection_trust() {
+    let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-fail", vec![echo_op("旧")]);
+    conn.fail_start("服务未安装");
+    let err = residents
+        .connection_start("remote", "L1")
+        .expect_err("启动失败要报原因");
+    assert!(err.contains("服务未安装"), "{}", err);
+    assert_eq!(
+        residents
+            .connections()
+            .expect("清单")
+            .pop()
+            .expect("一条")
+            .state,
+        ServiceState::Stopped
+    );
+    *conn.start_error.lock().expect("锁") = None;
+    residents
+        .connection_start("remote", "L1")
+        .expect("恢复后启动");
+    residents
+        .connection_approve_operations("remote")
+        .expect("确认");
+    residents
+        .forget_connection("remote")
+        .expect("清连接信任记录");
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert!(view.operations.is_empty(), "清掉基线后暴露面为空");
+    assert_eq!(view.approval, ApprovalState::Unconfirmed);
 }
