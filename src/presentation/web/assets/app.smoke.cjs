@@ -1772,7 +1772,199 @@ setTimeout(async () => {
       if (!cotScrollRules) loadErrors.push("思维链滚动检查：" + JSON.stringify(r));
     } catch (e) { loadErrors.push("思维链滚动检查失败：" + e.message); }
   }
-  const ok = alerts.length === 0 && loadErrors.length === 0 && rendered && tierWarned && identityKept
+  // MCP 连接 UX：待确认徽标/提示/确认入口、保存后自动启动并弹确认（绝不自动批准）、未启用/失败提示、agent 配置告警。
+  let mcpUxRules = false;
+  if (!loadErrors.length) {
+    const originalFetch = sandbox.fetch;
+    const posted = [];
+    const detailFor = {};
+    sandbox.fetch = async (url, init) => {
+      const u = String(url);
+      if (u.indexOf('/api/mcp-connections/') === 0) {
+        const id = decodeURIComponent(u.slice('/api/mcp-connections/'.length));
+        const d = detailFor[id];
+        if (!d) return { ok: false, status: 404, json: async () => ({ error: '无此连接' }) };
+        return { ok: true, json: async () => ({ connection: d }) };
+      }
+      if (u.indexOf('/api/commands/upsert_mcp_connection') === 0 || u.indexOf('/api/commands/control_mcp_connection') === 0) {
+        posted.push({ url: u, body: JSON.parse((init && init.body) || '{}') });
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return originalFetch(url, init);
+    };
+    sandbox.__mcpDetailFor = detailFor;
+    sandbox.__mcpPosted = posted;
+    try {
+      const r = await vm.runInNewContext(`(async function () {
+        const detailFor = __mcpDetailFor;
+        const posted = __mcpPosted;
+        function text(n) { let t = String(n.textContent || ''); for (const ch of (n.children || [])) t += ' ' + text(ch); return t; }
+        function nodes(n, out) { out = out || []; out.push(n); for (const ch of (n.children || [])) nodes(ch, out); return out; }
+        function buttons(n) { return nodes(n).filter(function (x) { return typeof x.onclick === 'function' && String(x.textContent || '').length > 0; }); }
+        function byText(n, label) { return buttons(n).find(function (b) { return String(b.textContent).trim() === label; }) || null; }
+        function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+        function detailOf(id, code, extra) {
+          const base = { id: id, transport: 'http', target: 'https://' + id + '.example/rpc', enabled: true, key_configured: true, auth: 'none', header: '', timeout_secs: 60, state: '运行中', reason: '', approval: code === 'confirmed' ? '已确认' : code === 'pending' ? '待确认（发现变更）' : '待确认（未建立基线）', approval_code: code, pending: code === 'unconfirmed' || code === 'pending', refresh_problem: null, approved: code === 'confirmed' ? [{ name: 'echo', description: '回显', parameters: null }] : [], discovered: [{ name: 'echo', description: '回显', parameters: null }], changes: [], candidate_digest: 'x', rejected: [] };
+          if (code === 'unconfirmed' || code === 'pending') base.changes = [{ name: 'echo', kind: '新增', kind_code: 'added', description_changed: false, parameters_changed: false }];
+          return Object.assign(base, extra || {});
+        }
+        const pendingConn = { id: 'pending-one', transport: 'http', target: 'https://pending-one.example/rpc', enabled: true, timeout_secs: 60, key_configured: true, state: '运行中', approval: '待确认（未建立基线）', approval_code: 'unconfirmed', pending: true, refresh_problem: null, operations: [] };
+        const readyConn = { id: 'ready-one', transport: 'http', target: 'https://ready-one.example/rpc', enabled: true, timeout_secs: 60, key_configured: true, state: '运行中', approval: '已确认', approval_code: 'confirmed', pending: false, refresh_problem: null, operations: ['echo'] };
+        const msgs = [];
+        const cActions = [];
+        const ctx = { body: document.createElement('div'), setMsg: function (t, err) { msgs.push({ t: t, err: !!err }); }, onRegistryChange: function () { return function () {}; }, mutate: async function (action, body) { cActions.push({ action: action, body: body }); return { ok: true }; } };
+        detailFor['pending-one'] = detailOf('pending-one', 'unconfirmed');
+        detailFor['ready-one'] = detailOf('ready-one', 'confirmed');
+        state.mcp_connections = [pendingConn, readyConn];
+        mcpPage(ctx);
+        const listText = text(ctx.body);
+        const listOk = listText.indexOf('未确认：工具定义待确认') >= 0 && listText.indexOf('模型看不到') >= 0 && !!byText(ctx.body, '确认工具定义') && !!byText(ctx.body, '确认 pending-one');
+        ui.closeModal();
+        const confirmBtn = byText(ctx.body, '确认工具定义');
+        if (confirmBtn) confirmBtn.onclick();
+        await wait(50);
+        const modal = document.querySelector('#modal-root');
+        const modalText = text(modal);
+        const detailOk = modalText.indexOf('工具定义尚未确认') >= 0 && modalText.indexOf('确认当前定义') >= 0 && modalText.indexOf('稍后确认') >= 0 && modalText.indexOf('模型看不到') >= 0;
+        const approveBtn = byText(modal, '确认当前定义');
+        const laterBtn = byText(modal, '稍后确认');
+        const noAutoApprove = !posted.some(function (p) { return p.body && p.body.action === 'approve'; });
+        if (laterBtn) laterBtn.onclick();
+        await wait(20);
+        const closeMsgOk = msgs.some(function (m) { return m.t.indexOf('仍待确认') >= 0; });
+        const confirmAgain = byText(ctx.body, '确认工具定义');
+        if (confirmAgain) confirmAgain.onclick();
+        await wait(50);
+        const approveNow = byText(modal, '确认当前定义');
+        if (approveNow) approveNow.onclick();
+        await wait(60);
+        const approved = posted.some(function (p) { return p.url.indexOf('control_mcp_connection') >= 0 && p.body && p.body.action === 'approve'; });
+        const approveMsgOk = msgs.some(function (m) { return m.t.indexOf('已确认 MCP 连接 pending-one') >= 0 && m.t.indexOf('已建立的会话') >= 0 && m.t.indexOf('新建 / 重建会话') >= 0; });
+        const inlineOk = listOk && detailOk && noAutoApprove && closeMsgOk && approved && approveMsgOk;
+
+        // 新建启用连接：保存后自动 start，读取详情并弹出确认（仍不自动 approve）。
+        detailFor['auto-one'] = detailOf('auto-one', 'unconfirmed');
+        state.mcp_connections = [];
+        msgs.length = 0; cActions.length = 0; posted.length = 0;
+        const ctx2 = { body: document.createElement('div'), setMsg: function (t, err) { msgs.push({ t: t, err: !!err }); }, onRegistryChange: function () { return function () {}; }, mutate: async function (action, body) { cActions.push({ action: action, body: body }); return { ok: true }; } };
+        mcpPage(ctx2);
+        const addBtn = byText(ctx2.body, '+ 新建 MCP 连接');
+        if (addBtn) addBtn.onclick();
+        await wait(20);
+        const modal2 = document.querySelector('#modal-root');
+        const fields = nodes(modal2).filter(function (n) { return String(n.className).split(' ').indexOf('field-input') >= 0; });
+        if (fields[0]) fields[0].value = 'auto-one';
+        if (fields[1]) fields[1].value = 'http';
+        if (fields[2]) fields[2].value = 'https://auto.example/rpc';
+        if (fields[4]) fields[4].value = 'none';
+        if (fields[6]) fields[6].value = 'sk-test';
+        if (fields[7]) fields[7].value = '60';
+        const saveBtn = byText(modal2, '登记连接');
+        if (saveBtn) await saveBtn.onclick();
+        await wait(20);
+        const autoStart = cActions.some(function (a) { return a.action === 'control_mcp_connection' && a.body && a.body.action === 'start' && a.body.id === 'auto-one'; });
+        const upserted = posted.some(function (p) { return p.url.indexOf('upsert_mcp_connection') >= 0 && p.body && p.body.id === 'auto-one'; });
+        const autoModalText = text(modal2);
+        const autoModalOk = autoModalText.indexOf('确认当前定义') >= 0 && autoModalText.indexOf('当前发现') >= 0 && autoModalText.indexOf('已批准基线') >= 0 && autoModalText.indexOf('差异') >= 0;
+        const autoNoApprove = !posted.some(function (p) { return p.body && p.body.action === 'approve'; });
+        const autoMsgOk = msgs.some(function (m) { return m.t.indexOf('自动启动') < 0 && (m.t.indexOf('显式确认') >= 0 || m.t.indexOf('正在启动') >= 0); });
+        const autoOk = autoStart && upserted && autoModalOk && autoNoApprove && autoMsgOk;
+        ui.closeModal();
+
+        // 新建未启用连接：不自动 start，明确提示未启用 / 待确认，不弹确认。
+        detailFor['disabled-one'] = detailOf('disabled-one', 'unconfirmed');
+        state.mcp_connections = [];
+        msgs.length = 0; cActions.length = 0; posted.length = 0;
+        const ctx3 = { body: document.createElement('div'), setMsg: function (t, err) { msgs.push({ t: t, err: !!err }); }, onRegistryChange: function () { return function () {}; }, mutate: async function (action, body) { cActions.push({ action: action, body: body }); return { ok: true }; } };
+        mcpPage(ctx3);
+        const addBtn3 = byText(ctx3.body, '+ 新建 MCP 连接');
+        if (addBtn3) addBtn3.onclick();
+        await wait(20);
+        const modal3 = document.querySelector('#modal-root');
+        const fields3 = nodes(modal3).filter(function (n) { return String(n.className).split(' ').indexOf('field-input') >= 0; });
+        if (fields3[0]) fields3[0].value = 'disabled-one';
+        if (fields3[1]) fields3[1].value = 'http';
+        if (fields3[2]) fields3[2].value = 'https://disabled.example/rpc';
+        const chk = nodes(modal3).find(function (n) { return n.type === 'checkbox'; });
+        if (chk) chk.checked = false;
+        const saveBtn3 = byText(modal3, '登记连接');
+        if (saveBtn3) await saveBtn3.onclick();
+        await wait(20);
+        const noStart = !cActions.some(function (a) { return a.body && a.body.action === 'start'; });
+        const disabledMsg = msgs.some(function (m) { return m.t.indexOf('未启用') >= 0 && m.t.indexOf('未启动') >= 0 && m.t.indexOf('待确认') >= 0; });
+        const disabledNoModal = !text(modal3).includes('确认当前定义');
+        const disabledOk = noStart && disabledMsg && disabledNoModal;
+        ui.closeModal();
+
+        // 自动启动失败：保存仍算成功，但明确原因与待确认，不静默。
+        detailFor['fail-one'] = detailOf('fail-one', 'unconfirmed');
+        state.mcp_connections = [];
+        msgs.length = 0; cActions.length = 0; posted.length = 0;
+        const ctx4 = { body: document.createElement('div'), setMsg: function (t, err) { msgs.push({ t: t, err: !!err }); }, onRegistryChange: function () { return function () {}; }, mutate: async function (action, body) { if (action === 'control_mcp_connection' && body && body.id === 'fail-one') throw new Error('连接被拒绝'); cActions.push({ action: action, body: body }); return { ok: true }; } };
+        mcpPage(ctx4);
+        const addBtn4 = byText(ctx4.body, '+ 新建 MCP 连接');
+        if (addBtn4) addBtn4.onclick();
+        await wait(20);
+        const modal4 = document.querySelector('#modal-root');
+        const fields4 = nodes(modal4).filter(function (n) { return String(n.className).split(' ').indexOf('field-input') >= 0; });
+        if (fields4[0]) fields4[0].value = 'fail-one';
+        if (fields4[1]) fields4[1].value = 'http';
+        if (fields4[2]) fields4[2].value = 'https://fail.example/rpc';
+        const saveBtn4 = byText(modal4, '登记连接');
+        if (saveBtn4) await saveBtn4.onclick();
+        await wait(20);
+        const failMsg = msgs.some(function (m) { return m.t.indexOf('自动启动 / 发现失败') >= 0 && m.t.indexOf('连接被拒绝') >= 0 && m.t.indexOf('待确认') >= 0; });
+        const failNoModal = !text(modal4).includes('确认当前定义');
+        const failOk = failMsg && failNoModal && posted.some(function (p) { return p.url.indexOf('upsert_mcp_connection') >= 0; });
+        ui.closeModal();
+
+        // 编辑已确认连接：重启发现后无待确认变更，不强制弹确认。
+        detailFor['ready-one'] = detailOf('ready-one', 'confirmed');
+        state.mcp_connections = [readyConn];
+        msgs.length = 0; cActions.length = 0; posted.length = 0;
+        const ctx5 = { body: document.createElement('div'), setMsg: function (t, err) { msgs.push({ t: t, err: !!err }); }, onRegistryChange: function () { return function () {}; }, mutate: async function (action, body) { cActions.push({ action: action, body: body }); return { ok: true }; } };
+        mcpPage(ctx5);
+        const editBtn = byText(ctx5.body, '编辑');
+        if (editBtn) editBtn.onclick();
+        await wait(20);
+        const modal5 = document.querySelector('#modal-root');
+        const saveBtn5 = byText(modal5, '保存修改');
+        if (saveBtn5) await saveBtn5.onclick();
+        await wait(20);
+        const editStart = cActions.some(function (a) { return a.body && a.body.action === 'start' && a.body.id === 'ready-one'; });
+        const editConfirmedMsg = msgs.some(function (m) { return m.t.indexOf('工具定义已确认') >= 0; });
+        const editNoModal = !text(modal5).includes('确认当前定义');
+        const editOk = editStart && editConfirmedMsg && editNoModal;
+        ui.closeModal();
+
+        // agent 配置：chips / 选择弹层标待确认，所选含未确认项给汇总与直达确认，卡片也给提示。
+        state.mcp_connections = [pendingConn];
+        const draft = { name: 'a', modules: [], connections: ['pending-one'], tools: [], model: '', chara: '', note: '' };
+        const form = agentForm({ draft: draft, showConnections: true, ctx: { setMsg: function () {}, mutate: async function () { return { ok: true }; } } });
+        const formText = text(form.node);
+        const formOk = formText.indexOf('1 个 MCP 连接工具定义待确认') >= 0 && formText.indexOf('模型看不到') >= 0 && formText.indexOf('未确认') >= 0 && !!byText(form.node, '确认 pending-one');
+        const card = agentCard({ name: 'a', modules: [], connections: ['pending-one'], tools: [] }, {});
+        const cardText = text(card);
+        const cardOk = cardText.indexOf('待确认') >= 0 && cardText.indexOf('模型看不到其工具') >= 0;
+        const addConn = byText(form.node, '+ 添加 MCP 连接');
+        if (addConn) addConn.onclick();
+        await wait(20);
+        const picker = document.querySelector('#modal-root');
+        const pickerText = text(picker);
+        const pickerOk = pickerText.indexOf('待确认') >= 0 && pickerText.indexOf('模型看不到') >= 0 && pickerText.indexOf('确认 pending-one') >= 0;
+        ui.closeModal();
+        return { inlineOk: inlineOk, autoOk: autoOk, disabledOk: disabledOk, failOk: failOk, editOk: editOk, formOk: formOk, cardOk: cardOk, pickerOk: pickerOk };
+      })()`, sandbox);
+      mcpUxRules = !!(r.inlineOk && r.autoOk && r.disabledOk && r.failOk && r.editOk && r.formOk && r.cardOk && r.pickerOk);
+      if (!mcpUxRules) loadErrors.push('MCP 连接 UX 检查：' + JSON.stringify(r));
+    } catch (e) { loadErrors.push('MCP 连接 UX 检查失败：' + e.message); }
+    finally {
+      sandbox.fetch = originalFetch;
+      delete sandbox.__mcpDetailFor;
+      delete sandbox.__mcpPosted;
+    }
+  }
+  const ok = alerts.length === 0 && loadErrors.length === 0 && rendered && tierWarned && identityKept && mcpUxRules
     && pollConn === "已连接" && pollApplied && hydratedHistory && liveReplaced && liveClearedOnIdle && toolReasoningRendered
     && snapshotApplies && readonlyRule && continueBarRules
     && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && nestedScroll && nestedRestore && pendingReplaced && noticeRow && modalDismiss && runningRules && atMenuRefetches && slashMenu

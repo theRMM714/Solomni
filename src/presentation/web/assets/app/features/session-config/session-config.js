@@ -6,7 +6,12 @@
 import { hasNetworkTier, thinkingLabel } from '../../stores/settings.js';
 import { sessionConfigCopy } from './copy.js';
 
-let g, doc, api, ui, app;
+let g, doc, state, api, ui, app;
+function sessionConnectionPending(c) {
+  if (!c) return false;
+  if (app && typeof app.mcpPending === 'function') return app.mcpPending(c);
+  return c.approval_code === 'unconfirmed' || c.approval_code === 'pending' || c.pending === true;
+}
 let areaInput, btn, checkbox, chipList, emptyHint, field, hint, numberInput, selectInput, syncSelect, textInput;
 const commandUrl = (...a) => app.commandUrl(...a);
 const modelOptions = (...a) => app.modelOptions(...a);
@@ -51,7 +56,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   // 表单草稿：保存从这里读；「重新扫描」整块重建，未保存的改动随之丢弃。
   const draft = {
     agents: (cfg.agents || []).map((a) => ({
-      name: a.name || '', modules: (a.modules || []).slice(), model: a.model || '', chara: a.chara || '',
+      name: a.name || '', modules: (a.modules || []).slice(), connections: (a.connections || []).slice(), model: a.model || '', chara: a.chara || '',
     })),
     sandbox: {
       policy: (cfg.sandbox && cfg.sandbox.policy) || '',
@@ -82,6 +87,26 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   secA.appendChild(ui.div('cfg-sec-title', 'agent 名单（' + draft.agents.length + ' 个）'));
   if (!draft.agents.length) secA.appendChild(emptyHint('（这个会话没有 agent 记录）'));
   draft.agents.forEach((a, i) => secA.appendChild(cfgAgentBlock(a, i, frozen, modelSyncs)));
+  const pendingConnections = [];
+  for (const a of draft.agents) {
+    for (const cid of (a.connections || [])) {
+      if (pendingConnections.indexOf(cid) >= 0) continue;
+      const conn = (state.mcp_connections || []).find((x) => x.id === cid);
+      if (sessionConnectionPending(conn)) pendingConnections.push(cid);
+    }
+  }
+  if (pendingConnections.length) {
+    secA.appendChild(ui.callout({
+      tone: 'warn',
+      title: sessionConfigCopy.mcpPending.title.replace('{n}', String(pendingConnections.length)),
+      text: sessionConfigCopy.mcpPending.text,
+      actions: pendingConnections.slice(0, 3).map((cid) => ({
+        label: '确认 ' + cid,
+        cls: 'btn btn-primary',
+        onClick: () => app.openMcpDetail(cid, c, { onChanged: () => loadConfig(sid, c, box, setSync) }),
+      })),
+    }));
+  }
   box.appendChild(secA);
 
   // 执行环境：可选项、可用性、逐项前置与补法全部来自后端（与 /api/tiers 同源的 choices 表）；
@@ -482,7 +507,7 @@ function cfgRuntimeBlock(rt, dir, rescan) {
 /* ---------- 通用小构件：组件库在 app/ui/（btn / field / 各类输入见文件顶部的绑定） ---------- */
 /// 挂载：装配依赖并把本模块的入口交给组装点。
 export function mount(root, deps) {
-  ({ g, doc, api, ui, app } = deps);
+  ({ g, doc, state, api, ui, app } = deps);
   ({ areaInput, btn, checkbox, chipList, emptyHint, field, hint, numberInput, selectInput, syncSelect, textInput } = ui);
   Object.assign(root, { openConfig, loadConfig, buildConfigForm, cfgAgentBlock, cfgRuntimeBlock });
 }
