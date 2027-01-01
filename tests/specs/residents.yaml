@@ -17,3 +17,6 @@ cases:
   - id: cargo/tests::residents
     tier: T1
     note: 常驻服务：起停、崩溃标记、按租约回收；围栏档策略、实例租约与授权释放
+  - id: cargo/tests::mcp_connections
+    tier: T1
+    note: 核心级 MCP 连接：登记处与密钥边界、生命周期 / 操作信任、工具面与统一裁决

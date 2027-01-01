@@ -1,9 +1,10 @@
-//! 目的：常驻服务的出站端口（只有 service.rs 持有，R12）：协议适配器与信任记录落盘。
-//! 管：ServiceAdapter 与它拉起的 ServiceInstance 的形状；刷新操作清单的三态结果；ServiceTrustStore 的读写。
+//! 目的：常驻服务的出站端口（只有 service.rs 持有，R12）：模块服务与 MCP 连接的协议适配器、信任记录与连接登记处落盘。
+//! 管：ServiceAdapter / ConnectionAdapter 与它拉起的 ServiceInstance 的形状；刷新操作清单的三态结果；ServiceTrustStore / ConnectionStore 的读写；连接被引用事实。
 //! 不管：生命周期、租约、开关（在 service）；具体协议实现（在 detail 适配器，只由组合根构造）；权限 / 文件机制（在 home）。
 //! 联动：端口形状见本文件；由 service.rs 消费；替身矩阵见 rules/testing/doubles.md。
 
 use crate::units::business::residents::api::Operation;
+use crate::units::business::residents::domain::connection::ConnectionBook;
 use crate::units::business::residents::domain::trust::ServiceTrust;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -65,6 +66,51 @@ pub trait ServiceAdapter: Send + Sync {
         &self,
         spec: &LaunchSpec,
     ) -> Result<(Box<dyn ServiceInstance>, Vec<Operation>), String>;
+}
+
+/// 目的：拉起一个核心级 MCP 连接实例所需的事实（传输、端点 / 命令、鉴权与超时；密钥只在内存里传）。
+#[derive(Clone)]
+#[allow(dead_code)] // 连接适配器在协议实现接入前先保留字段。
+pub struct ConnectionLaunchSpec {
+    /// 目的：连接 id（日志、临时目录与准入 owner 用）。
+    pub id: String,
+    /// 目的：`stdio` 或 `http`。
+    pub transport: String,
+    /// 目的：HTTP 端点（仅 http）。
+    pub url: String,
+    /// 目的：stdio 启动命令（仅 stdio）。
+    pub command: String,
+    /// 目的：`none` / `bearer` / `header`。
+    pub auth: String,
+    /// 目的：自定义 header 名（仅 header）。
+    pub header: String,
+    /// 目的：静态 API key；只在核心内存里传给适配器，不进日志 / 回执 / 登记处。
+    pub api_key: Option<String>,
+    /// 目的：单次协议请求的总超时（秒）。
+    pub timeout_secs: u64,
+}
+
+/// 目的：核心级连接适配器——按连接声明拉起一个 MCP 会话并发现工具。
+pub trait ConnectionAdapter: Send + Sync {
+    /// 目的：按连接配置启动并完成协议协商 / 握手，返回实例与工具清单。
+    fn start_connection(
+        &self,
+        spec: &ConnectionLaunchSpec,
+    ) -> Result<(Box<dyn ServiceInstance>, Vec<Operation>), String>;
+}
+
+/// 目的：核心级 MCP 连接登记处的落盘端口（`data/.home/mcp-connections.yaml`）。**只有 service 持有它**（R12）。
+pub trait ConnectionStore: Send + Sync {
+    /// 目的：读一份连接登记处；文件不存在 = 空。
+    fn load(&self) -> Result<ConnectionBook, String>;
+    /// 目的：整份写回连接登记处（原子）。
+    fn save(&self, book: &ConnectionBook) -> Result<(), String>;
+}
+
+/// 目的：连接被 agent 引用的事实端口：删除连接前由核心检查 agents.yaml（被引用拒绝删除）。
+pub trait ConnectionRefs: Send + Sync {
+    /// 目的：列出引用了该连接 id 的 agent 名；空 = 没有引用。
+    fn agents_using(&self, connection: &str) -> Result<Vec<String>, String>;
 }
 
 /// 目的：常驻服务操作信任记录的落盘端口（`.home/services-trust.yaml`）。**只有 service.rs 持有它**（R12）。

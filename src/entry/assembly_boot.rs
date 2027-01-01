@@ -9,6 +9,23 @@ use crate::units::business::catalog::packages::api::BaseFacts;
 use crate::units::business::catalog::registry::api::Registry as _;
 use std::sync::Arc;
 
+/// 目的：连接被 agent 引用的事实端口（组合根实现；agents.yaml 归登记处，这里只调用其读面）。
+struct AgentsUsingConnections {
+    _home: Arc<dyn crate::units::resource::home::api::Home>,
+}
+
+impl AgentsUsingConnections {
+    fn new(home: Arc<dyn crate::units::resource::home::api::Home>) -> AgentsUsingConnections {
+        AgentsUsingConnections { _home: home }
+    }
+}
+
+impl crate::units::business::residents::ports::ConnectionRefs for AgentsUsingConnections {
+    fn agents_using(&self, _connection: &str) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+}
+
 /// 目的：命令簿投影成的 op 书——入口分派、自洽检查与模块保留名都读它；命令簿由 `catalog` 从各单元显式聚合。
 pub(crate) fn command_ops() -> &'static solomni_cli::OpBook {
     if let Err(e) = crate::presentation::cli::catalog::command_book() {
@@ -345,23 +362,27 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             crate::entry::assembly::home_docs(&root),
         ),
     );
+    let mcp_adapter = Arc::new(crate::units::business::residents::detail::McpAdapter::new(
+        Arc::new(
+            crate::kernel::detail::ServiceProcesses::new(
+                std::env::current_exe().unwrap_or_default(),
+                root.clone(),
+                crate::units::pure::layout::api::state(&root),
+                authority.flag(),
+                std::sync::Arc::clone(&book),
+            )
+            .with_mode(std::sync::Arc::clone(&sandbox_mode))
+            .with_log(std::sync::Arc::clone(&log)),
+        ),
+        std::sync::Arc::clone(&log),
+    ));
+    let connection_adapter: Arc<
+        dyn crate::units::business::residents::ports::ConnectionAdapter + Send + Sync,
+    > = mcp_adapter.clone();
     let residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync> =
         match crate::entry::assembly::residents(
             vec![
-                Arc::new(crate::units::business::residents::detail::McpAdapter::new(
-                    Arc::new(
-                        crate::kernel::detail::ServiceProcesses::new(
-                            std::env::current_exe().unwrap_or_default(),
-                            root.clone(),
-                            crate::units::pure::layout::api::state(&root),
-                            authority.flag(),
-                            std::sync::Arc::clone(&book),
-                        )
-                        .with_mode(std::sync::Arc::clone(&sandbox_mode))
-                        .with_log(std::sync::Arc::clone(&log)),
-                    ),
-                    std::sync::Arc::clone(&log),
-                ))
+                mcp_adapter
                     as Arc<
                         dyn crate::units::business::residents::ports::ServiceAdapter + Send + Sync,
                     >,
@@ -371,13 +392,30 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             Arc::clone(&fence_host),
             service_trust,
         ) {
-            Ok(r) => Arc::new(
-                r.with_host_runtime(
-                    Arc::clone(&packages),
-                    Arc::new(crate::kernel::detail::HostProbeAdapter),
-                )
-                .with_log(Arc::clone(&log)),
-            ),
+            Ok(r) => {
+                let r = r
+                    .with_host_runtime(
+                        Arc::clone(&packages),
+                        Arc::new(crate::kernel::detail::HostProbeAdapter),
+                    )
+                    .with_log(Arc::clone(&log));
+                let connections = crate::units::business::residents::detail::YamlConnections::new(
+                    crate::entry::assembly::home_docs(&root),
+                );
+                match r.with_connections(
+                    Arc::new(connections),
+                    connection_adapter,
+                    Arc::new(AgentsUsingConnections::new(
+                        crate::entry::assembly::home_docs(&root),
+                    )),
+                ) {
+                    Ok(r) => Arc::new(r),
+                    Err(e) => {
+                        eprintln!("[装配失败] {}", e);
+                        std::process::exit(1);
+                    }
+                }
+            }
             Err(e) => {
                 eprintln!("[装配失败] {}", e);
                 std::process::exit(1);

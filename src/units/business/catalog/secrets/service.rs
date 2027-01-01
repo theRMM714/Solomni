@@ -149,6 +149,18 @@ impl SecretsService {
                     None,
                 ))
             }
+            SecretOwner::Connection(_) => {
+                if name != "api_key" {
+                    return Err("MCP 连接的隐秘字段只有 api_key".to_string());
+                }
+                Ok((
+                    SecretKey {
+                        owner: owner.clone(),
+                        name: name.to_string(),
+                    },
+                    None,
+                ))
+            }
         }
     }
 
@@ -332,6 +344,53 @@ impl SecretOps for SecretsService {
                     name: "api_key".to_string(),
                 })
                 .is_some_and(|value| !value.is_empty())
+    }
+
+    fn connection_key(&self, connection: &str) -> Result<Option<String>, String> {
+        let state = self.state.lock().expect("锁");
+        let values = self.require_unlocked(&state)?;
+        Ok(values
+            .get(&SecretKey {
+                owner: SecretOwner::Connection(connection.to_string()),
+                name: "api_key".to_string(),
+            })
+            .map(|value| value.as_str().to_string()))
+    }
+
+    fn connection_configured(&self, connection: &str) -> bool {
+        let state = self.state.lock().expect("锁");
+        state.status == SecretStatus::Unlocked
+            && state
+                .values
+                .get(&SecretKey {
+                    owner: SecretOwner::Connection(connection.to_string()),
+                    name: "api_key".to_string(),
+                })
+                .is_some_and(|value| !value.is_empty())
+    }
+
+    fn clear_connection_key(&self, connection: &str) -> Result<(), String> {
+        let key = SecretKey {
+            owner: SecretOwner::Connection(connection.to_string()),
+            name: "api_key".to_string(),
+        };
+        let mut state = self.state.lock().expect("锁");
+        let mut values = self.require_unlocked(&state)?.clone();
+        values.remove(&key);
+        self.persist(&mut state, values)
+    }
+
+    fn redact_connection(&self, connection: &str, text: &str) -> Result<String, String> {
+        let state = self.state.lock().expect("锁");
+        let mut values = Vec::new();
+        if let Some(value) = state.values.get(&SecretKey {
+            owner: SecretOwner::Connection(connection.to_string()),
+            name: "api_key".to_string(),
+        }) && !value.is_empty()
+        {
+            values.push(("api_key".to_string(), value.as_str().to_string()));
+        }
+        Ok(redact_known(text, &values))
     }
 
     fn redact(&self, module: &str, text: &str) -> Result<String, String> {

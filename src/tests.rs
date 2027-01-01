@@ -20,6 +20,7 @@ mod fakes;
 mod fence_reach;
 mod kernel;
 mod llm;
+mod mcp_connections;
 mod modules;
 mod op;
 mod packages;

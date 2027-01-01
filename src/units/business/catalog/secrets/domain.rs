@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
-/// 目的：一条密钥的归属：模块自己的字段，或 LLM 供应商的 `api_key`。
+/// 目的：一条密钥的归属：模块自己的字段、LLM 供应商的 `api_key`，或核心级 MCP 连接的 `api_key`。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind", content = "id")]
 pub enum SecretOwner {
@@ -15,21 +15,24 @@ pub enum SecretOwner {
     Module(String),
     /// 目的：供应商通道密钥（只在核心内存里用，不注入模块进程）。
     Provider(String),
+    /// 目的：核心级 MCP 连接密钥（只用于送进连接适配器，不进入登记处、提示词或模块进程）。
+    Connection(String),
 }
 
 impl SecretOwner {
-    /// 目的：归属的种类标签（`module` / `provider`）。
+    /// 目的：归属的种类标签（`module` / `provider` / `connection`）。
     pub fn kind(&self) -> &'static str {
         match self {
             SecretOwner::Module(_) => "module",
             SecretOwner::Provider(_) => "provider",
+            SecretOwner::Connection(_) => "connection",
         }
     }
 
     /// 目的：归属的 id（模块 id 或供应商 id）。
     pub fn id(&self) -> &str {
         match self {
-            SecretOwner::Module(id) | SecretOwner::Provider(id) => id,
+            SecretOwner::Module(id) | SecretOwner::Provider(id) | SecretOwner::Connection(id) => id,
         }
     }
 }

@@ -24,6 +24,8 @@ pub enum Doc {
     ModuleTrust,
     /// 目的：常驻服务操作定义的批准基线（模块 → 服务 → 已批准定义与已拒绝候选摘要）。
     ServicesTrust,
+    /// 目的：核心级 MCP 连接登记（id → 传输 / 端点 / 命令 / 认证方式；密钥只落 vault）。
+    McpConnections,
 }
 
 impl Doc {
@@ -39,6 +41,7 @@ impl Doc {
             Doc::Modules => "modules.yaml",
             Doc::ModuleTrust => "modules-trust.yaml",
             Doc::ServicesTrust => "services-trust.yaml",
+            Doc::McpConnections => "mcp-connections.yaml",
         }
     }
 

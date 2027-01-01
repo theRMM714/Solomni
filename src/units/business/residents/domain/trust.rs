@@ -19,11 +19,13 @@ pub const OPT_KEEP_OLD: &str = "keep_old";
 /// 目的：服务操作定义裁决卡的机制类型（`Ask.kind` / 会话裁决队的 gate）。
 pub const CARD_KIND: &str = "service_tools";
 
-/// 目的：全部服务的信任记录（键 = 模块 id → 服务名）。
+/// 目的：全部常驻服务与核心级 MCP 连接的信任记录（模块服务键 = 模块 id → 服务名；连接键 = 连接 id）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ServiceTrust {
     #[serde(default)]
     services: BTreeMap<String, BTreeMap<String, ServiceApproval>>,
+    #[serde(default)]
+    connections: BTreeMap<String, ServiceApproval>,
 }
 
 /// 目的：一个服务的信任记录：已批准基线（操作名 → 完整定义 + 摘要）与已拒绝的候选摘要。
@@ -79,6 +81,40 @@ impl ServiceTrust {
     pub fn forget_module(&mut self, module: &str) {
         self.services.remove(module);
     }
+
+    /// 目的：取一条核心级 MCP 连接当前的信任记录（没确认过 / 没拒绝过 = `None`）。
+    pub fn connection_approval(&self, connection: &str) -> Option<&ServiceApproval> {
+        self.connections.get(connection)
+    }
+
+    /// 目的：把连接当前发现的操作清单写成新基线；已有基线被替换，已拒绝候选摘要保留。
+    #[allow(dead_code)]
+    pub fn approve_connection(
+        &mut self,
+        connection: &str,
+        ops: &[Operation],
+    ) -> Result<(), String> {
+        validate_unique(ops)?;
+        let entry = self.connections.entry(connection.to_string()).or_default();
+        entry.confirmed = true;
+        entry.operations = ops.iter().map(|op| (op.name.clone(), record(op))).collect();
+        Ok(())
+    }
+
+    /// 目的：记下一条连接被用户明确保留旧清单的候选摘要（同一候选之后不再重复弹卡）。
+    #[allow(dead_code)]
+    pub fn reject_connection(&mut self, connection: &str, digest: &str) {
+        self.connections
+            .entry(connection.to_string())
+            .or_default()
+            .rejected
+            .insert(digest.to_string());
+    }
+
+    /// 目的：清掉一条连接的全部信任记录（删除连接时调用；幂等）。
+    pub fn forget_connection(&mut self, connection: &str) {
+        self.connections.remove(connection);
+    }
 }
 
 impl ServiceApproval {
@@ -132,6 +168,23 @@ pub fn decode(text: &str) -> Result<ServiceTrust, String> {
                         module, service, name
                     ));
                 }
+            }
+        }
+    }
+    for (connection, approval) in &trust.connections {
+        for (name, rec) in &approval.operations {
+            if rec.operation.name != *name {
+                return Err(format!(
+                    "services-trust.yaml 非法：连接 {} 的操作 {} 与定义里的名字 {} 不一致",
+                    connection, name, rec.operation.name
+                ));
+            }
+            let digest = operation_digest(&rec.operation);
+            if digest != rec.digest {
+                return Err(format!(
+                    "services-trust.yaml 非法：连接 {} 的操作 {} 的摘要与定义不一致（文档可能被改坏）",
+                    connection, name
+                ));
             }
         }
     }
@@ -382,6 +435,67 @@ pub fn service_ask(
         payload: serde_json::json!({
             "module": module,
             "service": service,
+            "candidate": candidate,
+        }),
+        notes: Vec::new(),
+    })
+}
+
+/// 目的：把「核心级 MCP 连接操作定义与基线不一致」变成用户裁决卡（选项 id 与常驻服务相同：accept / keep_old）。
+/// 参数：`connection` = 连接 id；其余同 `service_ask`。
+pub fn connection_ask(
+    connection: &str,
+    approval: Option<&ServiceApproval>,
+    discovered: &[Operation],
+    candidate: &str,
+) -> Result<Ask, String> {
+    let empty = BTreeMap::new();
+    let baseline = match approval {
+        Some(a) => a.operations(),
+        None => &empty,
+    };
+    let changes = diff(baseline, discovered)?;
+    let count = |kind: ChangeKind| changes.iter().filter(|c| c.kind == kind).count();
+    let (added, removed, changed, unchanged) = (
+        count(ChangeKind::Added),
+        count(ChangeKind::Removed),
+        count(ChangeKind::Changed),
+        count(ChangeKind::Unchanged),
+    );
+    let header = if approval.is_none() {
+        format!(
+            "MCP 连接 {} 还没有确认过工具定义（首次确认）：当前发现 {} 项。",
+            connection,
+            discovered.len()
+        )
+    } else {
+        format!(
+            "MCP 连接 {} 的工具定义与已批准基线不一致：新增 {}、删除 {}、变更 {}、未变 {}。",
+            connection, added, removed, changed, unchanged
+        )
+    };
+    let detail = if changes.is_empty() {
+        format!("{}当前没有发现任何工具。", header)
+    } else {
+        format!("{}\n{}", header, describe_changes(&changes))
+    };
+    Ok(Ask {
+        role: "tools".to_string(),
+        name: format!("mcp-connection/{connection}"),
+        title: if approval.is_none() {
+            format!("MCP 连接 {} 的工具定义待确认", connection)
+        } else {
+            format!("MCP 连接 {} 的工具定义变了，怎么办？", connection)
+        },
+        body: "MCP 连接的工具定义会进入模型提示词，变化不能悄悄生效。已建立的会话保留创建时的工具说明快照（本会话里已有同名工具在批准后即可调用，不要求重建；新说明在新会话或重建后生效）。「确认新定义」把当前发现写入基线；「保留旧清单」继续拒绝受影响的工具，并记住这个候选不再重复询问。".to_string(),
+        detail,
+        options: vec![
+            (OPT_ACCEPT.to_string(), "确认新定义".to_string()),
+            (OPT_KEEP_OLD.to_string(), "保留旧清单".to_string()),
+        ],
+        kind: CARD_KIND.to_string(),
+        payload: serde_json::json!({
+            "connection": connection,
             "candidate": candidate,
         }),
         notes: Vec::new(),

@@ -65,6 +65,9 @@
 | `ServiceAdapter` | 一个常驻服务的协议适配器：拉起、发现操作、调用、关闭（按行协议走 kernel 的 `SessionHost`） |
 | `ServiceInstance` | 一个已拉起的常驻服务实例：调用操作、关闭、判活、取回被刷新的操作清单（三态 `OperationsRefresh`：没有变化 / 交回新清单 / 刷新失败——失败不得当无变化） |
 | `ServiceTrustStore` | 常驻服务操作信任记录（`data/.home/services-trust.yaml`）的落盘：读一份 / 整份写回；只由 `residents` 的 service 持有，真实 `YamlServiceTrust` 由组合根构造 |
+| `ConnectionAdapter` / `ConnectionLaunchSpec` | 核心级 MCP 连接适配器：按连接声明（`stdio` 命令或 `http` 端点、静态 API key、超时）拉起实例、协商协议版本并发现工具；只由 `residents` 的 service 持有，真实 `McpAdapter` 由组合根构造 |
+| `ConnectionStore` | 核心级 MCP 连接登记落盘（`data/.home/mcp-connections.yaml`）：读一份 / 整份写回；只由 `residents` 的 service 持有，真实 `YamlConnections` 由组合根构造 |
+| `ConnectionRefs` | 核心级 MCP 连接被 agent 引用的事实端口（`agents.yaml` 的连接成员由登记处持有；组合根实现），只由 `residents` 的 service 在删除连接前查询 |
 | `SecretStore` | 模块隐秘字段与供应商 `api_key` 的加密落盘（`data/.home/` 的 `secrets.vault`；值不进提示词、转录与日志） |
 | `FenceHost` | 围栏授权的释放：`release_by_lease` 按会话租约撤 ACE/删 profile（会话改配、删除），`release_call` 服务一次性调用（撤 ACE、删 profile 与临时目录）；**kernel 共享机制端口** |
 | `FenceGate` | 围栏裁决：必要落点授不上时怎么处置由**业务层**决定（提问、文案、选项都在那里）；机制只构造 `FenceCase` 原样转交，没有端口时 fail-closed 拒绝；**kernel 共享机制端口** |

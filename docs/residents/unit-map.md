@@ -10,12 +10,15 @@
 | 文件 | 职责 |
 | --- | --- |
 | `src/units/business/residents.rs` | 单元根：只声明子业务（`api` / `detail` / `domain` / `ports` / `service`） |
-| `src/units/business/residents/api.rs` | 统一管理 API（`ResidentOps`）与 DTO（`ServiceView` / `ServiceDetail` / `Operation` / `ApprovalState` 等）；未注入时的空实现 `NoResidents` |
-| `src/units/business/residents/ports.rs` | 出站端口：协议适配器（`ServiceAdapter` / `ServiceInstance` / `LaunchSpec` / 刷新三态 `OperationsRefresh`）与操作信任落盘（`ServiceTrustStore`） |
-| `src/units/business/residents/service.rs` | 注册表与生命周期（启停 / 开关 / 调用 / 租约回收）；操作基线 / 待确认 / 已拒绝状态、调用期授权门、刷新冻结与差异卡裁决 |
-| `src/units/business/residents/domain.rs` | 纯逻辑入口：只声明 `operations` 与 `trust` |
+| `src/units/business/residents/api.rs` | 统一管理 API（`ResidentOps`）与 DTO（`ServiceView` / `ServiceDetail` / `ConnectionView` / `ConnectionDetail` / `ConnectionDraft` / `Operation` / `ApprovalState` 等）；未注入时的空实现 `NoResidents` |
+| `src/units/business/residents/ports.rs` | 出站端口：模块服务与核心级 MCP 连接适配器（`ServiceAdapter` / `ServiceInstance` / `LaunchSpec` / `ConnectionAdapter` / `ConnectionLaunchSpec` / 刷新三态 `OperationsRefresh`）、操作信任落盘（`ServiceTrustStore`）、连接登记落盘（`ConnectionStore`）与连接引用事实（`ConnectionRefs`） |
+| `src/units/business/residents/service.rs` | 模块服务注册表与生命周期（启停 / 开关 / 调用 / 租约回收）；操作基线 / 待确认 / 已拒绝状态、调用期授权门、刷新冻结与差异卡裁决；连接状态字段与组合根注入入口 |
+| `src/units/business/residents/service/connection.rs` | 核心级 MCP 连接登记用例：增删改启停、密钥边界、被引用拒绝删除、起停 / 崩溃标记 / 租约回收、与模块服务同一条基线与统一裁决通道 |
+| `src/units/business/residents/domain.rs` | 纯逻辑入口：声明 `operations`、`trust` 与 `connection` |
 | `src/units/business/residents/domain/operations.rs` | 规范化 JSON（键序 / 数字 / 数组）、操作与候选摘要、重名校验、基线差异分类 |
-| `src/units/business/residents/domain/trust.rs` | 信任记录模型与 YAML 编解码、批准 / 保留旧清单 / 清模块、调用判定、差异裁决卡文案与选项 id |
-| `src/units/business/residents/detail.rs` | 机制实现入口（只有组合根能构造）：声明 `mcp` 与 `yaml_service_trust` 并重导出 |
-| `src/units/business/residents/detail/mcp.rs` | MCP stdio 适配器（握手 / tools/list / tools/call / list_changed 刷新三态） |
+| `src/units/business/residents/domain/trust.rs` | 信任记录模型与 YAML 编解码、批准 / 保留旧清单 / 清模块与连接、调用判定、模块服务与连接的差异裁决卡文案与选项 id |
+| `src/units/business/residents/domain/connection.rs` | 核心级 MCP 连接配置模型（传输 / 认证 / 超时 / 启停）、id 与字段校验、`mcp-connections.yaml` 编解码 |
+| `src/units/business/residents/detail.rs` | 机制实现入口（只有组合根能构造）：声明 `mcp`、`yaml_service_trust` 与 `yaml_connections` 并重导出 |
+| `src/units/business/residents/detail/mcp.rs` | 模块声明的 MCP stdio 适配器（初始化为 2024-11-05 握手 / tools/list / tools/call / list_changed 刷新三态） |
 | `src/units/business/residents/detail/yaml_service_trust.rs` | 操作信任记录的 YAML 落盘适配器（`data/.home/services-trust.yaml`；文件不存在 = 空） |
+| `src/units/business/residents/detail/yaml_connections.rs` | 核心级 MCP 连接登记的 YAML 落盘适配器（`data/.home/mcp-connections.yaml`；文件不存在 = 空） |
