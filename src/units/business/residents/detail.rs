@@ -4,6 +4,9 @@
 //! 联动：由 service 经 ServiceAdapter / ServiceTrustStore 端口消费。
 
 pub mod mcp;
+pub mod mcp_connection;
+pub mod mcp_http;
+pub mod mcp_protocol;
 pub mod yaml_connections;
 pub mod yaml_service_trust;
 

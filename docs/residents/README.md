@@ -37,6 +37,7 @@
 - 租约是**授权归属与回收依据**：启动时传入的租约（空 = 进程级）决定 `reap` 回收谁；进程级实例另取一次性唯一围栏租约（`call_lease`）作为 Windows 容器身份与授权归属。停止、崩溃摘除与按租约回收都释放本容器授权（`FenceHost::release_call`）；Unix 上授权随进程树终止而消失。
 - 模块动作 `module.<id>.<service>.<op>` 转给 `ResidentOps::call`（管理面动作不带 `AskUser`；会话内工具循环带统一裁决通道的端口）。
 - MCP stdio 适配器（`detail::McpAdapter`）：握手 / `tools/list` / `tools/call`；长驻会话走 kernel 的 `SessionHost`；`notifications/tools/list_changed` 先清标志再重列（清单变化与刷新失败都如实交回三态结果，失败保留可重试）。
+- 核心级连接适配器（`detail::McpAdapter` 的 `ConnectionAdapter` 实现）：stdio 与 Streamable HTTP 都先按 **2026-07-28** 发 `server/discover`（无 initialize / 会话，每个请求带 `_meta`），现代错误 / 400 才按规范回退旧版 `initialize`（首选 2025-11-25，采用服务回选版本，兼容 2024-11-05）；HTTP 使用核心 `net::client` 出站与 `admit::acquire_outbound` 准入、`Accept` 双格式、JSON / SSE 响应、`MCP-Protocol-Version` / `MCP-Session-Id` 与 `Mcp-Method` / `Mcp-Name` / `Mcp-Param-*`（`x-mcp-header` 标注合法才进清单），每次调用前后主动重列以发现清单变化；stdio 走 kernel `ServiceHost`，显式 `unfenced`（宿主权限，仅启动用户显式配置的本地命令，日志提示），`notifications/tools/list_changed` 驱动刷新。静态 API key 只按配置送 `Authorization: Bearer` 或自定义 header，错误文案与回执脱敏。
 - 父死子亡：`SessionHost::open` 走 `procs::guard` → `spawn` → `attach`（Linux `PR_SET_PDEATHSIG` / macOS `--proc-watchdog` / Windows 作业对象）；核心被强杀不留服务进程。守门进程登记进进程账（`purpose = resident`，归属 `resident/<模块>/<服务>`）：会话收掉时注销，挂不上父死子亡时如实记进账，孤儿由启动对账按身份收掉。机制见 [kernel 的「长驻子进程的账与回收」](../kernel/README.md)。
 - 模型侧工具面：`ServiceView.operations` 以 `<服务>.<操作>` 进成员工具面（暴露面规则见上）；参数契约原样声明给模型，调用路由到 `ResidentOps::call`。待确认 / 未批准定义不进入模型提示词或模型可读回执。
 - 崩溃检测与 `tools/list_changed` 刷新（三态结果 → 基线比较 → 待确认 / 冻结）。

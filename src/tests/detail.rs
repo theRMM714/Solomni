@@ -16,6 +16,7 @@ mod http;
 mod keyring;
 mod logs;
 mod mcp;
+mod mcp_connection;
 mod mini;
 mod modules;
 mod prompt;
