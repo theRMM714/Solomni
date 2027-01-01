@@ -1,4 +1,4 @@
-//! 目的：隐秘字段的入站面——统一 API `SecretOps`，覆盖模块字段与供应商通道密钥。
+//! 目的：隐秘字段的入站面——统一 API `SecretOps`，覆盖模块字段、供应商通道密钥与核心级 MCP 连接密钥。
 //! 管：字段视图、状态/解锁、置值/清值、按模块解析注入项、按供应商取 key、按已知值脱敏；未注入时的空实现 `NoSecrets`。
 //! 不管：存储与加密机制（在 ports/detail）、模块声明解析（在 modules）、实际注入子进程（消费方按 resolve 取）。
 //! 联动：实现见 `service.rs`；由 `main.rs` 装配进 `presentation::faces::Faces`，registry 经 `provider_key` 取通道密钥。
@@ -49,6 +49,22 @@ pub trait SecretOps: Send + Sync {
     fn provider_key(&self, provider: &str) -> Result<Option<String>, String>;
     /// 目的：供应商是否已配置 key（给设置面看，不回显值）。
     fn provider_configured(&self, provider: &str) -> bool;
+    /// 目的：核心级 MCP 连接的密钥（`api_key`）；只给连接适配器用，永不进视图。
+    fn connection_key(&self, _connection: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// 目的：连接是否已配置 key（给管理面看，不回显值）。
+    fn connection_configured(&self, _connection: &str) -> bool {
+        false
+    }
+    /// 目的：清掉一个连接的密钥（删除连接时调用；vault 锁定时拒绝）。
+    fn clear_connection_key(&self, _connection: &str) -> Result<(), String> {
+        Ok(())
+    }
+    /// 目的：把这段文本里该连接的已知密钥替换成掩码（回执与日志出口的脱敏）。
+    fn redact_connection(&self, _connection: &str, text: &str) -> Result<String, String> {
+        Ok(text.to_string())
+    }
     /// 目的：把这段文本里该模块的已知值替换成掩码（回执与日志出口的尽力脱敏）。
     fn redact(&self, module: &str, text: &str) -> Result<String, String>;
 }
@@ -90,6 +106,18 @@ impl SecretOps for NoSecrets {
     }
     fn provider_configured(&self, _provider: &str) -> bool {
         false
+    }
+    fn connection_key(&self, _connection: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn connection_configured(&self, _connection: &str) -> bool {
+        false
+    }
+    fn clear_connection_key(&self, _connection: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn redact_connection(&self, _connection: &str, text: &str) -> Result<String, String> {
+        Ok(text.to_string())
     }
     fn redact(&self, _module: &str, text: &str) -> Result<String, String> {
         Ok(text.to_string())

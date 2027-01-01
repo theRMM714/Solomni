@@ -1,5 +1,5 @@
-//! 目的：常驻服务的入站面——统一管理 API（协议中立：核心不认识 MCP / ACP）。
-//! 管：ResidentOps 与它的 DTO（服务视图、操作、操作定义详情、批准状态、状态、回执）；未注入时的空实现 NoResidents。
+//! 目的：常驻服务与核心级 MCP 连接的入站面——统一管理 API（协议中立：领域只认连接配置、操作与信任）。
+//! 管：ResidentOps 与它的 DTO（服务 / 连接视图、操作、操作定义详情、批准状态、状态、回执、连接草稿）；未注入时的空实现 NoResidents。
 //! 不管：适配器端口（在 `ports.rs`，不进 api）；具体协议；模块声明的解析（在 workspace）；信任记录的落盘（在 `ports.rs` / `detail/`）。
 //! 联动：实现见 `service.rs`；由 `main.rs` 装配进 `presentation::faces::Faces`，呈现层只经 `ResidentOps` 调用。
 
@@ -227,10 +227,136 @@ impl ServiceDetail {
     }
 }
 
+/// 目的：一条核心级 MCP 连接的保存入参（用户给的定义；`api_key` 留空 = 保留原密钥）。
+#[derive(Debug, Clone, Default)]
+pub struct ConnectionDraft {
+    pub id: String,
+    /// 目的：`stdio` / `http`。
+    pub transport: String,
+    pub url: String,
+    pub command: String,
+    /// 目的：`none` / `bearer` / `header`。
+    pub auth: String,
+    pub header: String,
+    /// 目的：None = 新建缺省 60 秒，更新保留原值。
+    pub timeout_secs: Option<u64>,
+    /// 目的：None = 新建缺省启用，更新保留原值。
+    pub enabled: Option<bool>,
+    /// 目的：静态 API key；只进加密 vault，永不回显。
+    pub api_key: String,
+}
+
+/// 目的：一条核心级 MCP 连接的状态 / 暴露面视图（给管理面与工具面看；永不携带密钥）。
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct ConnectionView {
+    pub id: String,
+    /// 目的：`stdio` / `http`。
+    pub transport: String,
+    /// 目的：展示用目标：http 为 url，stdio 为 command（不展示密钥）。
+    pub target: String,
+    pub enabled: bool,
+    /// 目的：密钥是否已在 vault 里配置（值不回显）。
+    pub key_configured: bool,
+    pub state: ServiceState,
+    pub reason: String,
+    /// 目的：暴露面：只有已批准基线里的操作才进入模型工具面；无基线时为空。
+    pub operations: Vec<Operation>,
+    pub approval: ApprovalState,
+    pub refresh_problem: Option<String>,
+}
+
+#[allow(dead_code)]
+impl ConnectionView {
+    /// 目的：状态摘要的 JSON 形态（不含完整操作定义；完整详情节按需读取 `/api/mcp-connections/{id}`）。
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "id": self.id,
+            "transport": self.transport,
+            "target": self.target,
+            "enabled": self.enabled,
+            "key_configured": self.key_configured,
+            "state": self.state.label(),
+            "reason": self.reason,
+            "approval": self.approval.label(),
+            "approval_code": self.approval.code(),
+            "pending": self.approval.pending(),
+            "refresh_problem": self.refresh_problem,
+            "operations": self.operations.iter().map(|o| o.name.clone()).collect::<Vec<_>>(),
+        })
+    }
+}
+
+/// 目的：一条核心级 MCP 连接操作定义的完整按需视图（管理面查看完整定义 / 差异 / 批准状态用）。
+#[derive(Debug, Clone)]
+#[allow(dead_code)] // 详情 JSON 在后续阶段接到管理面路由前先保留。
+pub struct ConnectionDetail {
+    pub id: String,
+    pub transport: String,
+    pub target: String,
+    pub enabled: bool,
+    pub key_configured: bool,
+    pub state: ServiceState,
+    pub reason: String,
+    pub approval: ApprovalState,
+    pub refresh_problem: Option<String>,
+    /// 目的：已批准基线（空 = 未确认过）。
+    pub approved: Vec<OperationRecord>,
+    /// 目的：当前发现（连接运行中才有；否则为空）。
+    pub discovered: Vec<OperationRecord>,
+    /// 目的：已批准基线 ↔ 当前发现的差异（未运行时为空）。
+    pub changes: Vec<OperationChange>,
+    /// 目的：当前发现的候选摘要（运行中才有）。
+    pub candidate_digest: Option<String>,
+    /// 目的：用户明确保留过旧清单的候选摘要。
+    pub rejected: Vec<String>,
+}
+
+#[allow(dead_code)]
+impl ConnectionDetail {
+    /// 目的：详情视图的 JSON 形态（人看的接口，不能拿来当模型回执）。
+    pub fn to_json(&self) -> serde_json::Value {
+        let changes: Vec<serde_json::Value> = self
+            .changes
+            .iter()
+            .map(|c| {
+                serde_json::json!({
+                    "name": c.name,
+                    "kind": c.kind.label(),
+                    "kind_code": c.kind.code(),
+                    "description_changed": c.description_changed,
+                    "parameters_changed": c.parameters_changed,
+                    "before": c.before,
+                    "after": c.after,
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "id": self.id,
+            "transport": self.transport,
+            "target": self.target,
+            "enabled": self.enabled,
+            "key_configured": self.key_configured,
+            "state": self.state.label(),
+            "reason": self.reason,
+            "approval": self.approval.label(),
+            "approval_code": self.approval.code(),
+            "pending": self.approval.pending(),
+            "refresh_problem": self.refresh_problem,
+            "approved": self.approved,
+            "discovered": self.discovered,
+            "changes": changes,
+            "candidate_digest": self.candidate_digest,
+            "rejected": self.rejected,
+        })
+    }
+}
+
 /// 目的：常驻服务的**唯一管理 API**——整个项目只从这里调用。
 /// 参数：module + name 定位声明；start 的 lease 是本次实例的会话租约（空 = 无会话，进程级）。
 /// 返回：start 给出发现到的操作；call 给出事实回执；其余给出成没成 / 视图 / 详情。
 /// 约束：协议语义全在适配器；本 API 只表达「服务、操作、状态、租约、批准」，不出现任何协议词。
+#[allow(dead_code)] // 连接管理动作在后续阶段接到 runtime / 管理面前先保留。
 pub trait ResidentOps: Send + Sync {
     fn services(&self) -> Result<Vec<ServiceView>, String>;
     fn start(&self, module: &str, name: &str, lease: &str) -> Result<Vec<Operation>, String>;
@@ -261,6 +387,58 @@ pub trait ResidentOps: Send + Sync {
     fn keep_old_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String>;
     /// 目的：清掉一个模块的全部服务信任记录（撤销模块信任时调用；幂等）。
     fn forget_module(&self, module: &str) -> Result<(), String>;
+
+    // ---- 核心级 MCP 连接（配置登记、密钥边界、生命周期与操作信任基线复用常驻服务） ----
+    /// 目的：连接清单与状态摘要（不含密钥与完整操作定义）。
+    fn connections(&self) -> Result<Vec<ConnectionView>, String> {
+        Ok(Vec::new())
+    }
+    /// 目的：新建 / 更新一条连接；`api_key` 留空 = 保留原密钥，更新不会静默清掉。
+    fn upsert_connection(&self, _draft: ConnectionDraft) -> Result<(), String> {
+        Err("未配置 MCP 连接登记处".to_string())
+    }
+    /// 目的：删除一条连接；被 agent 引用时拒绝；删除成功后清掉 vault 密钥。
+    fn remove_connection(&self, _id: &str) -> Result<bool, String> {
+        Err("未配置 MCP 连接登记处".to_string())
+    }
+    /// 目的：落盘启用 / 停用；停用会立即停止正在运行的实例。
+    fn set_connection_enabled(&self, _id: &str, _enabled: bool) -> Result<(), String> {
+        Err("未配置 MCP 连接登记处".to_string())
+    }
+    /// 目的：拉起连接并发现工具（不建立基线）；已运行则返回当前发现。
+    fn connection_start(&self, _id: &str, _lease: &str) -> Result<Vec<Operation>, String> {
+        Err("未配置 MCP 连接登记处".to_string())
+    }
+    /// 目的：停止连接实例（配置保留）。
+    fn connection_stop(&self, _id: &str) -> Result<(), String> {
+        Err("未配置 MCP 连接登记处".to_string())
+    }
+    /// 目的：调用连接的一个工具；操作信任、刷新与统一裁决通道与常驻服务同一条判据。
+    fn connection_call(
+        &self,
+        _id: &str,
+        _tool: &str,
+        _args: &serde_json::Value,
+        _ask: Option<&dyn AskUser>,
+    ) -> Result<Receipt, String> {
+        Err("未配置 MCP 连接登记处".to_string())
+    }
+    /// 目的：按需读取一条连接的完整操作定义 / 差异 / 批准状态。
+    fn connection_detail(&self, _id: &str) -> Result<ConnectionDetail, String> {
+        Err("未配置 MCP 连接登记处".to_string())
+    }
+    /// 目的：用户显式确认当前发现的连接操作定义，写入基线并落盘。
+    fn connection_approve_operations(&self, _id: &str) -> Result<ConnectionDetail, String> {
+        Err("未配置 MCP 连接登记处".to_string())
+    }
+    /// 目的：用户显式保留旧清单：把当前候选摘要记为已拒绝并落盘。
+    fn connection_keep_old_operations(&self, _id: &str) -> Result<ConnectionDetail, String> {
+        Err("未配置 MCP 连接登记处".to_string())
+    }
+    /// 目的：清掉一条连接的全部信任记录（删除连接时调用；幂等）。
+    fn forget_connection(&self, _id: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// 目的：没有配置任何常驻服务时的空实现（组合根总是注入真实实现，它供测试装配与未注入兜底）。

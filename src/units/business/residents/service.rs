@@ -1,5 +1,5 @@
-//! 目的：常驻服务的注册表与生命周期——统一管理 API 的实现。
-//! 管：适配器注册表、运行中的实例、用户开关、租约回收；操作定义的批准基线 / 待确认 / 已拒绝状态与调用期授权门。
+//! 目的：常驻服务与核心级 MCP 连接的注册表与生命周期——统一管理 API 的实现。
+//! 管：适配器与连接登记处、运行中的模块服务与连接实例、用户开关、租约回收；操作定义的批准基线 / 待确认 / 已拒绝状态与调用期授权门。
 //! 不管：任何协议（全在适配器）；进程与围栏（在 kernel，随真实适配器接入）；
 //!   启停开关（归 modules：用户覆盖 ?? 作者默认）；本单元只按有效值跑；信任文档的文件机制（在 home）。
 //! 联动：api 见 `api.rs`，端口见 `ports.rs`，纯逻辑见 `domain/`；由 `main.rs` 装配。
@@ -13,6 +13,7 @@ use crate::units::business::catalog::secrets::api::SecretOps;
 use crate::units::business::residents::api::{
     Operation, OperationRecord, Receipt, ResidentOps, ServiceDetail, ServiceState, ServiceView,
 };
+use crate::units::business::residents::domain::connection::ConnectionBook;
 use crate::units::business::residents::domain::operations::{
     candidate_digest, diff, record, validate_unique,
 };
@@ -21,10 +22,13 @@ use crate::units::business::residents::domain::trust::{
     service_ask,
 };
 use crate::units::business::residents::ports::{
-    LaunchSpec, OperationsRefresh, ServiceAdapter, ServiceInstance, ServiceTrustStore,
+    ConnectionAdapter, ConnectionRefs, ConnectionStore, LaunchSpec, OperationsRefresh,
+    ServiceAdapter, ServiceInstance, ServiceTrustStore,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
+
+mod connection;
 
 /// 目的：定位键——模块 id 与服务名的组合（两个模块可以声明同名服务）。
 fn key(module: &str, name: &str) -> String {
@@ -123,6 +127,18 @@ pub struct ResidentsService {
     trust: Mutex<ServiceTrust>,
     /// 目的：正在进行的操作定义裁决（同服务单飞；提问期间不持运行锁）。
     asking: Mutex<BTreeSet<String>>,
+    /// 目的：MCP 连接登记处落盘端口；None = 本装配没有连接（测试替身 / 未注入）。
+    connection_store: Option<Arc<dyn ConnectionStore + Send + Sync>>,
+    /// 目的：MCP 连接协议适配器（由组合根构造）；None = 不可启动连接。
+    connection_adapter: Option<Arc<dyn ConnectionAdapter + Send + Sync>>,
+    /// 目的：连接被 agent 引用的事实端口（删除连接前检查）。
+    connection_refs: Option<Arc<dyn ConnectionRefs + Send + Sync>>,
+    /// 目的：已加载的连接配置（id → 配置；永不包含密钥）。
+    connection_book: Mutex<ConnectionBook>,
+    /// 目的：运行中的连接实例（id → 实例与当前发现）。
+    running_connections: Mutex<BTreeMap<String, Running>>,
+    /// 目的：起过但已结束的连接（id → (如实原因, 会话租约)）。
+    failed_connections: Mutex<BTreeMap<String, (String, String)>>,
 }
 
 impl ResidentsService {
@@ -152,7 +168,38 @@ impl ResidentsService {
             trust_store,
             trust: Mutex::new(trust),
             asking: Mutex::new(BTreeSet::new()),
+            connection_store: None,
+            connection_adapter: None,
+            connection_refs: None,
+            connection_book: Mutex::new(ConnectionBook::new()),
+            running_connections: Mutex::new(BTreeMap::new()),
+            failed_connections: Mutex::new(BTreeMap::new()),
         })
+    }
+
+    /// 目的：组合根注入核心级 MCP 连接登记处 / 适配器 / 引用事实端口；加载并校验 mcp-connections.yaml。
+    /// 错误：文件非法 / id 与模块冲突 / 配置不合法——装配失败（fail-closed）。
+    pub fn with_connections(
+        mut self,
+        store: Arc<dyn ConnectionStore + Send + Sync>,
+        adapter: Arc<dyn ConnectionAdapter + Send + Sync>,
+        refs: Arc<dyn ConnectionRefs + Send + Sync>,
+    ) -> Result<ResidentsService, String> {
+        let book = store.load()?;
+        let roster = self.modules.roster();
+        for (id, config) in &book {
+            config.validate(id)?;
+            if roster.modules.iter().any(|m| &m.manifest.id == id) {
+                return Err(format!(
+                    "mcp-connections.yaml 配置非法：连接 id {id} 与模块 id 冲突"
+                ));
+            }
+        }
+        self.connection_store = Some(store);
+        self.connection_adapter = Some(adapter);
+        self.connection_refs = Some(refs);
+        *self.connection_book.lock().expect("锁") = book;
+        Ok(self)
     }
 
     /// 目的：组合根注入运行日志；未注入时走 `NoopLog`。
@@ -700,6 +747,7 @@ impl ResidentOps for ResidentsService {
                 }
             }
         }
+        out.extend(self.start_enabled_connections());
         out
     }
 
@@ -820,6 +868,7 @@ impl ResidentOps for ResidentsService {
             .lock()
             .expect("锁")
             .retain(|_, (_, lease_of)| lease_of != lease);
+        self.reap_connections(lease, &mut errors);
         if errors.is_empty() {
             Ok(())
         } else {
@@ -937,5 +986,69 @@ impl ResidentOps for ResidentsService {
         self.trust_store.save(&next)?;
         *trust = next;
         Ok(())
+    }
+
+    fn connections(
+        &self,
+    ) -> Result<Vec<crate::units::business::residents::api::ConnectionView>, String> {
+        self.connection_list()
+    }
+
+    fn upsert_connection(
+        &self,
+        draft: crate::units::business::residents::api::ConnectionDraft,
+    ) -> Result<(), String> {
+        self.connection_upsert(draft)
+    }
+
+    fn remove_connection(&self, id: &str) -> Result<bool, String> {
+        self.connection_remove(id)
+    }
+
+    fn set_connection_enabled(&self, id: &str, enabled: bool) -> Result<(), String> {
+        self.connection_set_enabled(id, enabled)
+    }
+
+    fn connection_start(&self, id: &str, lease: &str) -> Result<Vec<Operation>, String> {
+        self.connection_start_impl(id, lease)
+    }
+
+    fn connection_stop(&self, id: &str) -> Result<(), String> {
+        self.connection_stop_impl(id)
+    }
+
+    fn connection_call(
+        &self,
+        id: &str,
+        tool: &str,
+        args: &serde_json::Value,
+        ask: Option<&dyn crate::kernel::ports::AskUser>,
+    ) -> Result<Receipt, String> {
+        self.connection_call_impl(id, tool, args, ask)
+    }
+
+    fn connection_detail(
+        &self,
+        id: &str,
+    ) -> Result<crate::units::business::residents::api::ConnectionDetail, String> {
+        self.connection_detail_impl(id)
+    }
+
+    fn connection_approve_operations(
+        &self,
+        id: &str,
+    ) -> Result<crate::units::business::residents::api::ConnectionDetail, String> {
+        self.connection_approve_impl(id)
+    }
+
+    fn connection_keep_old_operations(
+        &self,
+        id: &str,
+    ) -> Result<crate::units::business::residents::api::ConnectionDetail, String> {
+        self.connection_keep_old_impl(id)
+    }
+
+    fn forget_connection(&self, id: &str) -> Result<(), String> {
+        self.forget_connection_trust(id)
     }
 }

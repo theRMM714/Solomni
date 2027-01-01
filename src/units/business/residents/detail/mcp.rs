@@ -8,7 +8,8 @@
 use crate::kernel::ports::{Service, ServiceHost, ServiceSpec};
 use crate::units::business::residents::api::Operation;
 use crate::units::business::residents::ports::{
-    LaunchSpec, OperationsRefresh, ServiceAdapter, ServiceInstance,
+    ConnectionAdapter, ConnectionLaunchSpec, LaunchSpec, OperationsRefresh, ServiceAdapter,
+    ServiceInstance,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -21,9 +22,18 @@ const PROTOCOL_VERSION: &str = "2024-11-05";
 
 /// 目的：MCP stdio 适配器——按声明拉起服务、握手、发现工具、转发调用。
 pub struct McpAdapter {
-    host: Arc<dyn ServiceHost + Send + Sync>,
+    pub(super) host: Arc<dyn ServiceHost + Send + Sync>,
     /// 运行日志：协议版本这类"服务回选的事实"记在这里——入站面保持协议中立，不带协议字段。
-    log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+    pub(super) log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+}
+
+impl ConnectionAdapter for McpAdapter {
+    fn start_connection(
+        &self,
+        _spec: &ConnectionLaunchSpec,
+    ) -> Result<(Box<dyn ServiceInstance>, Vec<Operation>), String> {
+        Err("核心级 MCP 连接适配器尚未启用".to_string())
+    }
 }
 
 impl McpAdapter {
