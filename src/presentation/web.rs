@@ -333,6 +333,10 @@ pub(crate) fn route_with_transport(
             Ok(detail) => ok_json(json!({ "service": detail.to_json() })),
             Err(e) => complaint(400, e),
         },
+        "mcp_connection.detail" => match faces.residents.connection_detail(&id) {
+            Ok(detail) => ok_json(json!({ "connection": detail.to_json() })),
+            Err(e) => complaint(400, e),
+        },
         "commands" => {
             let sid = url
                 .split('?')
@@ -843,6 +847,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
             "pending": s.approval.pending(),
             "refresh_problem": s.refresh_problem,
         })).collect::<Vec<_>>(),
+        // 核心级 MCP 连接的**状态摘要**：密钥永不回显，完整定义 / 差异按需读 GET /api/mcp-connections/{id}。
+        "mcp_connections": faces.residents.connections()?.iter().map(|c| c.to_json()).collect::<Vec<_>>(),
         "rejected": roster.rejected,
         // 本机工具围栏的实际能力（如实显示，不假装）：哪些维度真的被强制了。
         "fence": fence.current(),

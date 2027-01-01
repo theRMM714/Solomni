@@ -1,4 +1,4 @@
-//! 目的：核心级 MCP 客户端契约用例——协议纯函数、stdio 现代 / 旧版回退、Streamable HTTP 现代 SSE 与旧版回退、头注入与密钥脱敏。
+//! 目的：核心级 MCP 客户端契约用例——协议纯函数、stdio 现代与兼容版本回退、Streamable HTTP 现代 SSE 与兼容版本回退、头注入与密钥脱敏。
 //! 管：`mcp_protocol` 的 SSE / 头编码 / x-mcp-header 校验与取值；`McpAdapter::start_connection` 的 stdio 与 HTTP 行为；
 //!   本地回环 HTTP 边界请求形状与回退路径。
 //! 不管：登记处 / 生命周期 / 工具面（在 `tests::mcp_connections`）；真实外部 MCP 服务。
@@ -154,7 +154,7 @@ fn x_mcp_header_extracts_values_and_omits_missing_empty_or_null() {
     );
 }
 
-// ---------- stdio：现代协议与旧版回退 ----------
+// ---------- stdio：现代协议与兼容版本回退 ----------
 #[test]
 fn stdio_modern_connection_uses_discover_meta_and_refreshes_on_notification() {
     let host = Arc::new(ScriptedHost::new(vec![

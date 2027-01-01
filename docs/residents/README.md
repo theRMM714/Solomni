@@ -7,7 +7,7 @@
 ## 管什么 / 不管什么
 
 - 管：常驻服务的注册表与运行态（启动 / 停止、崩溃检测、租约回收）、操作发现与调用的统一入口（`api::ResidentOps`）、协议适配器端口（`ports::ServiceAdapter`）、操作定义的用户批准基线与差异裁决（`domain/`、`service.rs`）；以及**核心级 MCP 连接**（登记、stdio / Streamable HTTP 传输、静态 API key 进 vault、工具发现 / 调用、生命周期与同一套操作信任基线）。
-- 不管：任何具体协议（模块声明的 MCP stdio 在 `detail/mcp.rs`，核心级连接在 `detail/mcp_connection.rs` / `mcp_protocol.rs` / `mcp_http.rs`，都只由组合根构造）；不做 OAuth、resources / prompts / sampling、MCP Registry 导入，也不把 Node / Python 模块接成网关。
+- 不管：任何具体协议（模块声明的 MCP stdio 在 `src/units/business/residents/detail/mcp.rs`，核心级连接在 `src/units/business/residents/detail/mcp_connection.rs` / `src/units/business/residents/detail/mcp_protocol.rs` / `src/units/business/residents/detail/mcp_http.rs`，都只由组合根构造）；不做 OAuth、resources / prompts / sampling、MCP Registry 导入，也不把 Node / Python 模块接成网关。
 - 不管：进程与围栏机制（在 kernel）。
 - 不管：**启停有效值与落盘（归 `modules`）**；模块声明与契约（在 `modules`）；信任文档的文件机制与权限（在 `home`）。
 
@@ -19,7 +19,7 @@
 - **崩溃检测**：适配器按连接事实回答 `ServiceInstance::is_alive`；下一次 `call` 发现会话已结束（EOF）时，如实标 `Failed`（原因「服务进程已结束」+ 租约）并从运行态摘除。
 - **不可用的回执**：`call` 先按 `modules` 的有效值判可用性，再按运行态给**真实原因**——`模块 <m> 已停用` / `已停用（需先启用）` / `进程已结束（上次：…）` / `未启动`。回执交给模型（工具循环把它当工具结果），不靠会话侧缓存或刷新。
 - **连接可见面**：`ConnectionView.operations` 只来自**已批准基线**；连接没有静态声明，运行中但未批准 / 待确认的发现绝不进工具面（fail-closed）。连接与模块服务共用操作定义批准 / 待确认 / 已拒绝状态、调用期授权门、刷新冻结与统一裁决通道（`connection_ask`，`kind = service_tools`，选项 id 仍为 `accept` / `keep_old`）。
-- **模块服务可见面**：`ServiceView.operations` 是**暴露面**——服务就绪且已有批准基线时是已批准的操作定义；未就绪或无基线时是 `ServiceDecl.operations` 的静态声明；适配器发现但未获批准的定义绝不进这里。`GET /api/state` 的 `services` 只放状态摘要（含 `approval` / `approval_code` / `pending` / `refresh_problem`），完整定义 / 差异按需读 `GET /api/residents/{module}/{name}`。CLI `resident list|start|stop|enable|disable|view|approve|keep_old|call` 是终端入口。
+- **模块服务可见面**：`ServiceView.operations` 是**暴露面**——服务就绪且已有批准基线时是已批准的操作定义；未就绪或无基线时是 `ServiceDecl.operations` 的静态声明；适配器发现但未获批准的定义绝不进这里。`GET /api/state` 的 `services` 只放状态摘要（含 `approval` / `approval_code` / `pending` / `refresh_problem`），完整定义 / 差异按需读 `GET /api/residents/{module}/{name}`。CLI `resident list|start|stop|enable|disable|view|approve|keep_old|call` 是终端入口；核心级连接用 `mcp list|add|rm|view|start|stop|enable|disable|approve|keep_old|call`，Web 在 设置 → MCP 连接 管理（新增 / 编辑 / 启停 / 查看确认 / 删除），`GET /api/state` 的 `mcp_connections` 只放状态摘要，完整定义按需读 `GET /api/mcp-connections/{id}`；密钥字段永不回显，编辑留空 = 保留原密钥。
 - **参数契约**：`Operation.parameters` 是服务给的 **JSON Schema 原样**（MCP 的 `inputSchema`）；核心**不解释、不校验**它——原生通道原样发进工具声明，信封通道渲染成参数说明（名字 / 类型 / 必填 / 缺省 / 可选值 / 说明）。参数错了由服务如实回绝（`isError`）。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
@@ -39,14 +39,14 @@
 - MCP stdio 适配器（`detail::McpAdapter`）：握手 / `tools/list` / `tools/call`；长驻会话走 kernel 的 `SessionHost`；`notifications/tools/list_changed` 先清标志再重列（清单变化与刷新失败都如实交回三态结果，失败保留可重试）。
 - 核心级连接适配器（`detail::McpAdapter` 的 `ConnectionAdapter` 实现）：stdio 与 Streamable HTTP 都先按 **2026-07-28** 发 `server/discover`（无 initialize / 会话，每个请求带 `_meta`），现代错误 / 400 才按规范回退旧版 `initialize`（首选 2025-11-25，采用服务回选版本，兼容 2024-11-05）；HTTP 使用核心 `net::client` 出站与 `admit::acquire_outbound` 准入、`Accept` 双格式、JSON / SSE 响应、`MCP-Protocol-Version` / `MCP-Session-Id` 与 `Mcp-Method` / `Mcp-Name` / `Mcp-Param-*`（`x-mcp-header` 标注合法才进清单），每次调用前后主动重列以发现清单变化；stdio 走 kernel `ServiceHost`，显式 `unfenced`（宿主权限，仅启动用户显式配置的本地命令，日志提示），`notifications/tools/list_changed` 驱动刷新。静态 API key 只按配置送 `Authorization: Bearer` 或自定义 header，错误文案与回执脱敏。
 - 父死子亡：`SessionHost::open` 走 `procs::guard` → `spawn` → `attach`（Linux `PR_SET_PDEATHSIG` / macOS `--proc-watchdog` / Windows 作业对象）；核心被强杀不留服务进程。守门进程登记进进程账（`purpose = resident`，归属 `resident/<模块>/<服务>`）：会话收掉时注销，挂不上父死子亡时如实记进账，孤儿由启动对账按身份收掉。机制见 [kernel 的「长驻子进程的账与回收」](../kernel/README.md)。
-- 模型侧工具面：`ServiceView.operations` 以 `<服务>.<操作>` 进成员工具面（暴露面规则见上）；参数契约原样声明给模型，调用路由到 `ResidentOps::call`。待确认 / 未批准定义不进入模型提示词或模型可读回执。
+- 模型侧工具面：`ServiceView.operations` 以 `<服务>.<操作>` 进成员工具面（暴露面规则见上）；参数契约原样声明给模型，调用路由到 `ResidentOps::call`。核心级连接只对 `agents.yaml` 里声明了该连接的 agent 暴露 `<连接>.<工具>`（只取已批准基线），调用路由到 `ResidentOps::connection_call`，授权 / 差异卡 / 脱敏 / 失败态与模块服务同一条判据。待确认 / 未批准定义不进入模型提示词或模型可读回执。
 - 崩溃检测与 `tools/list_changed` 刷新（三态结果 → 基线比较 → 待确认 / 冻结）。
 - 适配器约束：`services.<名>.adapter` 只认组合根注册过的适配器（当前 `mcp`）；未知适配器在服务视图里如实报「未知适配器」并拒收启动。其它协议的适配器属于缺口，见 `tests/gaps.yaml` 的 `module.acp-adapter`。
 
 ## 二、操作定义信任（批准基线）
 
-- 连接与模块服务共用本节的摘要 / 差异 / 首次基线必须人工确认 / 拒绝与刷新冻结判据；连接按连接 id 记 `connections`，不做模块启用 / 服务声明检查（改查连接配置的 `enabled`）。
-- 连接生命周期（`service/connection.rs`）：`connection_start` 发现工具但不建基线、`connection_stop` 只停实例；`start_enabled` 拉起所有 `enabled` 连接；`reap(lease)` 回收该租约的连接实例与失败态（释放围栏授权）；崩溃按 `Failed(原因)` 标记并拒绝后续调用直到重新启动；`upsert_connection` 更新配置会停掉旧实例（下一次启动用新配置），`set_connection_enabled(false)` 立即停实例并落盘；删除连接先校验被 agent 引用（`ConnectionRefs`），再停实例、删登记、忘信任记录、清 vault 密钥。`forget_connection` 是幂等的信任清理入口。
+- 连接与模块服务共用本节的摘要 / 差异 / 首次基线必须人工确认 / 拒绝与刷新冻结判据（实现见 `src/units/business/residents/service/connection.rs`）；连接按连接 id 记 `connections`，不做模块启用 / 服务声明检查（改查连接配置的 `enabled`）。
+- 连接生命周期（`src/units/business/residents/service/connection.rs`）：`connection_start` 发现工具但不建基线、`connection_stop` 只停实例；`start_enabled` 拉起所有 `enabled` 连接；`reap(lease)` 回收该租约的连接实例与失败态（释放围栏授权）；崩溃按 `Failed(原因)` 标记并拒绝后续调用直到重新启动；`upsert_connection` 更新配置会停掉旧实例（下一次启动用新配置），`set_connection_enabled(false)` 立即停实例并落盘；删除连接先校验被 agent 引用（`ConnectionRefs`），再停实例、删登记、忘信任记录、清 vault 密钥。`forget_connection` 是幂等的信任清理入口。
 
 - **完整定义**：一个操作 = `name` / `description` / `parameters`（JSON Schema）。**摘要** = 完整定义规范化 JSON 的 SHA-256（`kernel::api::hash::Sha256`）：对象键递归按字典序排序、数组保序、忽略空白与输入键序；数字统一成确定的十进制（整数值写成不带小数点的十进制，`1` 与 `1.0` 等价，`-0.0` 归一为 `0`；非整数取最短往返十进制）。`parameters` 缺省写成 `null`。实现与规则在 `src/units/business/residents/domain/operations.rs`，测试钉住键序 / 数字 / 数组顺序。
 - **候选**：当前适配器发现的操作清单（按操作名校验唯一；**重复 / 空操作名是非法候选**，启动直接失败、刷新得到则冻结该服务调用且不能确认）。候选摘要 = 按操作名排序的完整定义数组（规范化 JSON）的 SHA-256。

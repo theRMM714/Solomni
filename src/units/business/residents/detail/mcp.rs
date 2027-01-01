@@ -22,7 +22,7 @@ const PROTOCOL_VERSION: &str = "2024-11-05";
 /// 目的：MCP stdio 适配器——按声明拉起服务、握手、发现工具、转发调用。
 pub struct McpAdapter {
     pub(super) host: Arc<dyn ServiceHost + Send + Sync>,
-    /// 运行日志：协议版本这类"服务回选的事实"记在这里——入站面保持协议中立，不带协议字段。
+    /// 目的：运行日志——协议版本这类"服务回选的事实"记在这里；入站面保持协议中立，不带协议字段。
     pub(super) log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
 }
 
@@ -101,11 +101,11 @@ impl ServiceAdapter for McpAdapter {
     }
 }
 
-/// 一个跑着的 MCP 会话。
+/// 目的：一个跑着的 MCP 会话。
 struct McpInstance {
     session: Box<dyn Service>,
     next_id: u64,
-    /// 收到过 `notifications/tools/list_changed`：操作清单可能在下次调用前刷新一次。
+    /// 目的：收到过 `notifications/tools/list_changed`——操作清单可能在下次调用前刷新一次。
     list_changed: bool,
 }
 
@@ -197,7 +197,7 @@ fn request(
 }
 
 /// 目的：`tools/list`（按游标翻页）→ 常驻服务的操作清单。
-/// 说明：`inputSchema` **原样**收进 `Operation.parameters`——它就是 JSON Schema：原生通道直接发，信封通道渲染摘要；核心不拿它做校验。
+/// 约束：`inputSchema` **原样**收进 `Operation.parameters`——它就是 JSON Schema：原生通道直接发，信封通道渲染摘要；核心不拿它做校验。
 fn list_tools(
     session: &mut dyn Service,
     next_id: &mut u64,

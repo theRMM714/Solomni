@@ -6,15 +6,14 @@
 //! 联动：`api::ResidentOps` 的连接方法转发到这里；`detail/yaml_connections.rs` 落 `data/.home/mcp-connections.yaml`；
 //!   密钥只经 `catalog::secrets` 的 vault（`SecretOwner::Connection`）。契约见 docs/residents/README.md。
 
-#![allow(dead_code)] // 生命周期 / 信任在管理面与 runtime 动作接上之前先保留（ui 阶段接上后移除）。
-
 use super::{CallStep, Current, CurrentCandidate, Live, ResidentsService, Running};
 use crate::kernel::api::fence::{FencePlan, NetPolicy};
 use crate::kernel::api::types::AskOutcome;
 use crate::kernel::ports::{AskUser, ask_user};
 use crate::units::business::catalog::secrets::api::{SecretOwner, SecretStatus};
 use crate::units::business::residents::api::{
-    ConnectionDetail, ConnectionDraft, ConnectionView, Operation, Receipt, ServiceState,
+    ConnectionDetail, ConnectionDraft, ConnectionView, Operation, Receipt, ResidentOps,
+    ServiceState,
 };
 use crate::units::business::residents::domain::connection::{
     ConnectionAuth, ConnectionConfig, ConnectionTransport, validate_api_key, validate_id,
@@ -147,6 +146,9 @@ impl ResidentsService {
             target: Self::connection_target(cfg),
             enabled: cfg.enabled,
             key_configured: self.secrets.connection_configured(id),
+            auth: cfg.auth.as_str().to_string(),
+            header: cfg.header.clone(),
+            timeout_secs: cfg.timeout_secs,
             state,
             reason,
             operations,
@@ -206,6 +208,9 @@ impl ResidentsService {
             target: Self::connection_target(&cfg),
             enabled: cfg.enabled,
             key_configured: self.secrets.connection_configured(id),
+            auth: cfg.auth.as_str().to_string(),
+            header: cfg.header.clone(),
+            timeout_secs: cfg.timeout_secs,
             state,
             reason,
             approval: approval_state,
@@ -489,7 +494,7 @@ impl ResidentsService {
         }
         *self.connection_book.lock().expect("锁") = next;
         self.failed_connections.lock().expect("锁").remove(id);
-        self.forget_connection_trust(id)?;
+        self.forget_connection(id)?;
         let cleared = self.secrets.clear_connection_key(id);
         stopped?;
         cleared?;

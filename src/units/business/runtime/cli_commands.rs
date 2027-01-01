@@ -18,7 +18,7 @@ use solomni_cli::Op;
 use solomni_cli::{Outcome, usage_named};
 
 mod resident;
-use resident::resident_cmd;
+use resident::{mcp_cmd, resident_cmd};
 
 /// 目的：CLI 一次性命令 handler 的宿主：在通用动作面之外，还要的只是各单元只读入站面、解释行与终端行。
 pub trait CliCommandHost: CliActionHost {
@@ -955,6 +955,9 @@ where
     })?;
     registry.bind("resident", |ctx: &C, _aux: &A, op: &Op, args: &Value| {
         Outcome::Done(resident_cmd(ctx, args, ctx.json_output(), &usage(op)))
+    })?;
+    registry.bind("mcp", |ctx: &C, _aux: &A, op: &Op, args: &Value| {
+        Outcome::Done(mcp_cmd(ctx, args, ctx.json_output(), &usage(op)))
     })?;
     registry.bind("config", |ctx: &C, _aux: &A, op: &Op, args: &Value| {
         Outcome::Done(config_cmd(ctx, args, ctx.json_output(), &usage(op)))

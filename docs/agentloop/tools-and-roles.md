@@ -102,7 +102,7 @@ presets:
 - **结果形态**：`CommandResult` 保留 `Done(payload)` / `Advanced(事件头)` / `Replayed(events)`；审计分账（呈现侧进运行日志，模型侧进可回放转录工具行）。
 - **登记处与密钥动作**：登记处、密钥与设置类动作在统一命令目录里；`api_key` 只进登记处。它们不在任何 agent 工具面或模块工具表里，因此不进 Agent 工具面，人仍可调用。
 - **版本工具**：版本控制的一级资源是独立 `solomni work`（子命令与参数见对应 `commands.yaml` 及派生 `--help`）；产品内的 `work_*` 作为工具存在，快照 / 克隆类子命令是独立 work CLI，不在工具面。用户历史工作树清单、分页与重建是 Web 动作，不在 agent 白名单。`work_*` 是否进入某会话的工具面由工作台策略 `tools()` 决定（独立工作树有整组，共享工作树没有），处理器由工作台策略 `plan` 挂载。
-- **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；当前不在任何 agent 工具面里，因此不进 Agent 工具面；人经呈现层或 CLI 可调用。guest 诊断只读诊断虚拟机档 guest；请求记录读最近真实请求结构；工具面解释重算工具面报告；常驻服务控制管理常驻服务生命周期，并确认 / 保留操作定义（`approve` / `keep_old`，human-only；`resident view` 查看完整定义与差异）。
+- **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；当前不在任何 agent 工具面里，因此不进 Agent 工具面；人经呈现层或 CLI 可调用。guest 诊断只读诊断虚拟机档 guest；请求记录读最近真实请求结构；工具面解释重算工具面报告；常驻服务控制管理常驻服务生命周期，并确认 / 保留操作定义（`approve` / `keep_old`，human-only；`resident view` 查看完整定义与差异）；MCP 连接管理（`mcp` 资源命令与动作 `upsert_mcp_connection` / `remove_mcp_connection` / `control_mcp_connection`，human-only）维护连接登记、密钥边界、启停与确认操作定义。
 - **模块工具与常驻服务操作**：静态模块工具与常驻服务的暴露面操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经呈现层或 CLI 调用，Agent 经该会话工具面调用，共用 `Executor` 与围栏。常驻服务操作的调用方会话路径带统一裁决通道（`AskUser`），管理面 / CLI 路径不带（只如实拒绝、等显式 `approve` / `keep_old`）。
 - **MCP 连接工具**：只对 `agents.yaml` 里声明了该连接的 agent 以 `<连接>.<工具>` 暴露（`connections` 成员清单）；调用经 `ResidentOps::connection_call` 与统一裁决通道，回执脱敏、失败标 `ok=false`；连接工具面不进入人类 CLI 命令目录（连接管理走 `mcp` 资源命令）。
 - **读取与视图**：会话配置 / 文件清单 / 历史仍是读接口，事实只有事件台一条来路；会话树与顶层会话清单的只读投影由命令目录承载（`session_tree` / `session_list` 只给人，`list_sessions` 是 agent 工具且只回调用者所在树）。

@@ -24,6 +24,9 @@ commands:
       modules:
         type: array
         desc: 模块 id 数组（create）
+      connections:
+        type: array
+        desc: MCP 连接 id 数组（create；必须已在连接登记处登记）
       tools:
         type: array
         desc: 系统工具 id 数组（create；完整清单，空 = 不开放系统工具）
@@ -332,8 +335,8 @@ commands:
     - model
     - probe-shape
   - name: upsert_agent
-    brief: 登记（或更新）一个 agent：名字 / 模块 / 系统工具 / 默认模型 / 说明 / 人设。名字会成为沙箱目录名（校验更严）。
-    desc: 登记（或更新）一个 agent：名字 / 模块 / 系统工具 / 默认模型 / 说明 / 人设；tools 是完整清单（空 = 不开放系统工具，没有缺省继承），id 必须来自 commands.yaml 里 agent 为 true 的条目。名字会成为沙箱目录名（校验更严）。
+    brief: 登记（或更新）一个 agent：名字 / 模块 / MCP 连接 / 系统工具 / 默认模型 / 说明 / 人设。名字会成为沙箱目录名（校验更严）。
+    desc: 登记（或更新）一个 agent：名字 / 模块 / MCP 连接 / 系统工具 / 默认模型 / 说明 / 人设；connections 是连接成员 id 数组（必须已登记）；tools 是完整清单（空 = 不开放系统工具，没有缺省继承），id 必须来自 commands.yaml 里 agent 为 true 的条目。名字会成为沙箱目录名（校验更严）。
     group: agent
     phase: core
     executor: core
@@ -350,6 +353,9 @@ commands:
       modules:
         type: array
         desc: 该 agent 具备的模块 id 数组（可空）
+      connections:
+        type: array
+        desc: 该 agent 挂载的 MCP 连接 id 数组（可空；必须已在 mcp-connections.yaml 登记，按成员暴露 <连接>.<工具>）
       tools:
         type: array
         desc: 该 agent 的系统工具完整清单（可空；id 来自 commands.yaml 里 agent 为 true 的条目）

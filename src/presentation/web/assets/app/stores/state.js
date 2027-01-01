@@ -18,7 +18,7 @@ const DEFAULT_SETTINGS = {
 
 export function createState() {
   return {
-    modules: [], providers: [], models: [], core: null, rejected: [], agents: [], agent_tools: [],
+    modules: [], providers: [], models: [], core: null, rejected: [], agents: [], agent_tools: [], mcp_connections: [],
     // 工作区清单（后端按工作区记录给）：新建向导的"加入哪个工作区"、侧栏分组与删除文案都查它。
     workspaces: [],
     history: [],
@@ -154,6 +154,7 @@ export function projectSnapshot(state, s) {
   state.rejected = s.rejected || [];
   state.agents = s.agents || [];
   state.agent_tools = s.agent_tools || [];
+  state.mcp_connections = s.mcp_connections || [];
   state.workspaces = s.workspaces || [];
   state.history = s.history || [];
   state.views = new Map((s.sessions || []).map((v) => [v.sid, v]));
@@ -196,7 +197,7 @@ export function createRegistryWatch(state, onListenerError) {
   const listeners = new Set();
   let print = '';
   const fingerprint = () => JSON.stringify([
-    state.providers, state.models, state.agents, state.core,
+    state.providers, state.models, state.agents, state.mcp_connections, state.core,
     state.settings && state.settings.thinking,
   ]);
   return {

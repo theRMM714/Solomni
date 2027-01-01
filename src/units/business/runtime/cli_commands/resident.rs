@@ -257,3 +257,229 @@ pub(super) fn resident_list(ctx: &dyn CliCommandHost, json: bool) -> i32 {
     }
     0
 }
+
+/// 目的：核心级 MCP 连接面板——列清单、增删改、启停 / 开关、查看 / 确认定义、人类调用工具（都走统一入站面 / 动作面）。
+pub(super) fn mcp_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage: &str) -> i32 {
+    match text(args, "action").as_deref() {
+        None | Some("list") => {
+            let list = match ctx.resident_ops().connections() {
+                Ok(v) => v,
+                Err(e) => {
+                    ctx.emit_line(&format!("[错误] {}", e));
+                    return 1;
+                }
+            };
+            if json {
+                ctx.emit_line(
+                    &serde_json::to_string_pretty(&json!({
+                        "connections": list.iter().map(|c| c.to_json()).collect::<Vec<_>>(),
+                    }))
+                    .unwrap_or_default()
+                    .to_string(),
+                );
+                return 0;
+            }
+            if list.is_empty() {
+                ctx.emit_line("（没有 MCP 连接）用 mcp add 添加（help mcp 看写法）");
+            }
+            for c in &list {
+                ctx.emit_line(&format!(
+                    "  {} · {} · {} · {} · {} · 密钥{} · 工具：{}",
+                    c.id,
+                    c.transport,
+                    c.target,
+                    c.state.label(),
+                    c.approval.label(),
+                    if c.key_configured {
+                        "已配置"
+                    } else {
+                        "未配置"
+                    },
+                    if c.operations.is_empty() {
+                        "（无已批准基线）".to_string()
+                    } else {
+                        c.operations
+                            .iter()
+                            .map(|o| o.name.clone())
+                            .collect::<Vec<_>>()
+                            .join("、")
+                    }
+                ));
+            }
+            0
+        }
+        Some("view") => {
+            let Some(id) = text(args, "id") else {
+                ctx.emit_line(&format!("[用法] {}", usage));
+                return 2;
+            };
+            mcp_detail(ctx, &id, json)
+        }
+        Some("add") => {
+            let Some(id) = text(args, "id") else {
+                ctx.emit_line(&format!("[用法] {}", usage));
+                return 2;
+            };
+            let mut payload = json!({
+                "id": id,
+                "transport": text(args, "transport").unwrap_or_default(),
+                "url": text(args, "url").unwrap_or_default(),
+                "command": text(args, "command").unwrap_or_default(),
+                "auth": text(args, "auth").unwrap_or_else(|| "none".to_string()),
+                "header": text(args, "header").unwrap_or_default(),
+                "api_key": text(args, "api_key").unwrap_or_default(),
+            });
+            if let Some(timeout) = num(args, "timeout") {
+                payload["timeout_secs"] = json!(timeout);
+            }
+            if let Some(enabled) = args.get("enabled").and_then(Value::as_bool) {
+                payload["enabled"] = json!(enabled);
+            }
+            act_and_print(
+                ctx,
+                CommandCall {
+                    id: "upsert_mcp_connection".to_string(),
+                    args: payload,
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            )
+        }
+        Some("rm") => {
+            let Some(id) = text(args, "id") else {
+                ctx.emit_line(&format!("[用法] {}", usage));
+                return 2;
+            };
+            act_and_print(
+                ctx,
+                CommandCall {
+                    id: "remove_mcp_connection".to_string(),
+                    args: json!({ "id": id }),
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            )
+        }
+        Some("call") => {
+            let (Some(id), Some(tool)) = (text(args, "id"), text(args, "tool")) else {
+                ctx.emit_line(&format!("[用法] {}", usage));
+                return 2;
+            };
+            let raw = text(args, "payload").unwrap_or_default();
+            let params: Value = if raw.trim().is_empty() {
+                json!({})
+            } else {
+                match serde_json::from_str(&raw) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        ctx.emit_line(&format!("[错误] 参数不是合法 JSON：{}", e));
+                        return 2;
+                    }
+                }
+            };
+            match ctx
+                .resident_ops()
+                .connection_call(&id, &tool, &params, None)
+            {
+                Ok(receipt) => {
+                    if json {
+                        ctx.emit_line(
+                            &json!({ "ok": receipt.ok, "output": receipt.output }).to_string(),
+                        );
+                    } else {
+                        ctx.emit_line(&receipt.output);
+                    }
+                    if receipt.ok { 0 } else { 1 }
+                }
+                Err(e) => {
+                    ctx.emit_line(&format!("[错误] {}", e));
+                    1
+                }
+            }
+        }
+        Some(action @ ("start" | "stop" | "enable" | "disable" | "approve" | "keep_old")) => {
+            let Some(id) = text(args, "id") else {
+                ctx.emit_line(&format!("[用法] {}", usage));
+                return 2;
+            };
+            let code = act_and_print(
+                ctx,
+                CommandCall {
+                    id: "control_mcp_connection".to_string(),
+                    args: json!({
+                        "id": id,
+                        "action": action,
+                        "lease": "",
+                    }),
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            );
+            if !json && matches!(action, "approve" | "keep_old") {
+                mcp_detail(ctx, &id, false);
+            } else if !json {
+                return mcp_cmd(ctx, &json!({ "action": "list" }), false, usage);
+            }
+            code
+        }
+        Some(other) => {
+            ctx.emit_line(&format!("[用法] {}（收到 {}）", usage, other));
+            2
+        }
+    }
+}
+
+/// 目的：显示一条核心级 MCP 连接的完整操作定义 / 差异 / 批准状态（人经 CLI 查看；发现但未批准的定义不进模型提示词）。
+pub(super) fn mcp_detail(ctx: &dyn CliCommandHost, id: &str, json: bool) -> i32 {
+    let detail = match ctx.resident_ops().connection_detail(id) {
+        Ok(d) => d,
+        Err(e) => {
+            ctx.emit_line(&format!("[错误] {}", e));
+            return 1;
+        }
+    };
+    if json {
+        ctx.emit_line(
+            &serde_json::to_string_pretty(&json!({ "connection": detail.to_json() }))
+                .unwrap_or_default()
+                .to_string(),
+        );
+        return 0;
+    }
+    ctx.emit_line(&format!(
+        "MCP 连接 {}（{} {}）· {} · {} · 密钥{}",
+        detail.id,
+        detail.transport,
+        detail.target,
+        detail.state.label(),
+        detail.approval.label(),
+        if detail.key_configured {
+            "已配置"
+        } else {
+            "未配置"
+        }
+    ));
+    if !detail.reason.is_empty() {
+        ctx.emit_line(&format!("  [说明] {}", detail.reason));
+    }
+    if let Some(problem) = &detail.refresh_problem {
+        ctx.emit_line(&format!("  [刷新失败] {}", problem));
+    }
+    ctx.emit_line(&format!("  已批准：{} 项", detail.approved.len()));
+    for op in &detail.approved {
+        ctx.emit_line(&format!(
+            "    - {}：{}",
+            op.operation.name, op.operation.description
+        ));
+    }
+    if !detail.changes.is_empty() {
+        ctx.emit_line("  差异：");
+        for c in &detail.changes {
+            ctx.emit_line(&format!("    - {} [{}]", c.name, c.kind.label()));
+        }
+    }
+    0
+}
