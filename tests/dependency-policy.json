@@ -19,7 +19,7 @@
     },
     {
       "crate": "zbus_utils",
-      "reason": "zbus 6 的 proc-macro（zbus_macros）与目标侧各构建一次同版本 zbus_utils 6.2.0；是 zbus 6 自身图形状，版本相同。只影响 Linux / macOS。",
+      "reason": "zbus 6 的 proc-macro（zbus_macros）与目标侧各构建一次同版本 zbus_utils（当前锁 6.3.0）；是 zbus 6 自身图形状，版本相同。只影响 Linux / macOS。",
       "revisit": "zbus 6 合并 proc-macro 依赖或发布不再重复的版本时删除"
     },
     {
