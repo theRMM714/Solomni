@@ -133,7 +133,7 @@
 | GET | `/api/ws` | 传输元数据 | — | `{ws_url,boot_id}` | 200 |
 | GET | `/api/modules/{id}/config` | `ModulesOps::config_values + SecretOps::declared` | — | `{module,version,groups,values,secrets,vault}`（声明含分组 / 字段类型 / 条件显示；`values` 是非秘密有效值；`secrets` 每项给 `configured` / `label` / `desc`，秘密值永不回显；`vault` 是 `unlocked` / `locked`） | 200, 400 |
 | GET | `/api/residents/{module}/{name}` | `ResidentOps::service_detail` | — | `{service:{module,name,adapter,state,reason,approval,approval_code,pending,refresh_problem,approved,discovered,declared,changes,candidate_digest,rejected}}` | 200, 400 |
-| GET | `/api/mcp-connections/{id}` | `ResidentOps::connection_detail` | — | `{connection:{id,transport,target,enabled,key_configured,state,reason,approval,approval_code,pending,refresh_problem,approved,discovered,changes,candidate_digest,rejected}}` | 200, 400 |
+| GET | `/api/mcp-connections/{id}` | `ResidentOps::connection_detail` | — | `{connection:{id,transport,target,enabled,key_configured,auth,header,timeout_secs,state,reason,approval,approval_code,pending,refresh_problem,approved,discovered,changes,candidate_digest,rejected}}` | 200, 400 |
 | GET | `/api/commands` | `CommandOps::list` | 查询 `sid` | `{commands:[{id,desc,params,available,reason}]}` | 200, 400 |
 | POST | `/api/commands/{id}` | `CommandOps::execute` | `{…按动作声明}` | `{head}` / `{events}`（重放快照） / `{ok,…}` | 200, 400 |
 | GET | `/api/sessions/{sid}/config` | `SessionOps::config` | — | `{config}` | 200, 400 |
