@@ -97,7 +97,7 @@ pub const ROUTES: &[Route] = &[
         pattern: "/api/mcp-connections/{id}",
         capability: "ResidentOps::connection_detail",
         request: "—",
-        response: "{connection:{id,transport,target,enabled,key_configured,state,reason,approval,approval_code,pending,refresh_problem,approved,discovered,changes,candidate_digest,rejected}}",
+        response: "{connection:{id,transport,target,enabled,key_configured,auth,header,timeout_secs,state,reason,approval,approval_code,pending,refresh_problem,approved,discovered,changes,candidate_digest,rejected}}",
         statuses: &[200, 400],
         note: "核心级 MCP 连接操作定义的完整按需视图（完整定义 / 差异 / 批准状态）；/api/state 的 mcp_connections 只放状态摘要",
     },
