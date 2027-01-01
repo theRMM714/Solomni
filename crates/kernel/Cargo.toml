@@ -62,6 +62,9 @@ windows-sys = { version = "0.61", features = [
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+# RUSTSEC-2026-0752：secret-service 6 仅约束 zbus ^6；显式钉最低已修复版本 6.12.0（服务端对象树死锁修复），
+# 不直接使用 zbus API，features 与 secret-service 对齐。
+zbus = { version = "6.12", default-features = false, features = ["proxy"] }
 secret-service = { version = "6", features = ["crypto-rust"] }
 
 [target.'cfg(not(all(unix, not(target_os = "macos"))))'.dependencies]
