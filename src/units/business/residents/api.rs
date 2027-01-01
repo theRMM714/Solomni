@@ -356,7 +356,7 @@ impl ConnectionDetail {
 /// 参数：module + name 定位声明；start 的 lease 是本次实例的会话租约（空 = 无会话，进程级）。
 /// 返回：start 给出发现到的操作；call 给出事实回执；其余给出成没成 / 视图 / 详情。
 /// 约束：协议语义全在适配器；本 API 只表达「服务、操作、状态、租约、批准」，不出现任何协议词。
-#[allow(dead_code)] // 连接管理动作在后续阶段接到 runtime / 管理面前先保留。
+#[allow(dead_code)] // 连接管理动作在 ui 阶段接到 runtime / 管理面前先保留。
 pub trait ResidentOps: Send + Sync {
     fn services(&self) -> Result<Vec<ServiceView>, String>;
     fn start(&self, module: &str, name: &str, lease: &str) -> Result<Vec<Operation>, String>;

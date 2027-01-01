@@ -6,7 +6,7 @@
 //! 联动：`api::ResidentOps` 的连接方法转发到这里；`detail/yaml_connections.rs` 落 `data/.home/mcp-connections.yaml`；
 //!   密钥只经 `catalog::secrets` 的 vault（`SecretOwner::Connection`）。契约见 docs/residents/README.md。
 
-#![allow(dead_code)] // 生命周期与信任方法在后续阶段接上管理面 / 用例前先保留；阶段收口前会去掉。
+#![allow(dead_code)] // 生命周期 / 信任在管理面与 runtime 动作接上之前先保留（ui 阶段接上后移除）。
 
 use super::{CallStep, Current, CurrentCandidate, Live, ResidentsService, Running};
 use crate::kernel::api::fence::{FencePlan, NetPolicy};
