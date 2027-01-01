@@ -461,6 +461,7 @@ pub(crate) fn vm_edit_from_host_to_vm_keeps_external_workspace_mounts() {
             agents: vec![ConfigAgent {
                 name: "a".to_string(),
                 modules: vec!["a".to_string()],
+                connections: Vec::new(),
                 model: String::new(),
                 chara: String::new(),
             }],

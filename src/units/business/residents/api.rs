@@ -248,7 +248,6 @@ pub struct ConnectionDraft {
 
 /// 目的：一条核心级 MCP 连接的状态 / 暴露面视图（给管理面与工具面看；永不携带密钥）。
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct ConnectionView {
     pub id: String,
     /// 目的：`stdio` / `http`。
@@ -258,6 +257,12 @@ pub struct ConnectionView {
     pub enabled: bool,
     /// 目的：密钥是否已在 vault 里配置（值不回显）。
     pub key_configured: bool,
+    /// 目的：鉴权方式（`none` / `bearer` / `header`）；配置回显用，不含密钥值。
+    pub auth: String,
+    /// 目的：自定义鉴权头名（auth=header 时）；不含密钥值。
+    pub header: String,
+    /// 目的：单次请求超时秒数。
+    pub timeout_secs: u64,
     pub state: ServiceState,
     pub reason: String,
     /// 目的：暴露面：只有已批准基线里的操作才进入模型工具面；无基线时为空。
@@ -266,7 +271,6 @@ pub struct ConnectionView {
     pub refresh_problem: Option<String>,
 }
 
-#[allow(dead_code)]
 impl ConnectionView {
     /// 目的：状态摘要的 JSON 形态（不含完整操作定义；完整详情节按需读取 `/api/mcp-connections/{id}`）。
     pub fn to_json(&self) -> serde_json::Value {
@@ -276,6 +280,9 @@ impl ConnectionView {
             "target": self.target,
             "enabled": self.enabled,
             "key_configured": self.key_configured,
+            "auth": self.auth,
+            "header": self.header,
+            "timeout_secs": self.timeout_secs,
             "state": self.state.label(),
             "reason": self.reason,
             "approval": self.approval.label(),
@@ -289,13 +296,15 @@ impl ConnectionView {
 
 /// 目的：一条核心级 MCP 连接操作定义的完整按需视图（管理面查看完整定义 / 差异 / 批准状态用）。
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // 详情 JSON 在后续阶段接到管理面路由前先保留。
 pub struct ConnectionDetail {
     pub id: String,
     pub transport: String,
     pub target: String,
     pub enabled: bool,
     pub key_configured: bool,
+    pub auth: String,
+    pub header: String,
+    pub timeout_secs: u64,
     pub state: ServiceState,
     pub reason: String,
     pub approval: ApprovalState,
@@ -312,7 +321,6 @@ pub struct ConnectionDetail {
     pub rejected: Vec<String>,
 }
 
-#[allow(dead_code)]
 impl ConnectionDetail {
     /// 目的：详情视图的 JSON 形态（人看的接口，不能拿来当模型回执）。
     pub fn to_json(&self) -> serde_json::Value {
@@ -337,6 +345,9 @@ impl ConnectionDetail {
             "target": self.target,
             "enabled": self.enabled,
             "key_configured": self.key_configured,
+            "auth": self.auth,
+            "header": self.header,
+            "timeout_secs": self.timeout_secs,
             "state": self.state.label(),
             "reason": self.reason,
             "approval": self.approval.label(),
@@ -356,7 +367,6 @@ impl ConnectionDetail {
 /// 参数：module + name 定位声明；start 的 lease 是本次实例的会话租约（空 = 无会话，进程级）。
 /// 返回：start 给出发现到的操作；call 给出事实回执；其余给出成没成 / 视图 / 详情。
 /// 约束：协议语义全在适配器；本 API 只表达「服务、操作、状态、租约、批准」，不出现任何协议词。
-#[allow(dead_code)] // 连接管理动作在 ui 阶段接到 runtime / 管理面前先保留。
 pub trait ResidentOps: Send + Sync {
     fn services(&self) -> Result<Vec<ServiceView>, String>;
     fn start(&self, module: &str, name: &str, lease: &str) -> Result<Vec<Operation>, String>;

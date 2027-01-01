@@ -74,3 +74,167 @@ commands:
         desc: 本次实例的会话租约；省略 = 无会话（进程级）
     visibility: user
     cli: []
+
+  - name: mcp
+    group: mcp
+    phase: core
+    executor: core
+    boundary: in_process
+    runtime: services
+    brief: 核心级 MCP 连接：列清单、增删改启停、查看 / 确认操作定义、调用工具
+    params:
+      action:
+        type: string
+        positional: 1
+        values:
+        - list
+        - add
+        - rm
+        - start
+        - stop
+        - enable
+        - disable
+        - view
+        - approve
+        - keep_old
+        - call
+        desc: 省略 = list
+      id:
+        type: string
+        positional: 2
+        desc: 连接 id（add / rm / start / stop / enable / disable / view / approve / keep_old / call）
+      tool:
+        type: string
+        positional: 3
+        desc: 工具名（call 时）
+      payload:
+        type: string
+        rest: true
+        desc: 工具参数（call 时，整段 JSON；吃光工具名之后剩下的词）
+      transport:
+        type: string
+        values:
+        - stdio
+        - http
+        desc: 传输（add）：stdio / http
+      url:
+        type: string
+        desc: HTTP 端点（transport=http）
+      command:
+        type: string
+        desc: stdio 启动命令（transport=stdio）
+      auth:
+        type: string
+        values:
+        - none
+        - bearer
+        - header
+        desc: 鉴权（add）：none / bearer / header（仅 http 可配）
+      header:
+        type: string
+        desc: 自定义鉴权头名（auth=header）
+      api_key:
+        type: string
+        desc: 静态 API key（只进加密 vault；留空 = 保留原密钥，不回显）
+      timeout:
+        type: integer
+        min: 1
+        max: 600
+        desc: 单次请求超时秒数（1..600；省略 = 新建 60 / 更新保留）
+      enabled:
+        type: boolean
+        desc: 是否默认启用（省略 = 新建启用 / 更新保留）
+    cli:
+    - mcp
+    human: true
+    agent: false
+  - name: upsert_mcp_connection
+    brief: 新建或更新一条核心级 MCP 连接：传输 / 端点 / 鉴权 / 静态 API key / 超时 / 启停；密钥留空 = 保留原密钥。
+    desc: 新建或更新一条核心级 MCP 连接：传输（stdio/http）、端点或命令、鉴权（none/bearer/header，仅 http）、静态 API key（只进加密 vault，留空 = 保留原密钥，永不回显）、超时与启停。更新会停掉旧运行实例，下一次启动用新配置；连接 id 只允许 ASCII 字母数字、下划线与连字符，且不得与模块 id 冲突。
+    group: mcp
+    phase: core
+    executor: core
+    boundary: in_process
+    runtime: services
+    human: true
+    agent: false
+    params:
+      id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 连接 id
+      transport:
+        type: string
+        required: true
+        non_empty: true
+        desc: 传输：stdio / http
+      url:
+        type: string
+        desc: HTTP 端点（transport=http）
+      command:
+        type: string
+        desc: stdio 启动命令（transport=stdio）
+      auth:
+        type: string
+        desc: 鉴权：none / bearer / header（仅 http；省略 = none）
+      header:
+        type: string
+        desc: 自定义鉴权头名（auth=header）
+      api_key:
+        type: string
+        desc: 静态 API key（留空 = 保留原密钥；新建 auth≠none 且无旧值会报错）
+      timeout_secs:
+        type: integer
+        min: 1
+        max: 600
+        desc: 单次请求超时秒数（1..600；省略 = 新建 60 / 更新保留）
+      enabled:
+        type: boolean
+        desc: 是否默认启用（省略 = 新建启用 / 更新保留）
+    visibility: user
+    cli: []
+  - name: remove_mcp_connection
+    brief: 删除一条核心级 MCP 连接；被 agent 引用时拒绝，删除成功后清掉 vault 密钥。
+    desc: 删除一条核心级 MCP 连接；必须先解除 agents.yaml 的 connections 引用（被引用时拒绝并列出引用者）；删除会先停实例、删登记、清操作信任记录与 vault 密钥。
+    group: mcp
+    phase: core
+    executor: core
+    boundary: in_process
+    runtime: services
+    human: true
+    agent: false
+    params:
+      id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 连接 id
+    visibility: user
+    cli: []
+  - name: control_mcp_connection
+    brief: 控制一条核心级 MCP 连接：start / stop / enable / disable / approve / keep_old。
+    desc: 控制一条核心级 MCP 连接：start（拉起并发现工具，不建基线）/ stop / enable（落盘启用并立即拉起）/ disable（立即停掉并落盘停用）/ approve（确认当前操作定义写入基线）/ keep_old（保留旧清单并记住候选）。
+    group: mcp
+    phase: core
+    executor: core
+    boundary: in_process
+    runtime: services
+    human: true
+    agent: false
+    params:
+      id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 连接 id
+      action:
+        type: string
+        required: true
+        non_empty: true
+        desc: start / stop / enable / disable / approve / keep_old
+      lease:
+        type: string
+        desc: 本次实例的会话租约；省略 = 无会话（进程级）
+    visibility: user
+    cli: []

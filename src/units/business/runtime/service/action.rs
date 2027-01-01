@@ -341,6 +341,9 @@ impl Handle {
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "control_resident" => self.control_resident_action(args),
+            "upsert_mcp_connection" => self.upsert_mcp_connection_action(args),
+            "remove_mcp_connection" => self.remove_mcp_connection_action(args),
+            "control_mcp_connection" => self.control_mcp_connection_action(args),
             "activate_session" => {
                 let view = RuntimeOps::activate(self, &s("session_id"))?;
                 Ok(CommandResult::Done(serde_json::json!({

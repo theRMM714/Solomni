@@ -72,7 +72,7 @@ data/.home/
 | `note` | 字符串 | 否 | 空 | 一句话说明（给人看） |
 | `chara` | 字符串 | 否 | 空 | 人设 / 身份（给模型看，可多行） |
 - agent 只是「用户编排选择的存档」，不是能力注册表——模块能力仍在 `modules/` 公地（见 `docs/philosophy.md`）；系统工具只能是 `commands.yaml` 已声明 `agent: true` 的产品命令；MCP 连接只能是 `mcp-connections.yaml` 已登记的连接 id。
-- `connections` 是 agent 的成员连接清单：这些连接的工具按 `<连接>.<工具>` 进入该 agent 的工具面（只取连接已批准基线；与模块 id 冲突在登记连接时已拒绝，装配时也不覆盖模块）。连接被任何 agent 引用时禁止删除，错误列出引用者；保存时拒绝不存在的连接并列出可选连接。
+- `connections` 是 agent 的成员连接清单（保存与拒收行为见 [registry](../registry/README.md)）：这些连接的工具按 `<连接>.<工具>` 进入该 agent 的工具面（只取连接已批准基线；与模块 id 冲突在登记连接时已拒绝，装配时也不覆盖模块）。连接被任何 agent 引用时禁止删除，错误列出引用者；保存时拒绝不存在的连接并列出可选连接。
 - `tools` 没有缺省继承：用户加入什么，这个 agent 就有什么；零模块且 `tools: []` 的 agent 没有任何系统工具。内置 `standard` / `proxy` 预设才使用各自 `agents/presets.yaml` 的固定工具面。
 - 人类内联临时 agent（`session_create` 的 `agents[].tools`）和它一样使用调用方给出的完整清单；agent 侧的 `create_session` 与 `multi_node` 临时 agent 固定为标准预设 + 自选模块，不接受工具清单。
 - `note` 与 `chara` 是两件事：前者给人看（列表 / 推荐理由），后者进这个 agent 的身份提示词；`chara` 为空时不产生人设块。

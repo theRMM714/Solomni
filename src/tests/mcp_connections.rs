@@ -10,7 +10,6 @@ use crate::units::business::catalog::secrets::api::{SecretOps, SecretOwner};
 use crate::units::business::residents::api::{
     ApprovalState, ConnectionDraft, Operation, ResidentOps, ServiceState,
 };
-use crate::units::business::residents::detail::YamlConnections;
 use crate::units::business::residents::ports::{
     ConnectionAdapter, ConnectionLaunchSpec, ConnectionRefs, ConnectionStore, OperationsRefresh,
     ServiceInstance,
@@ -113,12 +112,8 @@ fn scratch_service(
     PathBuf,
 ) {
     let root = crate::tests::scratch(name);
-    let store = Arc::new(YamlConnections::new(crate::entry::assembly::home_docs(
-        &root,
-    )));
-    let (residents, secrets) =
-        service_with(mods, store as Arc<dyn ConnectionStore + Send + Sync>, refs)
-            .expect("装配连接登记处");
+    let store = crate::tests::doubles::connection_store_from_root(&root);
+    let (residents, secrets) = service_with(mods, store, refs).expect("装配连接登记处");
     (residents, secrets, root)
 }
 
@@ -170,9 +165,8 @@ pub(crate) fn connection_config_round_trips_and_key_never_lands_in_yaml() {
         secrets.connection_key("remote").expect("读密钥"),
         Some("sk-very-secret".to_string())
     );
-    let reloaded = YamlConnections::new(crate::entry::assembly::home_docs(&root))
-        .load()
-        .expect("重新加载");
+    let reloaded_store = crate::tests::doubles::connection_store_from_root(&root);
+    let reloaded = reloaded_store.load().expect("重新加载");
     assert_eq!(reloaded["remote"].timeout_secs, 30);
     assert_eq!(reloaded["remote"].url, "https://mcp2.example/rpc");
     // 新连接带认证但没给密钥 = 拒绝，且不落配置。
@@ -256,7 +250,7 @@ pub(crate) fn referenced_connection_cannot_be_removed_and_remove_clears_key() {
 #[test]
 pub(crate) fn connection_yaml_rejects_unknown_fields_and_damage() {
     let root = crate::tests::scratch("mcp-conn-yaml-bad");
-    let store = YamlConnections::new(crate::entry::assembly::home_docs(&root));
+    let store = crate::tests::doubles::connection_store_from_root(&root);
     let dir = root.join("data").join(".home");
     std::fs::create_dir_all(&dir).expect("建目录");
     let path = dir.join("mcp-connections.yaml");
@@ -482,9 +476,7 @@ fn lifecycle_harness(
     let conn = ScriptConn::new(ops);
     let refs = Arc::new(FakeRefs::new());
     let root = crate::tests::scratch(name);
-    let store: Arc<dyn ConnectionStore + Send + Sync> = Arc::new(YamlConnections::new(
-        crate::entry::assembly::home_docs(&root),
-    ));
+    let store = crate::tests::doubles::connection_store_from_root(&root);
     let adapter: Arc<dyn ConnectionAdapter + Send + Sync> =
         Arc::new(ScriptConnAdapter(Arc::clone(&conn)));
     let (residents, secrets) =

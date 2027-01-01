@@ -229,9 +229,19 @@ pub(super) fn agent_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                         .collect()
                 })
                 .unwrap_or_default();
+            let connections: Vec<String> = args
+                .get("connections")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
             let payload = json!({
                 "name": name,
                 "modules": modules,
+                "connections": connections,
                 "tools": tools,
                 "model": text(args, "model").unwrap_or_default(),
                 "note": text(args, "note").unwrap_or_default(),

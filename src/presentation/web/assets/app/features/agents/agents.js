@@ -295,12 +295,134 @@ function openToolPicker(opts) {
     if (typeof search.focus === 'function') search.focus();
   }, true);
 }
+/** 核心级 MCP 连接：来自 /api/state 的 mcp_connections（只含状态摘要，不含密钥）。 */
+function connectionById(id) {
+  return (state.mcp_connections || []).find((c) => c.id === id) || null;
+}
+
+/** 已选 MCP 连接的 chips；返回 { node, render }。 */
+function connectionChips(opts) {
+  const o = opts || {};
+  const box = doc.createElement('div');
+  box.className = 'mod-chips' + (o.disabled ? ' readonly' : '');
+  function current() { return (o.selected ? o.selected() : []).slice(); }
+  function commit(ids) {
+    if (o.onChange) o.onChange(ids.slice());
+    render();
+  }
+  function render() {
+    box.innerHTML = '';
+    const ids = current();
+    if (!ids.length) {
+      const empty = doc.createElement('span');
+      empty.className = 'mod-chips-empty';
+      empty.textContent = o.emptyText || '（还没有 MCP 连接成员）';
+      box.appendChild(empty);
+    }
+    for (const id of ids) {
+      const c = connectionById(id);
+      const chip = doc.createElement('span');
+      chip.className = 'mod-chip' + (c ? '' : ' is-orphan');
+      const label = doc.createElement('span');
+      label.className = 'mod-chip-label';
+      label.textContent = id + (c ? '' : '（已不在连接清单）');
+      if (c && c.target) chip.dataset.tip = c.transport + ' · ' + c.target;
+      chip.appendChild(label);
+      if (!o.disabled) {
+        const x = doc.createElement('button');
+        x.type = 'button'; x.className = 'mod-chip-x';
+        x.setAttribute('aria-label', '移除 ' + id);
+        x.dataset.tip = '移除 ' + id;
+        x.appendChild(ui.icon('close'));
+        x.onclick = () => commit(ids.filter((xid) => xid !== id));
+        chip.appendChild(x);
+      }
+      box.appendChild(chip);
+    }
+    if (!o.disabled) {
+      const add = doc.createElement('button');
+      add.type = 'button'; add.className = 'mod-add';
+      add.textContent = '+ 添加 MCP 连接';
+      add.onclick = () => openConnectionPicker({ selected: ids, title: '添加 MCP 连接', onDone: commit });
+      box.appendChild(add);
+    }
+  }
+  render();
+  return { node: box, render };
+}
+
+/** MCP 连接选择弹层：列出登记处全部连接；点卡片切换。 */
+function openConnectionPicker(opts) {
+  const o = opts || {};
+  const catalog = state.mcp_connections || [];
+  const picked = new Set(o.selected || []);
+  ui.openModalLayer(o.title || '添加 MCP 连接', (c) => {
+    const addedTitle = doc.createElement('div'); addedTitle.className = 'mod-pick-title';
+    const availTitle = doc.createElement('div'); availTitle.className = 'mod-pick-title';
+    const addedList = doc.createElement('div'); addedList.className = 'mod-grid';
+    const availList = doc.createElement('div'); availList.className = 'mod-grid';
+    function ordered() {
+      const out = catalog.map((x) => x.id).filter((id) => picked.has(id));
+      for (const id of picked) if (out.indexOf(id) < 0) out.push(id);
+      return out;
+    }
+    function connOf(id) {
+      return catalog.find((x) => x.id === id) || { id, missing: true };
+    }
+    function tile(c, isAdded) {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'mod-tile' + (isAdded ? ' is-added' : '') + (c.missing ? ' is-orphan' : '');
+      b.setAttribute('aria-pressed', isAdded ? 'true' : 'false');
+      const head = doc.createElement('span'); head.className = 'mod-tile-head';
+      const id = doc.createElement('span'); id.className = 'mod-tile-id'; id.textContent = c.id;
+      const mark = doc.createElement('span'); mark.className = 'mod-tile-mark';
+      mark.appendChild(ui.icon(isAdded ? 'check' : 'plus'));
+      head.appendChild(id); head.appendChild(mark);
+      const brief = doc.createElement('span'); brief.className = 'mod-tile-brief';
+      brief.textContent = c.missing ? '（已不在连接清单）' : ((c.transport || '') + ' · ' + (c.target || '') + ' · ' + (c.state || ''));
+      b.appendChild(head); b.appendChild(brief);
+      b.onclick = () => { if (isAdded) picked.delete(c.id); else picked.add(c.id); render(); };
+      return b;
+    }
+    function render() {
+      const chosen = ordered();
+      const chosenSet = new Set(chosen);
+      addedTitle.textContent = '已加入（' + chosen.length + '）';
+      addedList.innerHTML = '';
+      if (!chosen.length) addedList.appendChild(emptyHint('（还没有加入 MCP 连接）'));
+      else for (const id of chosen) addedList.appendChild(tile(connOf(id), true));
+      const shown = catalog.filter((x) => !chosenSet.has(x.id));
+      availTitle.textContent = '可选（' + shown.length + '）';
+      availList.innerHTML = '';
+      if (!shown.length) {
+        availList.appendChild(emptyHint(catalog.length ? '（连接都已加入）' : '（还没有登记的 MCP 连接：先在 设置 → MCP 连接 添加）'));
+      } else {
+        for (const x of shown) availList.appendChild(tile(x, false));
+      }
+    }
+    const addedSec = doc.createElement('div'); addedSec.className = 'mod-pick-section';
+    addedSec.appendChild(addedTitle); addedSec.appendChild(addedList);
+    const availSec = doc.createElement('div'); availSec.className = 'mod-pick-section';
+    availSec.appendChild(availTitle); availSec.appendChild(availList);
+    c.body.appendChild(addedSec); c.body.appendChild(availSec);
+    const actions = doc.createElement('div'); actions.className = 'wf-inline';
+    const cancel = btn('取消', 'btn'); cancel.onclick = c.close;
+    const ok = btn('确定', 'btn btn-primary');
+    ok.onclick = () => { const ids = ordered(); c.close(); if (o.onDone) o.onDone(ids); };
+    actions.appendChild(cancel); actions.appendChild(ok);
+    c.body.appendChild(actions);
+    render();
+  }, true);
+}
+
 /* ---------- agent 编辑：设置页 / 向导临时 agent 共用 ---------- */
 function cloneAgent(a) {
   const x = a || {};
   return {
     name: x.name || '',
     modules: (x.modules || []).slice(),
+    connections: (x.connections || []).slice(),
     tools: (x.tools || []).slice(),
     model: x.model || '',
     chara: x.chara || '',
@@ -348,6 +470,13 @@ function agentForm(opts) {
     disabled: !!o.lockedTools,
     onChange: (ids) => { draft.tools = ids; },
   });
+  const connections = o.showConnections
+    ? connectionChips({
+        selected: () => draft.connections,
+        disabled: !!o.lockedConnections,
+        onChange: (ids) => { draft.connections = ids; },
+      })
+    : null;
   const modelSel = selectInput(app.modelOptions(draft.model || '', true), draft.model || '');
   modelSel.addEventListener('change', () => { draft.model = modelSel.value; });
   const noteIn = textInput('说明（给人看的一句话，可选）');
@@ -357,6 +486,7 @@ function agentForm(opts) {
   box.appendChild(field(o.lockedName ? '名字（只读）' : '名字', nameIn));
   box.appendChild(field('人设 / 身份', charaIn));
   box.appendChild(field('模块（能力）', chips.node));
+  if (connections) box.appendChild(field('MCP 连接（按成员暴露 <连接>.<工具>）', connections.node));
   box.appendChild(field('系统工具（agent 可调用的命令）', tools.node));
   box.appendChild(field('默认模型（空 = 核心默认）', modelSel));
   box.appendChild(field('说明', noteIn));
@@ -369,7 +499,7 @@ function openAgentEditor(opts) {
   const editing = o.agent ? o.agent.name : null;
   const draft = cloneAgent(o.agent);
   ui.openModalLayer(editing ? '编辑 agent' : '新建 agent', (c) => {
-    const form = agentForm({ draft });
+    const form = agentForm({ draft, showConnections: true });
     c.body.appendChild(form.node);
     const save = btn('保存 agent', 'btn btn-primary btn-block');
     save.onclick = async () => {
@@ -388,6 +518,7 @@ function openAgentEditor(opts) {
         await c.mutate('upsert_agent', {
           name,
           modules: draft.modules.slice(),
+          connections: draft.connections.slice(),
           tools: draft.tools.slice(),
           model: draft.model || undefined,
           note: draft.note.trim(),
@@ -439,6 +570,7 @@ function openTempAgentSheet(opts) {
           await c.mutate('upsert_agent', {
             name,
             modules: draft.modules.slice(),
+            connections: draft.connections.slice(),
             tools: draft.tools.slice(),
             model: draft.model || undefined,
             note: draft.note.trim(),
@@ -495,6 +627,7 @@ function openRegistryAgentPicker(opts) {
           if (o.onPick) o.onPick(cloneAgent({
             name: a.name,
             modules: (a.modules || []).slice(),
+            connections: (a.connections || []).slice(),
             tools: (a.tools || []).slice(),
             model: a.model || '',
             chara: a.chara || '',
@@ -527,6 +660,13 @@ function agentMeta(a, opts) {
     return { label: id, tip: m && m.brief ? m.brief : '' };
   });
   box.appendChild(chipGroup(mods, { label: '模块', max: 6, emptyText: '（无模块）' }));
+  if (Array.isArray(a.connections) && a.connections.length) {
+    const links = a.connections.map((id) => {
+      const c = connectionById(id);
+      return { label: id, tip: c ? (c.transport + ' · ' + c.target) : '（已不在连接清单）' };
+    });
+    box.appendChild(chipGroup(links, { label: 'MCP 连接', max: 6, emptyText: '（无）' }));
+  }
   box.appendChild(chipGroup([{ label: a.model || '（核心默认）', tip: a.model ? '模型' : '使用核心默认模型' }], { label: '模型' }));
   if (!o.compact && Array.isArray(a.tools)) {
     const tools = a.tools.map((id) => {

@@ -18,16 +18,16 @@ flowchart RL
   K_pure["pure · 纯<br/>7 个单元"]
   K_mechanism -->|"139 处 / 37 对"| K_pure
   K_usecase -->|"110 处 / 20 对"| K_pure
-  K_usecase -->|"462 处 / 61 对"| K_mechanism
+  K_usecase -->|"463 处 / 61 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | pure · 纯 | 37 | 139 |
 | usecase · 用例 | pure · 纯 | 20 | 110 |
-| usecase · 用例 | mechanism · 状态与机制 | 61 | 462 |
+| usecase · 用例 | mechanism · 状态与机制 | 61 | 463 |
 
-> 3 种跨种类边、118 对单元、711 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、118 对单元、712 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -56,15 +56,16 @@ flowchart RL
 | mechanism · 状态与机制 | `agentloop` | `residents` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `context` | 4 |
 | mechanism · 状态与机制 | `catalog` | `home` | 4 |
+| mechanism · 状态与机制 | `residents` | `catalog` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `agentloop` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `session_model` | 3 |
-| mechanism · 状态与机制 | `residents` | `catalog` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `session_model` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `transcript` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `catalog` | 3 |
 | mechanism · 状态与机制 | `versions` | `workbench` | 3 |
 | mechanism · 状态与机制 | `vm` | `catalog` | 3 |
 | mechanism · 状态与机制 | `agentloop` | `viewdrive` | 2 |
+| mechanism · 状态与机制 | `residents` | `home` | 2 |
 | mechanism · 状态与机制 | `sandbox` | `workbench` | 2 |
 | mechanism · 状态与机制 | `turn_state` | `sandbox` | 2 |
 | mechanism · 状态与机制 | `turn_state` | `context` | 2 |
@@ -77,7 +78,6 @@ flowchart RL
 | mechanism · 状态与机制 | `content` | `download` | 1 |
 | mechanism · 状态与机制 | `prompt` | `assets` | 1 |
 | mechanism · 状态与机制 | `provision` | `download` | 1 |
-| mechanism · 状态与机制 | `residents` | `home` | 1 |
 | mechanism · 状态与机制 | `residents` | `sandbox` | 1 |
 | mechanism · 状态与机制 | `sandbox` | `vmstore` | 1 |
 | mechanism · 状态与机制 | `sandbox` | `viewdrive` | 1 |
@@ -132,7 +132,7 @@ flowchart RL
 | `runtime` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 11 |
 | `session_ops` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 11 |
 | `system` | `layout` | usecase · 用例 → pure · 纯 | 11 |
-| `runtime` | `residents` | usecase · 用例 → mechanism · 状态与机制 | 9 |
+| `runtime` | `residents` | usecase · 用例 → mechanism · 状态与机制 | 10 |
 | `runtime` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `runtime` | `exec_model` | usecase · 用例 → pure · 纯 | 9 |
 | `session_ops` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 9 |

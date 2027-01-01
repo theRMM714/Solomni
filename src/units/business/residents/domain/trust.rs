@@ -88,7 +88,6 @@ impl ServiceTrust {
     }
 
     /// 目的：把连接当前发现的操作清单写成新基线；已有基线被替换，已拒绝候选摘要保留。
-    #[allow(dead_code)]
     pub fn approve_connection(
         &mut self,
         connection: &str,
@@ -102,7 +101,6 @@ impl ServiceTrust {
     }
 
     /// 目的：记下一条连接被用户明确保留旧清单的候选摘要（同一候选之后不再重复弹卡）。
-    #[allow(dead_code)]
     pub fn reject_connection(&mut self, connection: &str, digest: &str) {
         self.connections
             .entry(connection.to_string())

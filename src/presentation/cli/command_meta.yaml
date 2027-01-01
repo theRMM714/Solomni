@@ -89,6 +89,7 @@ resources:
   config: 基本设置
   secret: 密钥声明、置值与 vault
   resident: 常驻服务管理
+  mcp: 核心级 MCP 连接：清单、增删改、启停、查看 / 确认操作定义与工具调用
   runtime: 运行包：列已装、安装与卸载
   filetools: 文件工具：读、列、搜、比较、写、改、补丁、删、移
   work: 工作台：共享区版本、提交历史、差异、恢复、过滤与独立 work CLI

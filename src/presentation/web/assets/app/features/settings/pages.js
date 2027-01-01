@@ -729,6 +729,7 @@ const SETTINGS_PAGES = [
   { id: 'providers', group: '登记', label: '供应商', icon: 'box' },
   { id: 'models', group: '登记', label: '模型与核心默认', icon: 'dot' },
   { id: 'agents', group: '登记', label: 'agent 管理', icon: 'users' },
+  { id: 'mcp', group: '登记', label: 'MCP 连接', icon: 'dot' },
   { id: 'modules', group: '登记', label: '模块与服务', icon: 'folder' },
   { id: 'runtimes', group: '登记', label: '运行包', icon: 'box' },
   { id: 'updates', group: '设置', label: '安装与更新', icon: 'dot' },

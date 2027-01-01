@@ -66,4 +66,102 @@ impl Handle {
             )),
         }
     }
+
+    /// 目的：新建 / 更新一条核心级 MCP 连接（密钥留空 = 保留原值）。
+    pub(super) fn upsert_mcp_connection_action(
+        &self,
+        args: &serde_json::Value,
+    ) -> Result<CommandResult, String> {
+        let s = |k: &str| {
+            args.get(k)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        };
+        let auth = {
+            let a = s("auth");
+            if a.is_empty() { "none".to_string() } else { a }
+        };
+        let draft = crate::units::business::residents::api::ConnectionDraft {
+            id: s("id"),
+            transport: s("transport"),
+            url: s("url"),
+            command: s("command"),
+            auth,
+            header: s("header"),
+            timeout_secs: args.get("timeout_secs").and_then(|v| v.as_u64()),
+            enabled: args.get("enabled").and_then(|v| v.as_bool()),
+            api_key: s("api_key"),
+        };
+        self.residents.upsert_connection(draft)?;
+        Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
+    }
+
+    /// 目的：删除一条核心级 MCP 连接（被 agent 引用时由 residents 拒绝并列出引用者）。
+    pub(super) fn remove_mcp_connection_action(
+        &self,
+        args: &serde_json::Value,
+    ) -> Result<CommandResult, String> {
+        let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
+        let removed = self.residents.remove_connection(id)?;
+        Ok(CommandResult::Done(serde_json::json!({ "ok": removed })))
+    }
+
+    /// 目的：控制一条核心级 MCP 连接：start / stop / enable / disable / approve / keep_old。
+    pub(super) fn control_mcp_connection_action(
+        &self,
+        args: &serde_json::Value,
+    ) -> Result<CommandResult, String> {
+        let s = |k: &str| {
+            args.get(k)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        };
+        let id = s("id");
+        let lease = s("lease");
+        match s("action").as_str() {
+            "start" => {
+                let list = self.residents.connection_start(&id, &lease)?;
+                let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
+                Ok(CommandResult::Done(
+                    serde_json::json!({ "ok": true, "operations": names }),
+                ))
+            }
+            "stop" => {
+                self.residents.connection_stop(&id)?;
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
+            }
+            "enable" => {
+                self.residents.set_connection_enabled(&id, true)?;
+                let list = self.residents.connection_start(&id, &lease)?;
+                let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
+                Ok(CommandResult::Done(
+                    serde_json::json!({ "ok": true, "operations": names }),
+                ))
+            }
+            "disable" => {
+                self.residents.set_connection_enabled(&id, false)?;
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
+            }
+            "approve" => {
+                let detail = self.residents.connection_approve_operations(&id)?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true,
+                    "connection": detail.to_json(),
+                })))
+            }
+            "keep_old" => {
+                let detail = self.residents.connection_keep_old_operations(&id)?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true,
+                    "connection": detail.to_json(),
+                })))
+            }
+            other => Err(format!(
+                "control_mcp_connection 不支持的动作：{}（可用：start / stop / enable / disable / approve / keep_old）",
+                other
+            )),
+        }
+    }
 }

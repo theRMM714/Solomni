@@ -122,6 +122,31 @@ impl crate::units::business::residents::api::ResidentOps for FakeFaces {
     ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
         self.service_detail(module, name)
     }
+    fn connection_detail(
+        &self,
+        id: &str,
+    ) -> Result<crate::units::business::residents::api::ConnectionDetail, String> {
+        self.guard()?;
+        Ok(crate::units::business::residents::api::ConnectionDetail {
+            id: id.to_string(),
+            transport: "http".to_string(),
+            target: "https://mcp.example/rpc".to_string(),
+            enabled: true,
+            key_configured: false,
+            auth: "none".to_string(),
+            header: String::new(),
+            timeout_secs: 60,
+            state: crate::units::business::residents::api::ServiceState::Stopped,
+            reason: String::new(),
+            approval: crate::units::business::residents::api::ApprovalState::Unconfirmed,
+            refresh_problem: None,
+            approved: Vec::new(),
+            discovered: Vec::new(),
+            changes: Vec::new(),
+            candidate_digest: None,
+            rejected: Vec::new(),
+        })
+    }
     fn keep_old_operations(
         &self,
         module: &str,
@@ -1542,6 +1567,13 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/state", "", 200, "\"modules\""),
         ("GET", "/api/modules/demo/config", "", 200, "\"groups\""),
         ("GET", "/api/residents/demo/svc", "", 200, "\"service\""),
+        (
+            "GET",
+            "/api/mcp-connections/remote",
+            "",
+            200,
+            "\"connection\"",
+        ),
         (
             "POST",
             "/api/commands/session_create",

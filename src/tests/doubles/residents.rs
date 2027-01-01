@@ -456,3 +456,11 @@ pub(crate) struct ScriptedHost {
     pub sent: Arc<Mutex<Vec<String>>>,
     pub(crate) replies: Mutex<Vec<String>>,
 }
+
+/// 目的：按测试产品根构造真实的连接登记处适配器（YAML 落盘细节收在替身/装配层，用例只经 ConnectionStore 端口）。
+pub(crate) fn connection_store_from_root(
+    root: &std::path::Path,
+) -> Arc<dyn crate::units::business::residents::ports::ConnectionStore + Send + Sync> {
+    let home = crate::entry::assembly::home_docs(root);
+    Arc::new(crate::units::business::residents::detail::YamlConnections::new(home))
+}
