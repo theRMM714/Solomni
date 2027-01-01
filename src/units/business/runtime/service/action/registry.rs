@@ -112,9 +112,19 @@ impl Handle {
                             .collect()
                     })
                     .unwrap_or_default();
-                self.upsert_agent(
+                let connections: Vec<String> = args
+                    .get("connections")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.upsert_agent_with_connections(
                     &s("name"),
                     &modules,
+                    &connections,
                     &s("model"),
                     &s("note"),
                     &s("chara"),

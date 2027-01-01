@@ -11,18 +11,28 @@ use std::sync::Arc;
 
 /// 目的：连接被 agent 引用的事实端口（组合根实现；agents.yaml 归登记处，这里只调用其读面）。
 struct AgentsUsingConnections {
-    _home: Arc<dyn crate::units::resource::home::api::Home>,
+    home: Arc<dyn crate::units::resource::home::api::Home>,
 }
 
 impl AgentsUsingConnections {
     fn new(home: Arc<dyn crate::units::resource::home::api::Home>) -> AgentsUsingConnections {
-        AgentsUsingConnections { _home: home }
+        AgentsUsingConnections { home }
     }
 }
 
 impl crate::units::business::residents::ports::ConnectionRefs for AgentsUsingConnections {
-    fn agents_using(&self, _connection: &str) -> Result<Vec<String>, String> {
-        Ok(Vec::new())
+    fn agents_using(&self, connection: &str) -> Result<Vec<String>, String> {
+        let store =
+            crate::units::business::catalog::registry::detail::yaml_settings::YamlSettingsStore::new(
+                Arc::clone(&self.home),
+            );
+        let settings = <crate::units::business::catalog::registry::detail::yaml_settings::YamlSettingsStore as crate::units::business::catalog::registry::ports::SettingsStore>::load(&store)?;
+        Ok(settings
+            .agents
+            .iter()
+            .filter(|(_, a)| a.connections.iter().any(|c| c == connection))
+            .map(|(name, _)| name.clone())
+            .collect())
     }
 }
 

@@ -9,14 +9,20 @@ use crate::units::pure::registry_model::api::AgentMeta;
 /// 约束：人设取空——多份人设无法诚实合并，由用户在会话配置里补。
 pub(crate) fn merge_into_one(picked: &[AgentMeta], name: &str) -> AgentMeta {
     let mut merged: Vec<String> = Vec::new();
+    let mut links: Vec<String> = Vec::new();
     for a in picked {
         for id in &a.modules {
             if !merged.contains(id) {
                 merged.push(id.clone());
             }
         }
+        for id in &a.connections {
+            if !links.contains(id) {
+                links.push(id.clone());
+            }
+        }
     }
-    AgentMeta::normalized(name.to_string(), merged, None, String::new(), true)
+    AgentMeta::with_connections(name.to_string(), merged, links, None, String::new(), true)
 }
 
 /// 目的：会话是否「已经开过」（流水里有内容）——agent 名单与形态据此冻结；配置记录与回档记录不算内容。

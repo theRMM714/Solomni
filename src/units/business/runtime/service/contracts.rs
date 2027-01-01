@@ -334,9 +334,24 @@ impl RegistryOps for Handle {
         chara: &str,
         tools: &[String],
     ) -> Result<(), String> {
-        let (name, modules, model, note, chara, tools) = (
+        self.upsert_agent_with_connections(name, modules, &[], model, note, chara, tools)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn upsert_agent_with_connections(
+        &self,
+        name: &str,
+        modules: &[String],
+        connections: &[String],
+        model: &str,
+        note: &str,
+        chara: &str,
+        tools: &[String],
+    ) -> Result<(), String> {
+        let (name, modules, connections, model, note, chara, tools) = (
             name.to_string(),
             modules.to_vec(),
+            connections.to_vec(),
             model.to_string(),
             note.to_string(),
             chara.to_string(),
@@ -348,9 +363,16 @@ impl RegistryOps for Handle {
             let roster = core.modules_handle().roster();
             let reserved = core.reserved_agents();
             let allowed_tools = core.commands_handle().agent_tool_ids();
+            let allowed_connections: Vec<String> = core
+                .residents
+                .connections()?
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
             let draft = crate::units::pure::registry_model::api::AgentDraft {
                 name,
                 modules,
+                connections,
                 model,
                 note,
                 chara,
@@ -363,6 +385,7 @@ impl RegistryOps for Handle {
                     &roster,
                     &reserved,
                     &allowed_tools,
+                    &allowed_connections,
                 )
             })
         })

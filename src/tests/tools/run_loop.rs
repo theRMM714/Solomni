@@ -241,6 +241,7 @@ pub(crate) fn service_ops_are_scoped_to_the_agent_module_face() {
         op: tool.to_string(),
         description: String::new(),
         parameters: None,
+        connection: false,
     };
     let started = BTreeMap::from([
         ("m0".to_string(), vec![op("svc.echo")]),

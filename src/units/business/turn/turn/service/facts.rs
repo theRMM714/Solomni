@@ -237,6 +237,7 @@ impl Turn {
     ) -> crate::units::business::agentloop::api::ToolFace {
         let spec = MemberSpec {
             modules,
+            connections: &[],
             bench: sb,
             unavailable,
             mode,
@@ -289,6 +290,7 @@ impl Turn {
             parent: parent.map(str::to_string),
             member: MemberSpec {
                 modules,
+                connections: &a.connections,
                 bench: sb,
                 unavailable,
                 mode: registry.tool_mode(a.model.as_deref()),

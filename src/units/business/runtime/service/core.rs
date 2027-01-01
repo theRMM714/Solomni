@@ -472,6 +472,7 @@ impl Core {
             .filter(|m| who.modules.iter().any(|id| id == &m.manifest.id))
             .collect();
         let services = self.residents.services().unwrap_or_default();
+        let connections = self.residents.connections().unwrap_or_default();
         let history: &dyn History = self.history.as_ref();
         let workspace =
             crate::units::business::conversation::session::api::work_root_of(history, &meta)?;
@@ -512,6 +513,8 @@ impl Core {
                 injected_tools: &injected_tools,
                 workspace_name: Some(workspace.as_str()),
                 modules: &modules,
+                connections: &who.connections,
+                connection_views: &connections,
                 services: &services,
                 book: &book,
                 commands: commands.as_ref(),

@@ -180,6 +180,7 @@ pub(crate) fn single_work(
             name: modules[0].to_string(),
             transient: true,
             modules: modules.iter().map(|s| s.to_string()).collect(),
+            connections: Vec::new(),
             model: None,
             chara: String::new(),
         }],

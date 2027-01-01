@@ -81,6 +81,7 @@ pub(crate) fn member_with_tools(
             root: abs(&["mods", "root"]),
             system: String::new(),
             brief: String::new(),
+            connection: false,
             descs: BTreeMap::new(),
             commands,
             books: BTreeMap::new(),
@@ -162,6 +163,7 @@ pub(crate) fn agent_meta(name: &str, modules: &[&str], model: Option<&str>) -> A
         name: name.to_string(),
         transient: false,
         modules: modules.iter().map(|s| s.to_string()).collect(),
+        connections: Vec::new(),
         model: model.map(|s| s.to_string()),
         chara: String::new(),
     }
@@ -227,6 +229,7 @@ pub(crate) fn edit_of(agents: Vec<(&str, &[&str], &str)>) -> SessionEdit {
             .map(|(n, ms, m)| ConfigAgent {
                 name: n.to_string(),
                 modules: ms.iter().map(|s| s.to_string()).collect(),
+                connections: Vec::new(),
                 model: m.to_string(),
                 chara: String::new(),
             })

@@ -46,6 +46,7 @@ pub(crate) fn edit_session_writes_meta_appends_config_record_and_rebuilds() {
             agents: vec![ConfigAgent {
                 name: "a".to_string(),
                 modules: vec!["b".to_string()],
+                connections: Vec::new(),
                 model: "m".to_string(),
                 chara: String::new(),
             }],

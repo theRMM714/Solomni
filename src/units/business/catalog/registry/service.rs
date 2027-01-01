@@ -201,9 +201,9 @@ pub fn save_model(r: &mut dyn Registry, draft: ModelDraft) -> Result<(), String>
     r.model_upsert(draft)
 }
 
-/// 目的：保存 agent：目录保留名、模块存在性与系统工具合法性都在这一处校验，再交给登记处写。
+/// 目的：保存 agent：目录保留名、模块存在性、系统工具合法性与 MCP 连接成员存在性都在这一处校验，再交给登记处写。
 /// 参数：`r` 登记处入站面；`draft` 用户给的定义；`roster` 清单事实（模块校验用）；`reserved` 目录保留名；
-///   `allowed_tools` = 当前命令簿声明的 agent 工具目录（`agent: true`）。
+///   `allowed_tools` = 当前命令簿声明的 agent 工具目录（`agent: true`）；`allowed_connections` = 当前连接登记处的连接 id。
 /// 返回：写入并落盘成功返回 `()`。
 /// 错误：名字是保留名、模块不在清单里、模型不存在、工具不在 agent 工具目录——都不写入。
 /// 约束：清单归 `modules`、保留名归 `tools`、工具目录归命令声明，本函数只取调用方给的事实，不自己去找。
@@ -213,8 +213,26 @@ pub fn save_agent(
     roster: &Roster,
     reserved: &[String],
     allowed_tools: &[String],
+    allowed_connections: &[String],
 ) -> Result<(), String> {
     agents::check_reserved(&draft.name, reserved)?;
+    let connection_choices = if allowed_connections.is_empty() {
+        "（还没有登记连接）".to_string()
+    } else {
+        allowed_connections.join(" · ")
+    };
+    for raw in &draft.connections {
+        let id = raw.trim();
+        if id.is_empty() {
+            continue;
+        }
+        if !allowed_connections.iter().any(|a| a == id) {
+            return Err(format!(
+                "无此 MCP 连接：{}（可选：{}）",
+                id, connection_choices
+            ));
+        }
+    }
     r.agent_upsert(draft, allowed_tools, roster)
 }
 
@@ -487,10 +505,18 @@ impl Registry for RegistryService {
                 clean_tools.push(tool.clone());
             }
         }
+        let mut clean_connections: Vec<String> = Vec::new();
+        for connection in &draft.connections {
+            let id = connection.trim().to_string();
+            if !id.is_empty() && !clean_connections.contains(&id) {
+                clean_connections.push(id);
+            }
+        }
         self.settings.agents.insert(
             draft.name.clone(),
             agents::Agent {
                 modules: draft.modules.clone(),
+                connections: clean_connections,
                 model: if draft.model.is_empty() {
                     None
                 } else {

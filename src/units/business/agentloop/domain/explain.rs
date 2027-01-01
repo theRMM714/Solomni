@@ -8,14 +8,14 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::units::business::agentloop::domain::assemble::{
-    face_ids, service_ops_of, serviced_tools,
+    add_connection_tables, face_ids, service_ops_of, serviced_tools,
 };
 use crate::units::business::agentloop::domain::member_tools::{
     ModuleTools, declared_for, service_ops_for_modules, tool_table,
 };
 use crate::units::business::agentloop::domain::policy::{ToolRequest, Verdict, verdict_of};
 use crate::units::business::catalog::modules::api::Module;
-use crate::units::business::residents::api::ServiceView;
+use crate::units::business::residents::api::{ConnectionView, ServiceView};
 use crate::units::pure::registry_model::api::ToolMode;
 use solomni_cli::ToolBook;
 
@@ -33,6 +33,10 @@ pub struct ExplainInput<'a> {
     pub workspace_name: Option<&'a str>,
     /// 目的：这个 agent 装的模块。
     pub modules: &'a [Module],
+    /// 目的：该 agent 成员的 MCP 连接 id（只把已批准基线的工具并入工具面）。
+    pub connections: &'a [String],
+    /// 目的：核心级 MCP 连接视图（暴露面只取已批准基线）。
+    pub connection_views: &'a [ConnectionView],
     /// 目的：常驻服务视图的暴露面（就绪且有批准基线 = 已批准定义；未就绪或无基线 = 静态声明的操作）。
     pub services: &'a [ServiceView],
     /// 目的：工具总表（判「面里的 id 有没有形状」）。
@@ -100,7 +104,9 @@ pub struct ExplainReport {
 /// 返回：报告（面、逐 id 判定、孤儿、不一致）。
 pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     let mut table = tool_table(input.modules);
-    let started = service_ops_for_modules(service_ops_of(input.services), input.modules);
+    let mut started = service_ops_for_modules(service_ops_of(input.services), input.modules);
+    let link_ops = add_connection_tables(&mut table, input.connections, input.connection_views);
+    started.extend(link_ops);
     serviced_tools(&started, &mut table);
     let mut wanted: Vec<String> = input.mode_tools.to_vec();
     wanted.extend(input.policy_tools.iter().cloned());
@@ -233,6 +239,8 @@ mod tests {
             injected_tools: &[],
             workspace_name: None,
             modules: &[],
+            connections: &[],
+            connection_views: &[],
             services: &[],
             book,
             commands: crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),

@@ -466,6 +466,7 @@ impl SessionOps for FakeFaces {
             agents: vec![ConfigAgent {
                 name: "甲".to_string(),
                 modules: vec!["m".to_string()],
+                connections: Vec::new(),
                 model: String::new(),
                 chara: String::new(),
             }],
@@ -769,6 +770,7 @@ impl RegistryOps for FakeFaces {
             .map(|n| AgentView {
                 name: n.clone(),
                 modules: vec!["m".to_string()],
+                connections: Vec::new(),
                 model: None,
                 note: String::new(),
                 chara: String::new(),
@@ -832,6 +834,7 @@ impl RegistryOps for FakeFaces {
         Ok(vec![AgentView {
             name: "甲".to_string(),
             modules: vec!["m".to_string()],
+            connections: Vec::new(),
             model: None,
             note: String::new(),
             chara: String::new(),

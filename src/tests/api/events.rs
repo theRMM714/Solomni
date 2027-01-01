@@ -164,6 +164,7 @@ fn history_merge_counts_transcript_lines_not_whole_event_groups() {
             name: "a".to_string(),
             transient: true,
             modules: Vec::new(),
+            connections: Vec::new(),
             model: None,
             chara: String::new(),
         }],

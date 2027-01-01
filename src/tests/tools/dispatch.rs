@@ -27,6 +27,7 @@ pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
             name: "组合".to_string(),
             transient: true,
             modules: vec!["a".to_string(), "b".to_string()],
+            connections: Vec::new(),
             model: None,
             chara: String::new(),
         }],

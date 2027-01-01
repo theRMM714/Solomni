@@ -468,6 +468,7 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
                 agents: vec![ConfigAgent {
                     name: "甲".to_string(),
                     modules: vec!["a".to_string()],
+                    connections: Vec::new(),
                     model: String::new(),
                     chara: "会话里临时改的人设".to_string(),
                 }],

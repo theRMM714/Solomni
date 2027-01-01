@@ -44,6 +44,7 @@ fn face_of(h: &Harness, mods: &[Module]) -> crate::units::business::agentloop::a
             mode_tools: &[],
             injected_tools: &[],
             modules: mods,
+            connections: &[],
             commands: book,
             bench: &bench,
             prompt: &prompt,

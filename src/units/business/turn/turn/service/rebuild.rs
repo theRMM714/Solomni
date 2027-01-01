@@ -132,6 +132,7 @@ impl Turn {
                 let lease = guest_lease_for(self.history.as_ref(), meta)?;
                 let member = crate::units::business::agentloop::api::MemberSpec {
                     modules: &modules,
+                    connections: &a.connections,
                     bench: &sb,
                     unavailable,
                     mode,

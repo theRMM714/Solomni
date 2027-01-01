@@ -60,6 +60,7 @@ fn meta(name: &str) -> SessionMeta {
             name: "a".to_string(),
             transient: false,
             modules: vec!["a".to_string()],
+            connections: Vec::new(),
             model: None,
             chara: String::new(),
         }],
