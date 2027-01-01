@@ -177,6 +177,45 @@ pub(crate) fn connection_config_round_trips_and_key_never_lands_in_yaml() {
     assert_eq!(residents.connections().expect("清单").len(), 1);
 }
 
+/// 目的：管理面编辑回填所需的非秘密配置字段（auth / header / timeout）在列表与详情视图里一致，密钥仍只在 vault。
+#[test]
+pub(crate) fn connection_view_and_detail_expose_non_secret_config_for_management() {
+    let (residents, secrets, _root) =
+        scratch_service("mcp-conn-view", Vec::new(), Arc::new(FakeRefs::new()));
+    let mut draft = http_draft("remote", "https://mcp.example/rpc", "sk-very-secret");
+    draft.auth = "header".to_string();
+    draft.header = "X-Api-Key".to_string();
+    draft.timeout_secs = Some(45);
+    residents.upsert_connection(draft).expect("登记连接");
+    let view = residents
+        .connections()
+        .expect("连接清单")
+        .into_iter()
+        .find(|v| v.id == "remote")
+        .expect("清单里应有 remote");
+    assert_eq!(view.auth, "header");
+    assert_eq!(view.header, "X-Api-Key");
+    assert_eq!(view.timeout_secs, 45);
+    let summary = view.to_json();
+    assert_eq!(summary["auth"], "header");
+    assert_eq!(summary["header"], "X-Api-Key");
+    assert_eq!(summary["timeout_secs"], 45);
+    assert_eq!(summary["key_configured"], true);
+    assert!(summary.get("api_key").is_none(), "列表不得回显密钥");
+    let detail = residents.connection_detail("remote").expect("连接详情");
+    assert_eq!(detail.auth, "header");
+    assert_eq!(detail.header, "X-Api-Key");
+    assert_eq!(detail.timeout_secs, 45);
+    let detail_json = detail.to_json();
+    assert!(
+        detail_json["connection"].get("api_key").is_none(),
+        "详情不得回显密钥"
+    );
+    assert_eq!(
+        secrets.connection_key("remote").expect("读密钥"),
+        Some("sk-very-secret".to_string())
+    );
+}
 #[test]
 pub(crate) fn connection_validation_rejects_bad_shapes_and_module_id_collision() {
     let refs = Arc::new(FakeRefs::new());
