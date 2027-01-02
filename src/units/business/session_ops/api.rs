@@ -7,7 +7,7 @@
 
 use crate::kernel::ports::{HostProbe, Log};
 use crate::units::business::catalog::packages::api::ExecPlan;
-use crate::units::business::session_model::api::HistoryView;
+use crate::units::business::session_model::api::HistorySnapshot;
 use crate::units::business::session_model::api::SessionId;
 use crate::units::business::transcript::api::{OptionView, SessionEvent};
 use crate::units::business::vm::api::{GuestStop, Vm};
@@ -681,8 +681,13 @@ pub trait SessionOps: Send + Sync {
     #[allow(dead_code)]
     fn exists(&self, sid: &str) -> Result<bool, String>;
     /// 目的：**在世会话 × 历史的并集**（界面上的会话列表）：只有会话中心同时知道两边，所以归这里。
-    /// 落盘历史的列表 / 打开 / 删除归 `session::api::HistoryOps`。
-    fn session_views(&self, history: &[HistoryView]) -> Result<Vec<SessionView>, String>;
+    /// 约束：调用方必须传入自己刚取到的那一份 `HistorySnapshot`，列表 / 损坏条目 / 会话视图共享同一版本；
+    ///   `only` 指定时只组装并发回该会话。落盘历史的列表 / 打开 / 删除归 `session::api::HistoryOps`。
+    fn session_views(
+        &self,
+        snapshot: std::sync::Arc<HistorySnapshot>,
+        only: Option<&str>,
+    ) -> Result<Vec<SessionView>, String>;
     /// 目的：运行包与执行环境的运行报告（只报事实）。
     fn runtime_report(
         &self,

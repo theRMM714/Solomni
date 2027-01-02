@@ -101,9 +101,9 @@ pub(crate) fn stopped_session_offers_enable_instead_of_continue() {
     core.turn
         .set_subtree_run("w", RunState::Stopped)
         .expect("用户按了「停止会话」");
-    let history = core.lifecycle.history_list();
+    let snapshot = core.lifecycle.history_snapshot().expect("快照");
     let view = core
-        .session_views(&history)
+        .session_views(&snapshot, None)
         .into_iter()
         .find(|v| v.sid == "w")
         .expect("会话还在列表里");
@@ -161,9 +161,9 @@ pub(crate) fn archive_hides_dispatch_and_restore_brings_it_back() {
     assert_eq!(meta.run, RunState::Archived);
     let refusal = meta.dispatch_refusal().expect("归档后要拒绝派发");
     assert!(refusal.contains("恢复归档"), "要指路：{}", refusal);
-    let history = core.lifecycle.history_list();
+    let snapshot = core.lifecycle.history_snapshot().expect("快照");
     let view = core
-        .session_views(&history)
+        .session_views(&snapshot, None)
         .into_iter()
         .find(|v| v.sid == "w")
         .expect("会话还在列表里");
@@ -628,9 +628,9 @@ pub(crate) fn session_views_consume_loaded_snapshot_without_rereading_meta() {
         core.commit_activation(prepared).expect("提交激活");
     }
     hist.hide_meta_reads();
-    let history = core.lifecycle.history_list();
-    assert_eq!(history.len(), 2);
-    let views = core.session_views(&history);
+    let snapshot = core.lifecycle.history_snapshot().expect("快照");
+    assert_eq!(snapshot.list.len(), 2);
+    let views = core.session_views(&snapshot, None);
     let parent = views.iter().find(|v| v.sid == "p").expect("父视图");
     assert_eq!(parent.context_docs, vec!["guide.md".to_string()]);
     assert_eq!(parent.usage_totals.calls, 3, "用量来自快照记录");

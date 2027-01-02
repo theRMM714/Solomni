@@ -1,7 +1,7 @@
 /* 目的：事件台到会话视图的吸收——SessionEvent 变成行 / 流式块 / 运行态，批次按水位应用。
  * 管：applySnapshot / absorb / absorbEvents / applyBatch / applyLines / trimAlign / resyncActive，
- *   以及本模块私有的水位（progress.seq）、待对账标记（progress.needState）与上次拉状态时间。
- * 不管：不碰 DOM、不渲染；需要对账或重画时交给 app 上的入口（refreshState / renderAll / renderStream）。
+ *   以及本模块私有的水位（progress.seq）、待对账标记（progress.needState）与上次拉会话域状态时间。
+ * 不管：不碰 DOM、不渲染；需要对账或重画时交给 app 上的入口（refreshSessionState / renderAll / renderStream）。
  * 联动：批次的传输与裁剪对齐在 app/core/ws.js；行映射在 ./model.js。 */
 
 import { lineParts } from './model.js';
@@ -12,7 +12,13 @@ let g, state, api, app;
    事实只有一条来路（事件台）：批次按 seq 到达，游标只前进；服务端裁剪造成跳号时由
    `oldest` 触发一次历史重放重新对齐（见 trimAlign）。
    状态（侧栏/历史）可能被**别的客户端**改了：置位 needState，下一批事件到达时在后台对账拉一次。 */
-const progress = { seq: 0, needState: false, at: Date.now() };
+const progress = { seq: 0, needState: false, needAll: false, needSids: new Set(), at: Date.now() };
+
+function sessionNeeds(sid, all) {
+  progress.needState = true;
+  if (all || !sid) progress.needAll = true;
+  else progress.needSids.add(sid);
+}
 
 /* 回档/重置：清空当前会话视图，并按服务端给的**活动视图**整体重建。
  * 重置快照会改写盘上转录；事件台上的旧事实不随文件回退，所以服务端另推一条 `snapshot`
@@ -46,8 +52,8 @@ function absorb(s, ev) {
         cache_read: typeof ev.cache_read === 'number' ? ev.cache_read : null,
         cache_creation: typeof ev.cache_creation === 'number' ? ev.cache_creation : null,
       };
-      // 累计用量（usage_totals）逐条随 /api/state 刷新：每条 usage 都立刻对账一次，别等 3 秒兜底。
-      progress.needState = true;
+      // 累计用量（usage_totals）由会话域轻量读取带回：只刷新这一条会话，不重拉整份 /api/state。
+      sessionNeeds(s && s.sid, false);
       return true;
     // 留档回档：折叠分界。内容保留在文件里，可恢复。
     case 'rewind':
@@ -112,6 +118,8 @@ function absorb(s, ev) {
       s.running = !!ev.agent;
       s.working = ev.agent || null;
       s.running_known = true;
+      // 运行态变了：会话表里的 running 集合与侧栏灯要跟着对账（无 sid 列表读取，不拉整份状态）。
+      sessionNeeds(s && s.sid, true);
       if (!ev.agent) {
         // 回合收尾却没有权威行（停止 / 错误）：未定稿的分片不得继续闪光标或冒充转录。
         s.live = [];
@@ -123,8 +131,8 @@ function absorb(s, ev) {
       s.live.push({ kind: 'tool', tool: ev });
       // agent 提交会改共享区 head：让状态栏 / 提交弹窗下次刷新时跟上。
       if (ev.name === 'work_commit') s.workDirty = true;
-      // shell 跑完了：运行槽只经 /api/state 下发，立刻拉一次——chip 与打开的卡片不用等 3 秒轮询。
-      if (ev.name === 'shell') progress.needState = true;
+      // shell 跑完了：运行槽由会话域轻量读取下发，立刻对账这一条——chip 与卡片不用等轮询。
+      if (ev.name === 'shell') sessionNeeds(s && s.sid, false);
       return true; // 同上：卡片节点只 append，绝不重建
     // 下面四种是**协作的裁决事实**（讨论收尾 / 方案 / 验收清单 / 交付）：前端不再自造转录行——
     // 后端已经把正文与身份落成带 id 的转录行（刷新、重置后照样读得到），这里只让整帧重建一次
@@ -140,14 +148,17 @@ function absorb(s, ev) {
       // **裁决卡**：与快照里的 pending 是同一个事实，只是到达得更快。
       // waiting 里是排在队首之后还在等的几张（前面还排着几条由它如实显示）。
       s.pending = ev;
+      sessionNeeds(s && s.sid, false);
       return false; // 门要整帧重画
     case 'decision_answer':
       // 一次回答的记录：这一关不再挂着（下一关的卡会随后自己推来）。
       s.pending = null;
+      sessionNeeds(s && s.sid, false);
       return false; // 门要整帧重画
     case 'decision_void':
       // **整队作废**（用户按停止 / 会话关闭 = 拒绝）：队列里没答的卡一律作废，界面撤下这张卡。
       s.pending = null;
+      sessionNeeds(s && s.sid, false);
       return false; // 门要整帧重画
     case 'ended':
       // 整场工作结束：运行态也是"没在跑"（事件给的事实，不靠快照）。
@@ -156,6 +167,7 @@ function absorb(s, ev) {
       s.running = false;
       s.working = null;
       s.running_known = true;
+      sessionNeeds(s && s.sid, false);
       break;
   }
   return false; // 定稿事件：需要整帧重建
@@ -199,7 +211,7 @@ function applyBatch(seq, sid, events) {
   // 状态，非会话（系统会话）会因此长出多余标签页，而真会话的记录又会被建重一遍。
   // 别的客户端建的**真**会话由下一次状态刷新带进来（refreshState 建 + 合流补齐）。
   if (!s) {
-    progress.needState = true;
+    sessionNeeds(null, true);
     return 'none';
   }
   // 水位以下的批次已经在**合流**里给过（/api/history 一次给全）：丢掉，不是"没收到"。
@@ -229,13 +241,18 @@ function applyLines(lines) {
   // 纯流式增量只 append 新节点（折叠、<pre> 滚动、外层滚动都不被打断）。
   if (mode === 'full') app.renderAll();
   else if (mode === 'live') app.scheduleLiveTick();
-  // 别的客户端（演示脚本、另一个标签页）建 / 删 / 改会话时侧栏自己跟上：未知会话立刻置 progress.needState，其余靠 3 秒兜底。
-  // 对账不挡后面的事件批次：refreshState 在 shell.js 里排成串行队列，这里不等它回来；
-  // 对账在途时又有事件置位（usage / shell / 命令回包），下一批到达会再排一次，状态不会漏。
+  // 事件触发的对账只走会话域轻量端点；同一批里只有一条已知 sid 时带 sid，其它情况拉无 sid 的会话域列表。
+  // 对账不挡事件吸收与上屏：shell.js 合并同读并丢弃乱序旧响应，这里不等它回来。
   if (progress.needState || Date.now() - progress.at > 3000) {
+    const timed = Date.now() - progress.at > 3000;
+    const sids = Array.from(progress.needSids);
+    const all = progress.needAll || timed || sids.length !== 1;
+    const sid = (!all && sids.length === 1) ? sids[0] : null;
     progress.needState = false;
+    progress.needAll = false;
+    progress.needSids.clear();
     progress.at = Date.now();
-    app.refreshState().catch((e) => app.eventError(e));
+    app.refreshSessionState(sid).catch((e) => app.eventError(e));
   }
 }
 
@@ -246,17 +263,31 @@ async function trimAlign(oldest) {
   // 运行态的实时知识作废（收尾那条可能就在丢掉的那段里），退回用快照对账。
   for (const cur of state.sessions.values()) cur.running_known = false;
   progress.needState = true;
+  progress.needAll = true;
+  progress.needSids.clear();
   await resyncActive();
+  progress.needState = false;
+  progress.needAll = false;
+  progress.needSids.clear();
+  progress.at = Date.now();
+  app.refreshSessionState(null).catch((e) => app.eventError(e));
 }
 
-/* 别的模块（输入区、裁决卡）只经这个入口置位：下一轮轮询统一拉一次 /api/state。 */
-function markNeedState() { progress.needState = true; }
+/* 别的模块（输入区、裁决卡）只经这个入口置位：下一次事件/轮询对账会话域状态，不重拉整份 /api/state。 */
+function markNeedState() {
+  progress.needState = true;
+  progress.needAll = true;
+  progress.needSids.clear();
+}
 
 /** 后端进程换了一代：清掉旧进程的实时知识、运行态与本地在途标记，等待快照与历史重放重建。 */
 function resetForReconnect() {
   progress.seq = 0;
   progress.needState = false;
+  progress.needAll = false;
+  progress.needSids.clear();
   progress.at = Date.now();
+  if (app.invalidateSessionReads) app.invalidateSessionReads();
   for (const s of state.sessions.values()) {
     s.lines = [];
     s.live = [];

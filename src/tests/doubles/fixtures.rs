@@ -114,4 +114,6 @@ pub(crate) struct InMemoryHistory {
     pub(crate) hide_meta: std::sync::atomic::AtomicBool,
     pub(crate) retired: Mutex<std::collections::BTreeSet<String>>,
     pub(crate) notes: Mutex<BTreeMap<String, String>>,
+    /// 目的：`snapshot()` 被调用次数：验证视图组装与整份状态不重复取快照。
+    pub(crate) snapshot_reads: std::sync::atomic::AtomicU64,
 }

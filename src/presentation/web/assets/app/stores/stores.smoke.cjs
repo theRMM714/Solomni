@@ -60,6 +60,62 @@ off();
 reg.notify();
 check(hits === 1, "退订后不再通知");
 
+/* ---------- 会话域轻量投影：按版本/作用域只改受影响的条目 ---------- */
+const st2 = s.createState();
+const snap2 = {
+  history_version: 4,
+  history: [{ name: "a", agent: "single", ts: 1, done: false, run: "active" }, { name: "b", agent: "single", ts: 2, done: false, run: "active" }],
+  history_damaged: [],
+  sessions: [
+    { sid: "a", running: true, agent: "single", run: "active", usage_totals: { calls: 1 }, pending: null },
+    { sid: "b", running: false, agent: "single", run: "active", usage_totals: { calls: 1 }, pending: null },
+  ],
+};
+const opened2 = s.projectSnapshot(st2, snap2);
+check(st2.historyVersion === 4 && opened2.length === 1 && st2.sessions.has("a"), "快照种下历史版本与在跑会话");
+const a2 = st2.sessions.get("a");
+const b2 = st2.sessions.get("b");
+const scoped = s.projectSessionState(st2, {
+  history_version: 4,
+  sid: "a", found: true, known: true,
+  sessions: [{ sid: "a", running: true, agent: "single", run: "active", usage_totals: { calls: 2 }, shell: { command: "ls" } }],
+}, { scopedSid: "a" });
+check(scoped && scoped.changed.has("a") && !scoped.changed.has("b") && !scoped.historyChanged,
+  "带 sid 响应只改组该会话，不动历史列表");
+check(a2.usage_totals.calls === 2 && a2.shell && a2.shell.command === "ls", "运行态/用量字段应用到了该会话");
+check(st2.history[0].name === "a" && st2.history[1].name === "b" && !st2.sessions.has("b"), "没有 sid 的会话不被这次响应新建或改写");
+
+const histUpdate = s.projectSessionState(st2, {
+  history_version: 5,
+  history: [{ name: "c", agent: "single", ts: 3, done: false, run: "active" }],
+  history_damaged: [{ name: "bad", path: "bad/meta.yaml", error: "坏了" }],
+  sessions: [],
+}, { scopedSid: null });
+check(histUpdate && histUpdate.historyChanged && st2.historyVersion === 5
+  && st2.history[0].name === "c" && st2.historyDamaged[0].name === "bad",
+  "带 history 的响应更新目录与损坏列表并推进水位");
+check(st2.views instanceof Map && st2.views.size === 0 && st2.running.size === 0,
+  "无 sid 响应按当前视图表覆盖旧视图与运行集合");
+check(st2.sessions.has("a"), "无 sid 视图清掉不改变已打开会话条目（由页面开关管理）");
+
+const stale = s.projectSessionState(st2, { history_version: 4, sessions: [{ sid: "a", usage_totals: { calls: 99 } }] }, { scopedSid: "a" });
+check(stale === null && a2.usage_totals.calls === 2, "旧 history_version 的响应不得覆盖当前状态");
+const missed = s.projectSessionState(st2, { history_version: 6, sessions: [] }, { scopedSid: "a" });
+check(missed && missed.staleHistory && st2.historyVersion === 5, "水位变了但响应没带历史时拒绝应用，保留版本等重拉");
+
+// 未知 sid：found=false, known=false → 触发列表读取；known=true → 只说明当前无会话视图。
+const missing = s.projectSessionState(st2, { history_version: 5, sid: "ghost", found: false, known: false, sessions: [] }, { scopedSid: "ghost" });
+check(missing && missing.found === false && missing.known === false, "未知 sid 区分不出不存在时交由列表刷新发现");
+const onlyHist = s.projectSessionState(st2, { history_version: 5, sid: "c", found: false, known: true, sessions: [] }, { scopedSid: "c" });
+check(onlyHist && onlyHist.found === false && onlyHist.known === true, "历史里存在但当前不在会话视图的 sid 不误报为不存在");
+// 关闭会话后，迟到的带 sid 响应也不能重新建出该会话条目。
+st2.sessions.delete("a");
+const late = s.projectSessionState(st2, {
+  history_version: 5, sid: "a", found: true, known: true,
+  sessions: [{ sid: "a", running: true, agent: "single", run: "active" }],
+}, { scopedSid: "a" });
+check(late && late.opened.length === 0 && !st2.sessions.has("a"), "带 sid 响应不得重开已关闭的会话");
+
 if (fails.length) {
   for (const f of fails) console.log("FAIL " + f);
   console.log("STORES-SMOKE-FAIL");

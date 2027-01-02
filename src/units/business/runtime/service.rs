@@ -26,7 +26,9 @@ use crate::units::business::runtime::api::{
 };
 use crate::units::business::sandbox::api::Executor;
 use crate::units::business::sandbox::api::SandboxDecl;
-use crate::units::business::session_model::api::{HistoryView, RunState, SessionMeta};
+use crate::units::business::session_model::api::{
+    HistorySnapshot, HistoryView, RunState, SessionMeta,
+};
 use crate::units::business::session_ops::api::{AnchorOps, SessionOps, WorkOps};
 use crate::units::business::session_ops::api::{
     EditGuest, FilesView, GuestBoot, PreparedActivation, PreparedEdit, PreparedSession,

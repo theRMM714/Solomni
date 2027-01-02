@@ -125,6 +125,7 @@ fn unchanged_periodic_reconcile_keeps_public_snapshot_arc_and_version() {
     h.create(&meta("s")).expect("建 s");
     let first = h.snapshot().expect("首份快照");
     let version = first.version;
+    let catalog = first.catalog_version;
     std::thread::sleep(Duration::from_millis(120));
     let again = h.snapshot().expect("周期对账后的快照");
     assert!(
@@ -132,6 +133,10 @@ fn unchanged_periodic_reconcile_keeps_public_snapshot_arc_and_version() {
         "无变化周期对账必须复用公共快照"
     );
     assert_eq!(again.version, version, "无变化对账不提升版本");
+    assert_eq!(
+        again.catalog_version, catalog,
+        "无变化对账不提升历史目录版本"
+    );
     let transcript = root.join("s").join("transcript.jsonl");
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -148,6 +153,49 @@ fn unchanged_periodic_reconcile_keeps_public_snapshot_arc_and_version() {
         "公共可见内容不变时外部对账也复用同一快照"
     );
     assert_eq!(third.version, version);
+    assert_eq!(third.catalog_version, catalog);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：历史目录版本只跟踪公共 list/damaged：内部转录追加、仅用量等 meta 变化不提升它；done 变化才提升。
+#[test]
+fn catalog_version_tracks_public_history_changes_only() {
+    let root = scratch("fs-history-catalog-version");
+    let h = FsHistory::with_timing(root.clone(), fast_history_timing());
+    h.create(&meta("s")).expect("建 s");
+    let first = h.snapshot().expect("首份快照");
+    let version = first.version;
+    let catalog = first.catalog_version;
+    h.append(
+        "s",
+        &Content::of_events(&[serde_json::json!({"type": "say", "text": "hi"})]),
+    )
+    .expect("追加非结束事件");
+    let second = h.snapshot().expect("追加后的快照");
+    assert!(second.version > version, "写路径成功要推进整体快照版本");
+    assert_eq!(
+        second.catalog_version, catalog,
+        "非结束追加不改变公共历史列表，不推进目录版本"
+    );
+    let mut changed = meta("s");
+    changed.usage_totals.calls = 3;
+    h.save_meta(&changed).expect("保存只改用量的 meta");
+    let third = h.snapshot().expect("meta 后的快照");
+    assert_eq!(
+        third.catalog_version, catalog,
+        "只改用量等不进 HistoryView 的 meta 不推进目录版本"
+    );
+    h.append(
+        "s",
+        &Content::of_events(&[serde_json::json!({"type": "ended"})]),
+    )
+    .expect("追加结束事件");
+    let fourth = h.snapshot().expect("结束后的快照");
+    assert!(fourth.list[0].done);
+    assert!(
+        fourth.catalog_version > catalog,
+        "公共列表的 done 变化要推进目录版本"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -170,6 +218,7 @@ fn snapshot_converges_for_external_meta_directory_and_transcript_changes() {
         "初始未结束"
     );
     let version0 = initial.version;
+    let catalog0 = initial.catalog_version;
 
     let mut changed = meta("a");
     changed.run = RunState::Stopped;
@@ -195,6 +244,10 @@ fn snapshot_converges_for_external_meta_directory_and_transcript_changes() {
     assert!(
         h.snapshot().expect("快照").version > version0,
         "外部可见变化要提升版本"
+    );
+    assert!(
+        h.snapshot().expect("快照").catalog_version > catalog0,
+        "外部 meta 改了公共列表要提升目录版本"
     );
 
     write_meta(&root.join("c"), &meta("c"));

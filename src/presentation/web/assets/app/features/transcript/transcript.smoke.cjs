@@ -87,7 +87,7 @@ check(model.loopsOf([{ id: 9, cls: "user", text: "x" }, { id: 10, cls: "sys roun
 
 /* ---------- 事件吸收：装配一个假 app，只验数据侧 ---------- */
 const state = { sessions: new Map(), activeSid: null, nodeBySid: new Map() };
-const calls = { renderStream: 0, renderAll: 0, tick: 0, refresh: 0, history: 0 };
+const calls = { renderStream: 0, renderAll: 0, tick: 0, refresh: 0, full: 0, sids: [], history: 0 };
 const api = async (method, url) => {
   if (url.indexOf("/api/history/") === 0) {
     calls.history += 1;
@@ -100,7 +100,8 @@ const app = {
   renderStream: () => { calls.renderStream += 1; },
   renderAll: () => { calls.renderAll += 1; },
   scheduleLiveTick: () => { calls.tick += 1; },
-  refreshState: async () => { calls.refresh += 1; },
+  refreshState: async () => { calls.full += 1; },
+  refreshSessionState: async (sid) => { calls.refresh += 1; calls.sids.push(sid); },
   activeSession: () => state.sessions.get(state.activeSid),
 };
 events.mount({}, { g: {}, doc: {}, state, stores: {}, api, ui: {}, app });
@@ -156,7 +157,7 @@ check(s1.done === true && s1.running === false && s1.live.length === 0, "结束�
 
 events.absorb(s1, { type: "usage", total_tokens: 5, window: 9 });
 check(s1.context.total_tokens === 5 && s1.context.window === 9, "用量只更新状态栏，不进转录（窗口记在 window，不是 g）");
-check(events.progress.needState === true, "每条 usage 都置位对账，让 /api/state 立刻带回最新 usage_totals");
+check(events.progress.needState === true && events.progress.needSids.has('s1'), "每条 usage 都置位该会话的对账，由会话域轻量端点带回最新 usage_totals");
 
 /* ---------- 协作的裁决事实不自造行：计划 / 验收清单 / 交付由后端落成带 id 的行 ---------- */
 const sx = mkSession("sx");
@@ -177,7 +178,7 @@ check(s1.pending === null && s1.forceFull === true && s1.readonly === false, "�
 
 /* ---------- 批次应用：水位以下丢掉、未知会话置对账、合流未定先攒着 ---------- */
 let progress = events.progress;
-check(events.applyBatch(3, "nope", []) === "none" && progress.needState === true, "未知会话不动，只置对账");
+check(events.applyBatch(3, "nope", []) === "none" && progress.needState === true && progress.needAll === true, "未知会话不动，只置无 sid 的会话域列表对账");
 
 const s2 = mkSession("s2");
 s2.floor = 5;
@@ -202,6 +203,27 @@ check(calls.history === 1 && calls.renderStream === 1, "裁剪后按历史重放
 check(s1.floor === 7, "重放顺带刷新合流水位");
 check(s1.lines.length === 1 && s1.lines[0].text === "活过来了", "重放重建转录");
 
+/* ---------- 高频事件只走会话域轻量对账：usage / shell / 流式都不得触发整份 /api/state ---------- */
+calls.refresh = 0; calls.full = 0; calls.sids.length = 0;
+events.progress.needState = false; events.progress.needAll = false; events.progress.needSids.clear(); events.progress.at = Date.now();
+await events.applyLines([{ seq: 8, sid: "s1", events: [{ type: "usage", total_tokens: 7 }] }]);
+check(calls.refresh === 1 && calls.sids[0] === "s1" && calls.full === 0,
+  "usage 只触发该会话的轻量读取，不拉整份 /api/state");
+await events.applyLines([{ seq: 9, sid: "s2", events: [{ type: "tool_call", name: "shell", module: "", speaker: "a", ok: true, args: "{}", output: "" }] }]);
+check(calls.refresh === 2 && calls.sids[1] === "s2" && calls.full === 0,
+  "shell 工具事件只触发该会话的轻量读取");
+await events.applyLines([{ seq: 10, sid: "s2", events: [{ type: "delta", kind: "start" }] }]);
+events.progress.at = Date.now() - 3001; // 跨过 3 秒兜底：仍只允许会话域轻量读取
+await events.applyLines([{ seq: 11, sid: "s2", events: [{ type: "delta", kind: "start" }] }]);
+check(calls.full === 0 && calls.refresh === 3 && calls.sids[2] === null,
+  "流式期间的 3 秒兜底只走无 sid 会话域轻量读取");
+// 命令动作收尾只置对账位：下一批事件到达时仍只走会话域轻量端点，不拉整份 /api/state。
+calls.refresh = 0; calls.full = 0; calls.sids.length = 0;
+events.markNeedState();
+await events.applyLines([{ seq: 12, sid: "s2", events: [{ type: "delta", kind: "start" }] }]);
+check(calls.refresh === 1 && calls.sids[0] === null && calls.full === 0,
+  "命令回合收尾的置位只触发会话域轻量对账");
+
 /* ---------- 批次渲染粒度：纯流式只排合并渲染，定稿整帧重建 ---------- */
 const before = { tick: calls.tick, full: calls.renderAll };
 await events.applyLines([{ seq: 10, sid: "s2", events: [{ type: "delta", kind: "start" }] }]);
@@ -212,7 +234,7 @@ check(calls.renderAll === before.full + 1, "定稿事件整帧重建");
 /* ---------- 事件队列：状态对账在途不挡后续批次的吸收与上屏（core/ws.js 的 lineQueue 只等 applyLines） ---------- */
 // 对账悬挂在一个手动放行的闸门上；真实 shell.js 里它排成串行队列，这里只验「批次不等它」。
 const gates = [];
-app.refreshState = () => { calls.refresh += 1; return new Promise((resolve) => gates.push(resolve)); };
+app.refreshSessionState = (sid) => { calls.refresh += 1; calls.sids.push(sid); return new Promise((resolve) => gates.push(resolve)); };
 app.eventError = (e) => fails.push("后台对账出错：" + e);
 const sock = { readyState: 0, sent: [], onmessage: null, onclose: null,
   send: (raw) => sock.sent.push(JSON.parse(raw)), close: () => { sock.readyState = 3; if (sock.onclose) sock.onclose(); } };
@@ -243,6 +265,7 @@ feed(22, [{ type: "usage", total_tokens: 2 }]);
 await new Promise((r) => setImmediate(r));
 await new Promise((r) => setImmediate(r));
 check(calls.refresh === q0.refresh + 2 && events.progress.needState === false, "对账在途时的置位不丢，下一批再排一次");
+check(calls.full === 0, "整段事件流对账期间没有调用 /api/state");
 for (const g of gates) g();
 stream.stop();
 await running;

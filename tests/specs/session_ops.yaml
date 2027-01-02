@@ -9,3 +9,7 @@ cases:
     tier: T3
     shared: true
     note: 跨单元 api 面：工作配置与视图（与 runtime 共享同一测试文件；本单元没有独立 T1 文件）
+  - id: cargo/tests::routes::session_state
+    tier: T3
+    shared: true
+    note: 会话域轻量读取路由：版本省略历史但重算运行态、sid 作用域与未知会话区分、整份状态单快照

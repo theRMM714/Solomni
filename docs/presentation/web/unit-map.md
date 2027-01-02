@@ -9,7 +9,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/presentation/web.rs` | 本地 HTTP 服务（tiny_http，只绑 `127.0.0.1`）与通知化长轮询；按 `ROUTES` 匹配与分发；起内核 WS 服务并经 `/api/ws` 与 `/api/state` 广播 `ws_url` 与进程代次 `boot_id` |
+| `src/presentation/web.rs` | 本地 HTTP 服务（tiny_http，只绑 `127.0.0.1`）与通知化长轮询；按 `ROUTES` 匹配与分发；`/api/state` 用同一份 `HistorySnapshot` 产出概览，`/api/session-state` 是会话域轻量读取（`since` 省略未变历史、`sid` 只组装一条）；起内核 WS 服务并经 `/api/ws` 与 `/api/state` 广播 `ws_url` 与进程代次 `boot_id` |
 | `src/presentation/web/ws.rs` | WebSocket 呈现 handler：先发 `hello{boot_id,head,oldest}`，收 `subscribe` 后推事件，并在同一连接多路复用托管终端 I/O（split 全双工，阻塞等待走 `spawn_blocking`） |
 | `src/presentation/web/host_fs.rs` | 目录选择器的宿主事实门面：隐藏项过滤与卷根清单 |
 | `src/presentation/web/host_fs/windows.rs` | `host_fs` 的 Windows 后端：隐藏 / 系统属性与 A:–Z: 盘符根 |

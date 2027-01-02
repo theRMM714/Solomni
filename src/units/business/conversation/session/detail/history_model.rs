@@ -76,6 +76,7 @@ pub(crate) struct HistoryModel {
 struct ModelState {
     snapshot: Option<Arc<InternalSnapshot>>,
     generation: u64,
+    catalog_generation: u64,
     loading: bool,
     reconciled_epoch: u64,
     last_reconcile: Instant,
@@ -143,6 +144,7 @@ impl HistoryModel {
             state: Mutex::new(ModelState {
                 snapshot: None,
                 generation: 0,
+                catalog_generation: 0,
                 loading: false,
                 reconciled_epoch: 0,
                 last_reconcile: Instant::now(),
@@ -218,6 +220,7 @@ impl HistoryModel {
                     log_damaged,
                 } = built;
                 let changed = observable_changed(base.as_deref(), &records, &damaged);
+                let catalog_changed = catalog_changed(base.as_deref(), &records, &damaged);
                 let mut st = self.lock();
                 if st.generation != generation {
                     base = st.snapshot.clone();
@@ -228,14 +231,24 @@ impl HistoryModel {
                 if changed {
                     st.generation += 1;
                 }
+                if catalog_changed {
+                    st.catalog_generation += 1;
+                }
                 let version = st.generation;
+                let catalog_version = st.catalog_generation;
                 let reuse_public = if changed {
                     None
                 } else {
                     base.as_ref().map(|b| Arc::clone(&b.public))
                 };
-                let internal =
-                    InternalSnapshot::assemble(records, damaged, pending, version, reuse_public);
+                let internal = InternalSnapshot::assemble(
+                    records,
+                    damaged,
+                    pending,
+                    version,
+                    catalog_version,
+                    reuse_public,
+                );
                 let public = Arc::clone(&internal.public);
                 st.snapshot = Some(Arc::new(internal));
                 st.last_reconcile = Instant::now();
@@ -349,8 +362,13 @@ impl HistoryModel {
             state.snapshot = None;
             return;
         }
+        if catalog_changed(Some(&base), &records, &damaged) {
+            state.catalog_generation += 1;
+        }
         let version = state.generation;
-        let internal = InternalSnapshot::assemble(records, damaged, pending, version, None);
+        let catalog_version = state.catalog_generation;
+        let internal =
+            InternalSnapshot::assemble(records, damaged, pending, version, catalog_version, None);
         state.snapshot = Some(Arc::new(internal));
     }
 
@@ -490,6 +508,7 @@ impl InternalSnapshot {
         damaged: BTreeMap<PathBuf, DamagedState>,
         pending: BTreeMap<PathBuf, PendingState>,
         version: u64,
+        catalog_version: u64,
         reuse_public: Option<Arc<HistorySnapshot>>,
     ) -> InternalSnapshot {
         let public = match reuse_public {
@@ -513,6 +532,7 @@ impl InternalSnapshot {
                 damaged_list.sort_by(|a, b| a.name.cmp(&b.name));
                 Arc::new(HistorySnapshot {
                     version,
+                    catalog_version,
                     list,
                     damaged: damaged_list,
                     records: public_records,
@@ -526,6 +546,34 @@ impl InternalSnapshot {
             pending,
         }
     }
+}
+
+fn catalog_changed(
+    base: Option<&InternalSnapshot>,
+    records: &BTreeMap<String, InternalRecord>,
+    damaged: &BTreeMap<PathBuf, DamagedState>,
+) -> bool {
+    let Some(base) = base else {
+        return true;
+    };
+    if base.public.list.len() != records.len() || base.public.damaged.len() != damaged.len() {
+        return true;
+    }
+    let mut list: Vec<&HistoryView> = records.values().map(|r| &r.view).collect();
+    list.sort_by_key(|a| std::cmp::Reverse(a.ts));
+    if list
+        .iter()
+        .zip(&base.public.list)
+        .any(|(next, old)| *next != old)
+    {
+        return true;
+    }
+    let mut broken: Vec<&DamagedHistoryView> = damaged.values().map(|d| &d.view).collect();
+    broken.sort_by(|a, b| a.name.cmp(&b.name));
+    broken
+        .iter()
+        .zip(&base.public.damaged)
+        .any(|(next, old)| *next != old)
 }
 
 fn observable_changed(
