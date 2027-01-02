@@ -1,0 +1,15 @@
+    Checking solomni-fs v0.1.0 (/home/runner/work/Solomni/Solomni/crates/fs)
+    Checking inotify-sys v0.1.9
+    Checking notify-types v2.3.1
+    Checking xxhash-rust v0.8.21
+    Checking inotify v0.11.5
+    Checking solomni-shell v0.1.0 (/home/runner/work/Solomni/Solomni/crates/shell)
+    Checking solomni-diff v0.1.0 (/home/runner/work/Solomni/Solomni/crates/diff)
+    Checking notify v9.0.1
+    Checking solomni-cli v0.1.0 (/home/runner/work/Solomni/Solomni/crates/cli)
+    Checking solomni-filetools v0.1.0 (/home/runner/work/Solomni/Solomni/crates/filetools)
+    Checking solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel)
+    Checking solomni-work v0.1.0 (/home/runner/work/Solomni/Solomni/crates/work)
+    Checking solomni-download v0.1.0 (/home/runner/work/Solomni/Solomni/crates/download)
+    Checking solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.24s
