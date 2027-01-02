@@ -1,0 +1,17 @@
+    Checking winapi-util v0.1.11
+    Checking solomni-fs v0.1.0 (D:\a\Solomni\Solomni\crates\fs)
+    Checking notify-types v2.3.1
+    Checking xxhash-rust v0.8.21
+    Checking same-file v1.0.6
+    Checking solomni-shell v0.1.0 (D:\a\Solomni\Solomni\crates\shell)
+    Checking walkdir v2.5.0
+    Checking solomni-diff v0.1.0 (D:\a\Solomni\Solomni\crates\diff)
+    Checking solomni-cli v0.1.0 (D:\a\Solomni\Solomni\crates\cli)
+    Checking notify v9.0.1
+    Checking ignore v0.4.34
+    Checking solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel)
+    Checking solomni-filetools v0.1.0 (D:\a\Solomni\Solomni\crates\filetools)
+    Checking solomni-download v0.1.0 (D:\a\Solomni\Solomni\crates\download)
+    Checking solomni-work v0.1.0 (D:\a\Solomni\Solomni\crates\work)
+    Checking solomni v0.1.0 (D:\a\Solomni\Solomni)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 33.11s

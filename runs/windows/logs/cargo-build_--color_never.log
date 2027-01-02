@@ -1,0 +1,10 @@
+   Compiling solomni-fs v0.1.0 (D:\a\Solomni\Solomni\crates\fs)
+   Compiling solomni-shell v0.1.0 (D:\a\Solomni\Solomni\crates\shell)
+   Compiling solomni-diff v0.1.0 (D:\a\Solomni\Solomni\crates\diff)
+   Compiling solomni v0.1.0 (D:\a\Solomni\Solomni)
+   Compiling solomni-cli v0.1.0 (D:\a\Solomni\Solomni\crates\cli)
+   Compiling solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel)
+   Compiling solomni-filetools v0.1.0 (D:\a\Solomni\Solomni\crates\filetools)
+   Compiling solomni-download v0.1.0 (D:\a\Solomni\Solomni\crates\download)
+   Compiling solomni-work v0.1.0 (D:\a\Solomni\Solomni\crates\work)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 56.55s
