@@ -127,15 +127,20 @@ impl Handle {
                 if !declared.manifest.services.contains_key(&name) {
                     return Err(format!("模块 {} 没有声明服务 {}", module, name));
                 }
-                let list = self.residents.start(&module, &name, &lease)?;
-                if let Err(e) = self
-                    .modules
-                    .set_service_enabled(expected, &module, &name, true)
-                {
-                    // 窄窗口内版本被外部推进：拉起成功也不能留下与配置不一致的 enabled 状态；尝试回滚停止。
-                    let _ = self.residents.stop(&module, &name);
-                    return Err(e);
-                }
+                // 先原子提交启用状态（同时校验版本与服务声明），再拉起进程；start 要求服务已启用。
+                self.modules
+                    .set_service_enabled(expected, &module, &name, true)?;
+                let list = match self.residents.start(&module, &name, &lease) {
+                    Ok(list) => list,
+                    Err(e) => {
+                        // 拉起失败不要留下「已启用但没起来」的假状态：尽力回滚启用位。
+                        let current = self.modules.state_view().version;
+                        let _ = self
+                            .modules
+                            .set_service_enabled(current, &module, &name, false);
+                        return Err(e);
+                    }
+                };
                 let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
                 Ok(CommandResult::Done(
                     serde_json::json!({ "ok": true, "operations": names }),

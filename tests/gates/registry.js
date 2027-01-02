@@ -409,7 +409,7 @@ const GATES = [
   { id: "structure/kernel-vocabulary", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["crates/kernel/src/kernel/**/*.rs"], run: (root) => S.kernelVocabulary.kernelVocabulary(root) },
   { id: "structure/kernel-tests", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["crates/kernel/src/kernel/**/*.rs"], run: (root) => S.kernelTests.kernelTests(root) },
   { id: "structure/tests-api", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/tests/**/*.rs"], run: (root) => S.testsApi.testsApiOnly(root) },
-  { id: "structure/specs", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/specs/**/*.yaml", "tests/journeys/**/*.js", "tests/cross-platform/e2e/driver.js", "src/tests/**/*.rs"], run: (root) => S.specs.specsGate(root) },
+  { id: "structure/specs", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/specs/**/*.yaml", "tests/journeys/**/*.js", "tests/cross-platform/e2e/driver.js", "tests/cross-platform/e2e/browser.cjs", "tests/cross-platform/e2e/versioned.js", "src/units/**/commands.yaml", "src/tests/**/*.rs"], run: (root) => S.specs.specsGate(root) },
   { id: "structure/mutation", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/specs/**/*.yaml", "src/**/*.rs"], run: (root) => S.mutation.mutationGate(root) },
 ];
 

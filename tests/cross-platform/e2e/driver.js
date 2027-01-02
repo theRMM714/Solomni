@@ -25,7 +25,9 @@ const observedCards = [];
 /* 动作只有一个入口 /api/commands/{id}：这里把"某会话的动作"包一层，session_id 自动带上。 */
 const act = (sid, id, body) => api('POST', '/api/commands/' + id, Object.assign({ session_id: sid }, body || {}));
 /* 登记处动作不跟会话走：直接打动作端点（不带 session_id）。 */
-const reg = (id, body) => api('POST', '/api/commands/' + id, body || {});
+const { createVersionedWriter } = require('./versioned.js');
+/* 登记处 / 模块 / 常驻服务等版本化写动作统一经 helper 注入每次新鲜的 expected_version。 */
+const reg = createVersionedWriter(api);
 
 /** 取状态并**顺手答掉挡路的卡**：任何等待循环都必须过它——没人答卡就是"不点不继续"，会永远挂着。 */
 async function stateOk() {
