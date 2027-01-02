@@ -6,6 +6,7 @@
 
 use crate::kernel::api::fence::{FencePlan, FenceRunPolicy, NetPolicy};
 use crate::kernel::api::types::AskOutcome;
+use crate::kernel::api::watch::Watch;
 use crate::kernel::ports::{AskUser, FenceHost, Log, ask_user};
 use crate::units::business::catalog::modules::api::{Module, Modules, Roster, ServiceDecl};
 use crate::units::business::catalog::packages::api as pkgs;
@@ -26,9 +27,15 @@ use crate::units::business::residents::ports::{
     ServiceAdapter, ServiceInstance, ServiceTrustStore,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 mod connection;
+mod definitions;
+use definitions::ResidentsModelState;
+pub(crate) use definitions::{ResidentsSnapshot, ResidentsTiming};
 
 /// 目的：定位键——模块 id 与服务名的组合（两个模块可以声明同名服务）。
 fn key(module: &str, name: &str) -> String {
@@ -61,6 +68,8 @@ struct Running {
     fenced: bool,
     /// 目的：刷新 / 验证失败的如实原因（非 None = 该服务的调用冻结到下一次成功验证）。
     refresh_problem: Option<String>,
+    /// 目的：连接启动时的定义摘要；当前定义摘要不同 = 待显式重启应用，外部变化不自动停/重启。
+    config_fingerprint: Option<String>,
 }
 
 /// 运行中实例的只读快照（刷新后）。
@@ -123,8 +132,6 @@ pub struct ResidentsService {
     log: Arc<dyn Log + Send + Sync>,
     /// 目的：操作信任记录的落盘端口（只有这里持有，R12）。
     trust_store: Arc<dyn ServiceTrustStore + Send + Sync>,
-    /// 目的：操作信任记录的当前快照（用户显式确认的基线与已拒绝候选摘要）。
-    trust: Mutex<ServiceTrust>,
     /// 目的：正在进行的操作定义裁决（同服务单飞；提问期间不持运行锁）。
     asking: Mutex<BTreeSet<String>>,
     /// 目的：MCP 连接登记处落盘端口；None = 本装配没有连接（测试替身 / 未注入）。
@@ -133,17 +140,58 @@ pub struct ResidentsService {
     connection_adapter: Option<Arc<dyn ConnectionAdapter + Send + Sync>>,
     /// 目的：连接被 agent 引用的事实端口（删除连接前检查）。
     connection_refs: Option<Arc<dyn ConnectionRefs + Send + Sync>>,
-    /// 目的：已加载的连接配置（id → 配置；永不包含密钥）。
-    connection_book: Mutex<ConnectionBook>,
     /// 目的：运行中的连接实例（id → 实例与当前发现）。
     running_connections: Mutex<BTreeMap<String, Running>>,
     /// 目的：起过但已结束的连接（id → (如实原因, 会话租约)）。
     failed_connections: Mutex<BTreeMap<String, (String, String)>>,
+    timing: ResidentsTiming,
+    inner: Mutex<ResidentsModelState>,
+    wake: Condvar,
+    hint_epoch: Arc<AtomicU64>,
+    watches: Mutex<Vec<Watch>>,
+    watched: Mutex<Vec<PathBuf>>,
+}
+
+/// 目的：校验连接登记依赖当前模块清单（id 冲突 / 模块清单错误）；返回当前模块快照版本。
+fn validate_connections(
+    modules: &Arc<dyn Modules + Send + Sync>,
+    book: &ConnectionBook,
+) -> Result<u64, String> {
+    let state = modules.state_view();
+    if let Some(error) = &state.error {
+        return Err(format!("模块清单错误，无法校验 MCP 连接定义：{error}"));
+    }
+    for (id, config) in book {
+        config
+            .validate(id)
+            .map_err(|e| format!("mcp-connections.yaml 配置非法：{e}"))?;
+        if state.roster.modules.iter().any(|m| &m.manifest.id == id) {
+            return Err(format!(
+                "mcp-connections.yaml 配置非法：连接 id {id} 与模块 id 冲突"
+            ));
+        }
+    }
+    Ok(state.version)
+}
+
+fn make_snapshot(
+    trust: ServiceTrust,
+    book: ConnectionBook,
+    module_version: u64,
+    version: u64,
+) -> ResidentsSnapshot {
+    ResidentsSnapshot {
+        version,
+        trust,
+        book,
+        error: None,
+        module_version,
+    }
 }
 
 impl ResidentsService {
     /// 目的：组合根专用——注入适配器注册表、模块入站面、隐秘字段面、围栏释放端口与信任存储。
-    /// 错误：信任文档（`services-trust.yaml`）读不出来或损坏——fail-closed，装配失败并如实报错。
+    /// 错误：信任文档（services-trust.yaml）读不出来或损坏——fail-closed，装配失败并如实报错。
     pub fn new(
         adapters: Vec<Arc<dyn ServiceAdapter + Send + Sync>>,
         modules: Arc<dyn Modules + Send + Sync>,
@@ -151,12 +199,15 @@ impl ResidentsService {
         fence: Arc<dyn FenceHost + Send + Sync>,
         trust_store: Arc<dyn ServiceTrustStore + Send + Sync>,
     ) -> Result<ResidentsService, String> {
+        let timing = ResidentsTiming::default();
         let trust = trust_store.load()?;
+        let module_version = validate_connections(&modules, &ConnectionBook::new())?;
+        let snapshot = make_snapshot(trust, ConnectionBook::new(), module_version, 1);
         let mut map = BTreeMap::new();
         for a in adapters {
             map.insert(a.id().to_string(), a);
         }
-        Ok(ResidentsService {
+        let service = ResidentsService {
             adapters: map,
             modules,
             secrets,
@@ -166,15 +217,51 @@ impl ResidentsService {
             fence,
             log: Arc::new(crate::kernel::ports::NoopLog),
             trust_store,
-            trust: Mutex::new(trust),
             asking: Mutex::new(BTreeSet::new()),
             connection_store: None,
             connection_adapter: None,
             connection_refs: None,
-            connection_book: Mutex::new(ConnectionBook::new()),
             running_connections: Mutex::new(BTreeMap::new()),
             failed_connections: Mutex::new(BTreeMap::new()),
-        })
+            timing,
+            inner: Mutex::new(ResidentsModelState {
+                snapshot: Some(Arc::new(snapshot)),
+                loading: false,
+                reconciled_epoch: 0,
+                last_reconcile: Instant::now(),
+                pending_invalid: None,
+            }),
+            wake: Condvar::new(),
+            hint_epoch: Arc::new(AtomicU64::new(0)),
+            watches: Mutex::new(Vec::new()),
+            watched: Mutex::new(Vec::new()),
+        };
+        service.register_watches(service.trust_store.watch_roots());
+        Ok(service)
+    }
+
+    /// 目的：测试可缩短稳定窗口 / 对账节拍（重建窄监听）。
+    #[allow(dead_code)]
+    pub(crate) fn with_timing(
+        mut self,
+        timing: ResidentsTiming,
+    ) -> Result<ResidentsService, String> {
+        self.timing = timing;
+        self.watches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        self.watched
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        let trust_roots = self.trust_store.watch_roots();
+        self.register_watches(trust_roots);
+        if let Some(store) = &self.connection_store {
+            let roots = store.watch_roots();
+            self.register_watches(roots);
+        }
+        Ok(self)
     }
 
     /// 目的：组合根注入核心级 MCP 连接登记处 / 适配器 / 引用事实端口；加载并校验 mcp-connections.yaml。
@@ -186,19 +273,22 @@ impl ResidentsService {
         refs: Arc<dyn ConnectionRefs + Send + Sync>,
     ) -> Result<ResidentsService, String> {
         let book = store.load()?;
-        let roster = self.modules.roster();
-        for (id, config) in &book {
-            config.validate(id)?;
-            if roster.modules.iter().any(|m| &m.manifest.id == id) {
-                return Err(format!(
-                    "mcp-connections.yaml 配置非法：连接 id {id} 与模块 id 冲突"
-                ));
-            }
-        }
+        let module_version = validate_connections(&self.modules, &book)?;
         self.connection_store = Some(store);
         self.connection_adapter = Some(adapter);
         self.connection_refs = Some(refs);
-        *self.connection_book.lock().expect("锁") = book;
+        {
+            let mut st = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let base = st.snapshot.as_ref().expect("常驻服务初始快照已装载");
+            let mut next = (**base).clone();
+            next.book = book;
+            next.module_version = module_version;
+            st.snapshot = Some(Arc::new(next));
+        }
+        if let Some(store) = &self.connection_store {
+            let roots = store.watch_roots();
+            self.register_watches(roots);
+        }
         Ok(self)
     }
 
@@ -327,29 +417,36 @@ impl ResidentsService {
         })
     }
 
-    /// 目的：把一份当前发现写成新基线并落盘（落盘失败不改内存状态）。
+    /// 目的：在权威盘面快照上写信任记录并发布新版本（落盘失败不改内存 / 版本）。
+    fn commit_trust(
+        &self,
+        base: &ResidentsSnapshot,
+        next_trust: ServiceTrust,
+    ) -> Result<(), String> {
+        self.trust_store.save(&next_trust)?;
+        self.publish_write(base, next_trust, base.book.clone(), base.module_version);
+        Ok(())
+    }
+
     fn approve_current(
         &self,
         module: &str,
         name: &str,
         discovered: &[Operation],
     ) -> Result<(), String> {
-        let mut trust = self.trust.lock().expect("锁");
-        let mut next = trust.clone();
+        let expected = self.snapshot()?.version;
+        let base = self.preflight_write(expected)?;
+        let mut next = base.trust.clone();
         next.approve(module, name, discovered)?;
-        self.trust_store.save(&next)?;
-        *trust = next;
-        Ok(())
+        self.commit_trust(&base, next)
     }
 
-    /// 目的：把当前候选摘要记为已拒绝并落盘（落盘失败不改内存状态）。
     fn reject_current(&self, module: &str, name: &str, digest: &str) -> Result<(), String> {
-        let mut trust = self.trust.lock().expect("锁");
-        let mut next = trust.clone();
+        let expected = self.snapshot()?.version;
+        let base = self.preflight_write(expected)?;
+        let mut next = base.trust.clone();
         next.reject(module, name, digest);
-        self.trust_store.save(&next)?;
-        *trust = next;
-        Ok(())
+        self.commit_trust(&base, next)
     }
 
     /// 目的：在运行锁之外按当前状态重新判定一个待确认操作（问卡前 / 问卡后都用，过期候选不写回）。
@@ -373,12 +470,14 @@ impl ResidentsService {
         }
         let discovered = run.operations.clone();
         let adapter = run.adapter.clone();
-        let approval = self
-            .trust
-            .lock()
-            .expect("锁")
-            .approval(module, name)
-            .cloned();
+        let trust_snapshot = self.snapshot()?;
+        if let Some(error) = &trust_snapshot.error {
+            return Ok(Current::FinishedErr(format!(
+                "常驻服务信任文件错误：{}（调用已冻结，修复并刷新后重试）",
+                error
+            )));
+        }
+        let approval = trust_snapshot.trust.approval(module, name).cloned();
         match judge(approval.as_ref(), &discovered, op)? {
             OpVerdict::Allowed => Ok(Current::Allowed),
             OpVerdict::Denied { affected: false } => Ok(Current::FinishedErr(format!(
@@ -436,9 +535,8 @@ impl ResidentsService {
         let discovered = run.operations.clone();
         let adapter = run.adapter.clone();
         let approval = self
+            .current_snapshot()
             .trust
-            .lock()
-            .expect("锁")
             .approval(module, name)
             .cloned();
         let verdict = match judge(approval.as_ref(), &discovered, op) {
@@ -515,6 +613,14 @@ impl ResidentsService {
 }
 
 impl ResidentOps for ResidentsService {
+    fn residents_version(&self) -> u64 {
+        self.current_snapshot().version
+    }
+
+    fn residents_error(&self) -> Option<String> {
+        self.current_snapshot().error.clone()
+    }
+
     fn services(&self) -> Result<Vec<ServiceView>, String> {
         let roster = self.modules.roster();
         let mut out = Vec::new();
@@ -537,9 +643,8 @@ impl ResidentOps for ResidentsService {
                 let live = self.refresh_live(&k);
                 let declared = declared_ops(decl);
                 let approval = self
+                    .current_snapshot()
                     .trust
-                    .lock()
-                    .expect("锁")
                     .approval(&m.manifest.id, name)
                     .cloned();
                 let (state, _) = self.state_for(&m.manifest.id, name, live.is_some());
@@ -699,6 +804,7 @@ impl ResidentOps for ResidentsService {
                 fence,
                 fenced: !declared_full,
                 refresh_problem: None,
+                config_fingerprint: None,
             };
             let _ = self.release_instance(&run);
             return Err(format!("服务 {} 交回的操作清单非法：{}", k, e));
@@ -715,6 +821,7 @@ impl ResidentOps for ResidentsService {
                 fence,
                 fenced: !declared_full,
                 refresh_problem: None,
+                config_fingerprint: None,
             },
         );
         // 这里只发现并记下当前清单；基线的建立 / 更新必须由用户显式确认（approve），开机拉起也不例外。
@@ -884,9 +991,8 @@ impl ResidentOps for ResidentsService {
         let (state, _) = self.state_for(module, name, live.is_some());
         let reason = self.reason_for(decl);
         let approval = self
+            .current_snapshot()
             .trust
-            .lock()
-            .expect("锁")
             .approval(module, name)
             .cloned();
         let declared = declared_ops(decl);
@@ -936,9 +1042,15 @@ impl ResidentOps for ResidentsService {
         })
     }
 
-    fn approve_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+    fn approve_operations(
+        &self,
+        expected_version: u64,
+        module: &str,
+        name: &str,
+    ) -> Result<ServiceDetail, String> {
+        let base = self.preflight_write(expected_version)?;
         let k = key(module, name);
-        {
+        let discovered = {
             let mut running = self.running.lock().expect("锁");
             let Some(run) = running.get_mut(&k) else {
                 return Err(format!("服务 {} 未运行：先启动并发现操作定义，再确认", k));
@@ -952,15 +1064,23 @@ impl ResidentOps for ResidentsService {
             }
             let discovered = run.operations.clone();
             validate_unique(&discovered)?;
-            // 持运行锁写基线：确认的正是此刻发现的那一份，期间不会有别的刷新混进来。
-            self.approve_current(module, name, &discovered)?;
-        }
+            discovered
+        };
+        let mut next = base.trust.clone();
+        next.approve(module, name, &discovered)?;
+        self.commit_trust(&base, next)?;
         self.service_detail(module, name)
     }
 
-    fn keep_old_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+    fn keep_old_operations(
+        &self,
+        expected_version: u64,
+        module: &str,
+        name: &str,
+    ) -> Result<ServiceDetail, String> {
+        let base = self.preflight_write(expected_version)?;
         let k = key(module, name);
-        {
+        let digest = {
             let mut running = self.running.lock().expect("锁");
             let Some(run) = running.get_mut(&k) else {
                 return Err(format!("服务 {} 未运行：没有待确认的操作定义", k));
@@ -973,19 +1093,19 @@ impl ResidentOps for ResidentsService {
                 ));
             }
             let discovered = run.operations.clone();
-            let digest = candidate_digest(&discovered)?;
-            self.reject_current(module, name, &digest)?;
-        }
+            candidate_digest(&discovered)?
+        };
+        let mut next = base.trust.clone();
+        next.reject(module, name, &digest);
+        self.commit_trust(&base, next)?;
         self.service_detail(module, name)
     }
 
-    fn forget_module(&self, module: &str) -> Result<(), String> {
-        let mut trust = self.trust.lock().expect("锁");
-        let mut next = trust.clone();
+    fn forget_module(&self, expected_version: u64, module: &str) -> Result<(), String> {
+        let base = self.preflight_write(expected_version)?;
+        let mut next = base.trust.clone();
         next.forget_module(module);
-        self.trust_store.save(&next)?;
-        *trust = next;
-        Ok(())
+        self.commit_trust(&base, next)
     }
 
     fn connections(
@@ -996,17 +1116,23 @@ impl ResidentOps for ResidentsService {
 
     fn upsert_connection(
         &self,
+        expected_version: u64,
         draft: crate::units::business::residents::api::ConnectionDraft,
     ) -> Result<(), String> {
-        self.connection_upsert(draft)
+        self.connection_upsert(expected_version, draft)
     }
 
-    fn remove_connection(&self, id: &str) -> Result<bool, String> {
-        self.connection_remove(id)
+    fn remove_connection(&self, expected_version: u64, id: &str) -> Result<bool, String> {
+        self.connection_remove(expected_version, id)
     }
 
-    fn set_connection_enabled(&self, id: &str, enabled: bool) -> Result<(), String> {
-        self.connection_set_enabled(id, enabled)
+    fn set_connection_enabled(
+        &self,
+        expected_version: u64,
+        id: &str,
+        enabled: bool,
+    ) -> Result<(), String> {
+        self.connection_set_enabled(expected_version, id, enabled)
     }
 
     fn connection_start(&self, id: &str, lease: &str) -> Result<Vec<Operation>, String> {
@@ -1036,19 +1162,21 @@ impl ResidentOps for ResidentsService {
 
     fn connection_approve_operations(
         &self,
+        expected_version: u64,
         id: &str,
     ) -> Result<crate::units::business::residents::api::ConnectionDetail, String> {
-        self.connection_approve_impl(id)
+        self.connection_approve_impl(expected_version, id)
     }
 
     fn connection_keep_old_operations(
         &self,
+        expected_version: u64,
         id: &str,
     ) -> Result<crate::units::business::residents::api::ConnectionDetail, String> {
-        self.connection_keep_old_impl(id)
+        self.connection_keep_old_impl(expected_version, id)
     }
 
-    fn forget_connection(&self, id: &str) -> Result<(), String> {
-        self.forget_connection_trust(id)
+    fn forget_connection(&self, expected_version: u64, id: &str) -> Result<(), String> {
+        self.forget_connection_trust(expected_version, id)
     }
 }

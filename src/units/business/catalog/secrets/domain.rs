@@ -57,6 +57,8 @@ pub enum SecretStatus {
     Locked,
     /// 目的：已解锁，值在内存里。
     Unlocked,
+    /// 目的：磁盘 vault 在内存缓存之外被修改 / 删除 / 替换；旧缓存已失效，必须显式重新加载或解锁。
+    Stale,
 }
 
 /// 目的：存储与解锁的稳定错误分类；用户文案由 service 渲染。
@@ -76,4 +78,8 @@ pub enum VaultError {
     Io(String),
     /// 目的：加密原语失败。
     Crypto,
+    /// 目的：磁盘 vault 已与内存缓存不一致，拒绝用旧信封覆盖。
+    Stale,
+    /// 目的：显式重新加载时 vault 文件不存在。
+    Missing,
 }

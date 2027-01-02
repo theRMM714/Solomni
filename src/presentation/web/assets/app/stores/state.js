@@ -33,6 +33,11 @@ export function createState() {
     registryError: null,
     modulesVersion: null,
     modulesError: null,
+    vault: null,
+    residentsVersion: null,
+    residentsError: null,
+    vaultVersion: null,
+    vaultError: null,
     settings: { ...DEFAULT_SETTINGS },
     admission: null,
     fence: null,
@@ -60,7 +65,8 @@ export function createModulesWatch(state, onListenerError) {
   let print = '';
   const fingerprint = () => JSON.stringify([
     state.modules, state.pending, state.rejected, state.modulesVersion, state.modulesError,
-    state.services, state.mcp_connections,
+    state.services, state.mcp_connections, state.residentsVersion, state.residentsError,
+    state.vault, state.vaultVersion, state.vaultError,
   ]);
   return {
     on(fn) {
@@ -198,6 +204,8 @@ export function projectSnapshot(state, s, opts) {
     state.workspaceVersion = null;
     state.registryVersion = null;
     state.modulesVersion = null;
+    state.residentsVersion = null;
+    state.vaultVersion = null;
   }
   const skipDomain = !!o.skipDomain;
   const skipSessions = !!o.skipSessions;
@@ -206,6 +214,8 @@ export function projectSnapshot(state, s, opts) {
   const acceptWorkspace = accept(s.workspace_version, state.workspaceVersion);
   const acceptRegistry = accept(s.registry_version, state.registryVersion);
   const acceptModules = accept(s.modules_version, state.modulesVersion);
+  const acceptResidents = accept(s.residents_version, state.residentsVersion);
+  const acceptVault = !skipDomain && (bootChanged || !Number.isInteger(s.vault_version) || !Number.isInteger(state.vaultVersion) || s.vault_version >= state.vaultVersion);
   if (acceptWorkspace) {
     state.workspaces = s.workspaces || [];
     state.workspaceVersion = Number.isInteger(s.workspace_version) ? s.workspace_version : null;
@@ -228,12 +238,20 @@ export function projectSnapshot(state, s, opts) {
     state.rejected = s.rejected || [];
     state.modulesVersion = Number.isInteger(s.modules_version) ? s.modules_version : null;
     state.modulesError = text(s.modules_error);
+  }
+  if (acceptResidents) {
     state.services = s.services || [];
     state.mcp_connections = s.mcp_connections || [];
+    state.residentsVersion = Number.isInteger(s.residents_version) ? s.residents_version : null;
+    state.residentsError = text(s.residents_error);
   }
   if (!skipDomain) {
-    if (s.vault !== undefined) state.vault = s.vault;
     state.admission = s.admission || null;
+  }
+  if (acceptVault) {
+    if (s.vault !== undefined) state.vault = s.vault;
+    if (Number.isInteger(s.vault_version)) state.vaultVersion = s.vault_version;
+    if (Object.prototype.hasOwnProperty.call(s, 'vault_error')) state.vaultError = text(s.vault_error);
   }
   const historyStale = !skipSessions && !o.forceHistory && !bootChanged
     && Number.isInteger(s.history_version) && Number.isInteger(state.historyVersion)
@@ -272,7 +290,7 @@ export function projectSnapshot(state, s, opts) {
 /** 目的：把非会话域轻量读取按各域版本合并进状态；低版本区段不回退，高版本区段才覆盖，错误态与版本同快照更新。
  * 返回本次实际变化的分区，供外壳决定重画哪些区域。 */
 export function projectDomainState(state, s) {
-  const changed = { workspace: false, registry: false, modules: false, services: false, errors: false, admission: false };
+  const changed = { workspace: false, registry: false, modules: false, services: false, errors: false, admission: false, vault: false };
   const num = (v) => (Number.isInteger(v) ? v : null);
   const text = (v) => (typeof v === 'string' && v ? v : null);
   if (Number.isInteger(s.workspace_version)) {
@@ -327,10 +345,29 @@ export function projectDomainState(state, s) {
     const next = s.admission || null;
     if (!sameJson(state.admission, next)) { state.admission = next; changed.admission = true; }
   }
-  for (const key of ['services', 'mcp_connections']) {
-    if (Array.isArray(s[key]) && !sameJson(state[key], s[key])) { state[key] = s[key]; changed.services = true; }
+  if (Number.isInteger(s.residents_version)) {
+    const cur = num(state.residentsVersion);
+    if (cur === null || s.residents_version > cur || s.residents_version === cur) {
+      if (cur === null || s.residents_version > cur) { changed.services = true; }
+      state.residentsVersion = s.residents_version;
+      if (Object.prototype.hasOwnProperty.call(s, 'residents_error')) {
+        const next = text(s.residents_error);
+        if (state.residentsError !== next) { state.residentsError = next; changed.errors = true; }
+      }
+      for (const key of ['services', 'mcp_connections']) {
+        if (Array.isArray(s[key]) && !sameJson(state[key], s[key])) { state[key] = s[key]; changed.services = true; }
+      }
+    }
   }
-  if (Object.prototype.hasOwnProperty.call(s, 'vault') && state.vault !== s.vault) { state.vault = s.vault; changed.services = true; }
+  if (Number.isInteger(s.vault_version)) {
+    const cur = num(state.vaultVersion);
+    if (cur === null || s.vault_version >= cur) {
+      if (cur === null || s.vault_version > cur) changed.vault = true;
+      state.vaultVersion = s.vault_version;
+      if (Object.prototype.hasOwnProperty.call(s, 'vault')) { state.vault = s.vault; changed.vault = true; }
+      if (Object.prototype.hasOwnProperty.call(s, 'vault_error')) { const next = text(s.vault_error); if (state.vaultError !== next) { state.vaultError = next; changed.vault = true; } }
+    }
+  }
   return changed;
 }
 

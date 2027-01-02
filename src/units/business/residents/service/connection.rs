@@ -12,8 +12,7 @@ use crate::kernel::api::types::AskOutcome;
 use crate::kernel::ports::{AskUser, ask_user};
 use crate::units::business::catalog::secrets::api::{SecretOwner, SecretStatus};
 use crate::units::business::residents::api::{
-    ConnectionDetail, ConnectionDraft, ConnectionView, Operation, Receipt, ResidentOps,
-    ServiceState,
+    ConnectionDetail, ConnectionDraft, ConnectionView, Operation, Receipt, ServiceState,
 };
 use crate::units::business::residents::domain::connection::{
     ConnectionAuth, ConnectionConfig, ConnectionTransport, validate_api_key, validate_id,
@@ -25,6 +24,10 @@ use crate::units::business::residents::domain::trust::{
     OPT_ACCEPT, OPT_KEEP_OLD, approval_state, connection_ask, judge,
 };
 use crate::units::business::residents::ports::ConnectionLaunchSpec;
+
+fn config_fingerprint(cfg: &ConnectionConfig) -> String {
+    serde_json::to_string(cfg).unwrap_or_default()
+}
 
 fn parse_transport(raw: &str) -> Result<ConnectionTransport, String> {
     match raw.trim() {
@@ -52,12 +55,20 @@ fn parse_auth(raw: &str) -> Result<ConnectionAuth, String> {
 impl ResidentsService {
     /// 目的：取一份连接配置（不存在 = 如实报错）。
     fn connection_config(&self, id: &str) -> Result<ConnectionConfig, String> {
-        self.connection_book
-            .lock()
-            .expect("锁")
+        self.snapshot()?
+            .book
             .get(id)
             .cloned()
             .ok_or_else(|| format!("无此 MCP 连接：{}", id))
+    }
+
+    fn connection_definition_changed(&self, id: &str, cfg: &ConnectionConfig) -> bool {
+        let fp = config_fingerprint(cfg);
+        self.running_connections
+            .lock()
+            .expect("锁")
+            .get(id)
+            .is_some_and(|run| run.config_fingerprint.as_deref() != Some(fp.as_str()))
     }
 
     fn connection_target(cfg: &ConnectionConfig) -> String {
@@ -115,15 +126,19 @@ impl ResidentsService {
     ) -> Result<ConnectionView, String> {
         let live = self.refresh_connection_live(id);
         let (state, reason) = self.connection_state(id, cfg, live.is_some());
+        let definition_changed = self.connection_definition_changed(id, cfg);
         let reason = if reason.is_empty() {
-            self.connection_reason()
+            if definition_changed {
+                "连接定义已变更：请显式重启连接以应用；当前运行实例仍按启动时定义".to_string()
+            } else {
+                self.connection_reason()
+            }
         } else {
             reason
         };
         let approval = self
+            .current_snapshot()
             .trust
-            .lock()
-            .expect("锁")
             .connection_approval(id)
             .cloned();
         let operations = approval
@@ -142,6 +157,7 @@ impl ResidentsService {
         )?;
         Ok(ConnectionView {
             id: id.to_string(),
+            definition_changed,
             transport: cfg.transport.as_str().to_string(),
             target: Self::connection_target(cfg),
             enabled: cfg.enabled,
@@ -162,15 +178,19 @@ impl ResidentsService {
         let cfg = self.connection_config(id)?;
         let live = self.refresh_connection_live(id);
         let (state, reason) = self.connection_state(id, &cfg, live.is_some());
+        let definition_changed = self.connection_definition_changed(id, &cfg);
         let reason = if reason.is_empty() {
-            self.connection_reason()
+            if definition_changed {
+                "连接定义已变更：请显式重启连接以应用；当前运行实例仍按启动时定义".to_string()
+            } else {
+                self.connection_reason()
+            }
         } else {
             reason
         };
         let approval = self
+            .current_snapshot()
             .trust
-            .lock()
-            .expect("锁")
             .connection_approval(id)
             .cloned();
         let approved: Vec<_> = approval
@@ -204,6 +224,7 @@ impl ResidentsService {
             .unwrap_or_default();
         Ok(ConnectionDetail {
             id: id.to_string(),
+            definition_changed,
             transport: cfg.transport.as_str().to_string(),
             target: Self::connection_target(&cfg),
             enabled: cfg.enabled,
@@ -223,26 +244,62 @@ impl ResidentsService {
         })
     }
 
-    fn approve_connection_current(&self, id: &str, discovered: &[Operation]) -> Result<(), String> {
-        let mut trust = self.trust.lock().expect("锁");
-        let mut next = trust.clone();
+    fn approve_connection_current(
+        &self,
+        base: &super::ResidentsSnapshot,
+        id: &str,
+        discovered: &[Operation],
+    ) -> Result<(), String> {
+        let mut next = base.trust.clone();
         next.approve_connection(id, discovered)?;
-        self.trust_store.save(&next)?;
-        *trust = next;
-        Ok(())
+        self.commit_trust(base, next)
     }
 
-    fn reject_connection_current(&self, id: &str, digest: &str) -> Result<(), String> {
-        let mut trust = self.trust.lock().expect("锁");
-        let mut next = trust.clone();
+    fn reject_connection_current(
+        &self,
+        base: &super::ResidentsSnapshot,
+        id: &str,
+        digest: &str,
+    ) -> Result<(), String> {
+        let mut next = base.trust.clone();
         next.reject_connection(id, digest);
-        self.trust_store.save(&next)?;
-        *trust = next;
-        Ok(())
+        self.commit_trust(base, next)
+    }
+
+    fn approve_connection_on_current(
+        &self,
+        id: &str,
+        discovered: &[Operation],
+    ) -> Result<(), String> {
+        let expected = self.snapshot()?.version;
+        let base = self.preflight_write(expected)?;
+        self.approve_connection_current(&base, id, discovered)
+    }
+
+    fn reject_connection_on_current(&self, id: &str, digest: &str) -> Result<(), String> {
+        let expected = self.snapshot()?.version;
+        let base = self.preflight_write(expected)?;
+        self.reject_connection_current(&base, id, digest)
     }
 
     /// 目的：在连接运行锁之外按当前状态重新判定一个待确认工具（问卡前 / 问卡后共用，过期候选不写回）。
     fn current_connection_candidate(&self, id: &str, tool: &str) -> Result<Current, String> {
+        let definition = self.snapshot()?;
+        if let Some(error) = &definition.error {
+            return Ok(Current::FinishedErr(format!(
+                "MCP 连接定义错误：{}（调用已冻结，修复并刷新后重试）",
+                error
+            )));
+        }
+        let Some(cfg) = definition.book.get(id) else {
+            return Ok(Current::FinishedErr(format!("无此 MCP 连接：{}", id)));
+        };
+        if self.connection_definition_changed(id, cfg) {
+            return Ok(Current::FinishedErr(format!(
+                "MCP 连接 {} 的定义已变更：请先显式重启连接后再调用 / 确认",
+                id
+            )));
+        }
         let mut running = self.running_connections.lock().expect("锁");
         let Some(run) = running.get_mut(id) else {
             return Ok(Current::FinishedErr(format!(
@@ -258,12 +315,7 @@ impl ResidentsService {
             )));
         }
         let discovered = run.operations.clone();
-        let approval = self
-            .trust
-            .lock()
-            .expect("锁")
-            .connection_approval(id)
-            .cloned();
+        let approval = definition.trust.connection_approval(id).cloned();
         match judge(approval.as_ref(), &discovered, tool)? {
             crate::units::business::residents::domain::trust::OpVerdict::Allowed => {
                 Ok(Current::Allowed)
@@ -304,6 +356,24 @@ impl ResidentsService {
         args: &serde_json::Value,
         ask_available: bool,
     ) -> CallStep {
+        let definition = match self.snapshot() {
+            Ok(s) => s,
+            Err(e) => return CallStep::Finished(Err(e)),
+        };
+        if let Some(error) = &definition.error {
+            return CallStep::Finished(Err(format!(
+                "MCP 连接定义错误：{}（调用已冻结，修复并刷新后重试）",
+                error
+            )));
+        }
+        if let Some(cfg) = definition.book.get(id)
+            && self.connection_definition_changed(id, cfg)
+        {
+            return CallStep::Finished(Err(format!(
+                "MCP 连接 {} 的定义已变更：请先显式重启连接后再调用",
+                id
+            )));
+        }
         let mut running = self.running_connections.lock().expect("锁");
         let Some(run) = running.get_mut(id) else {
             let last = self.failed_connections.lock().expect("锁").get(id).cloned();
@@ -321,12 +391,7 @@ impl ResidentsService {
             )));
         }
         let discovered = run.operations.clone();
-        let approval = self
-            .trust
-            .lock()
-            .expect("锁")
-            .connection_approval(id)
-            .cloned();
+        let approval = definition.trust.connection_approval(id).cloned();
         let verdict = match judge(approval.as_ref(), &discovered, tool) {
             Ok(v) => v,
             Err(e) => {
@@ -400,7 +465,7 @@ impl ResidentsService {
     }
 
     pub(super) fn connection_list(&self) -> Result<Vec<ConnectionView>, String> {
-        let book = self.connection_book.lock().expect("锁").clone();
+        let book = self.snapshot()?.book.clone();
         let mut out = Vec::new();
         for (id, cfg) in &book {
             out.push(self.connection_view_of(id, cfg)?);
@@ -408,21 +473,24 @@ impl ResidentsService {
         Ok(out)
     }
 
-    pub(super) fn connection_upsert(&self, draft: ConnectionDraft) -> Result<(), String> {
+    pub(super) fn connection_upsert(
+        &self,
+        expected_version: u64,
+        draft: ConnectionDraft,
+    ) -> Result<(), String> {
+        let base = self.preflight_write(expected_version)?;
         let id = draft.id.trim().to_string();
         validate_id(&id)?;
         let transport = parse_transport(&draft.transport)?;
         let auth = parse_auth(&draft.auth)?;
-        if self
-            .modules
-            .roster()
-            .modules
-            .iter()
-            .any(|m| m.manifest.id == id)
-        {
+        let modules = self.modules.state_view();
+        if let Some(error) = &modules.error {
+            return Err(format!("模块清单错误，无法校验 MCP 连接定义：{error}"));
+        }
+        if modules.roster.modules.iter().any(|m| m.manifest.id == id) {
             return Err(format!("连接 id {} 已被模块占用：换一个连接 id", id));
         }
-        let existing = self.connection_book.lock().expect("锁").get(&id).cloned();
+        let existing = base.book.get(&id).cloned();
         let enabled = draft
             .enabled
             .unwrap_or_else(|| existing.as_ref().map(|c| c.enabled).unwrap_or(true));
@@ -456,24 +524,28 @@ impl ResidentsService {
             self.secrets
                 .set(&SecretOwner::Connection(id.clone()), "api_key", &key)?;
         }
-        let mut next = self.connection_book.lock().expect("锁").clone();
+        let mut next = base.book.clone();
         next.insert(id.clone(), config);
         if let Some(store) = &self.connection_store {
             store.save(&next)?;
         }
-        *self.connection_book.lock().expect("锁") = next;
-        // 配置变了：正在运行的旧实例按旧配置连接，停掉让下一次 start 用新配置。
-        let _ = self.connection_stop_inner(&id);
+        self.publish_write(&base, base.trust.clone(), next, base.module_version);
         Ok(())
     }
 
-    pub(super) fn connection_remove(&self, id: &str) -> Result<bool, String> {
-        if !self.connection_book.lock().expect("锁").contains_key(id) {
+    pub(super) fn connection_remove(
+        &self,
+        expected_version: u64,
+        id: &str,
+    ) -> Result<bool, String> {
+        let base = self.preflight_write(expected_version)?;
+        if !base.book.contains_key(id) {
             return Ok(false);
         }
         if self.secrets.status() != SecretStatus::Unlocked {
             return Err(
-                "密钥 vault 已锁定：先解锁再删除 MCP 连接（避免留下无法清理的密钥）".to_string(),
+                "密钥 vault 已锁定 / 失效：先显式解除再删除 MCP 连接（避免留下无法清理的密钥）"
+                    .to_string(),
             );
         }
         if let Some(refs) = &self.connection_refs {
@@ -487,22 +559,30 @@ impl ResidentsService {
             }
         }
         let stopped = self.connection_stop_inner(id);
-        let mut next = self.connection_book.lock().expect("锁").clone();
+        let mut next = base.book.clone();
         next.remove(id);
+        let mut next_trust = base.trust.clone();
+        next_trust.forget_connection(id);
         if let Some(store) = &self.connection_store {
             store.save(&next)?;
         }
-        *self.connection_book.lock().expect("锁") = next;
+        self.trust_store.save(&next_trust)?;
+        self.publish_write(&base, next_trust, next, base.module_version);
         self.failed_connections.lock().expect("锁").remove(id);
-        self.forget_connection(id)?;
         let cleared = self.secrets.clear_connection_key(id);
         stopped?;
         cleared?;
         Ok(true)
     }
 
-    pub(super) fn connection_set_enabled(&self, id: &str, enabled: bool) -> Result<(), String> {
-        let mut next = self.connection_book.lock().expect("锁").clone();
+    pub(super) fn connection_set_enabled(
+        &self,
+        expected_version: u64,
+        id: &str,
+        enabled: bool,
+    ) -> Result<(), String> {
+        let base = self.preflight_write(expected_version)?;
+        let mut next = base.book.clone();
         let cfg = next
             .get_mut(id)
             .ok_or_else(|| format!("无此 MCP 连接：{}", id))?;
@@ -510,7 +590,7 @@ impl ResidentsService {
         if let Some(store) = &self.connection_store {
             store.save(&next)?;
         }
-        *self.connection_book.lock().expect("锁") = next;
+        self.publish_write(&base, base.trust.clone(), next, base.module_version);
         if !enabled {
             self.connection_stop_inner(id)?;
         }
@@ -522,20 +602,33 @@ impl ResidentsService {
         id: &str,
         lease: &str,
     ) -> Result<Vec<Operation>, String> {
-        let cfg = self.connection_config(id)?;
+        let snapshot = self.snapshot()?;
+        if let Some(error) = &snapshot.error {
+            return Err(format!("MCP 连接定义错误：{}（修复并刷新后重试）", error));
+        }
+        let cfg = snapshot
+            .book
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("无此 MCP 连接：{}", id))?;
         if !cfg.enabled {
             return Err(format!("MCP 连接 {} 未启用：先启用再启动", id));
         }
+        let fp = config_fingerprint(&cfg);
         let adapter = self
             .connection_adapter
             .as_ref()
             .ok_or_else(|| "未配置 MCP 连接适配器".to_string())?;
         {
             let running = self.running_connections.lock().expect("锁");
-            if let Some(run) = running.get(id) {
+            if let Some(run) = running.get(id)
+                && run.config_fingerprint.as_deref() == Some(fp.as_str())
+            {
                 return Ok(run.operations.clone());
             }
         }
+        // 显式 start / 重连才允许替换旧定义实例；外部定义变化本身不会走到这里。
+        self.connection_stop_inner(id)?;
         let api_key = if cfg.auth == ConnectionAuth::None {
             None
         } else {
@@ -588,6 +681,7 @@ impl ResidentsService {
                 fence,
                 fenced: false,
                 refresh_problem: None,
+                config_fingerprint: Some(fp),
             },
         );
         Ok(operations)
@@ -604,7 +698,7 @@ impl ResidentsService {
     }
 
     pub(super) fn connection_stop_impl(&self, id: &str) -> Result<(), String> {
-        if !self.connection_book.lock().expect("锁").contains_key(id) {
+        if !self.snapshot()?.book.contains_key(id) {
             return Err(format!("无此 MCP 连接：{}", id));
         }
         self.connection_stop_inner(id)
@@ -617,9 +711,26 @@ impl ResidentsService {
         args: &serde_json::Value,
         ask: Option<&dyn AskUser>,
     ) -> Result<Receipt, String> {
-        let cfg = self.connection_config(id)?;
+        let snapshot = self.snapshot()?;
+        if let Some(error) = &snapshot.error {
+            return Err(format!(
+                "MCP 连接定义错误：{}（调用已冻结，修复并刷新后重试）",
+                error
+            ));
+        }
+        let cfg = snapshot
+            .book
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("无此 MCP 连接：{}", id))?;
         if !cfg.enabled {
             return Err(format!("MCP 连接 {} 不可用：已停用（需先启用）", id));
+        }
+        if self.connection_definition_changed(id, &cfg) {
+            return Err(format!(
+                "MCP 连接 {} 的定义已变更：请显式重启连接后再调用",
+                id
+            ));
         }
         loop {
             match self.try_connection_call_once(id, tool, args, ask.is_some()) {
@@ -656,7 +767,7 @@ impl ResidentsService {
                         AskOutcome::Chosen(chosen) if chosen == OPT_ACCEPT => {
                             match self.current_connection_candidate(id, tool) {
                                 Ok(Current::Candidate(c)) if c.digest == shown => {
-                                    self.approve_connection_current(id, &c.discovered)?;
+                                    self.approve_connection_on_current(id, &c.discovered)?;
                                     continue;
                                 }
                                 Ok(Current::Allowed) => continue,
@@ -668,7 +779,7 @@ impl ResidentsService {
                         AskOutcome::Chosen(chosen) if chosen == OPT_KEEP_OLD => {
                             match self.current_connection_candidate(id, tool) {
                                 Ok(Current::Candidate(c)) if c.digest == shown => {
-                                    self.reject_connection_current(id, &c.digest)?;
+                                    self.reject_connection_on_current(id, &c.digest)?;
                                     return Err(format!(
                                         "MCP 连接 {} 的工具 {} 当前不可用：已按你的选择保留旧清单（当前工具定义未获准）",
                                         id, tool
@@ -696,8 +807,13 @@ impl ResidentsService {
         self.connection_detail_of(id)
     }
 
-    pub(super) fn connection_approve_impl(&self, id: &str) -> Result<ConnectionDetail, String> {
-        {
+    pub(super) fn connection_approve_impl(
+        &self,
+        expected_version: u64,
+        id: &str,
+    ) -> Result<ConnectionDetail, String> {
+        let base = self.preflight_write(expected_version)?;
+        let discovered = {
             let mut running = self.running_connections.lock().expect("锁");
             let Some(run) = running.get_mut(id) else {
                 return Err(format!(
@@ -714,13 +830,19 @@ impl ResidentsService {
             }
             let discovered = run.operations.clone();
             validate_unique(&discovered)?;
-            self.approve_connection_current(id, &discovered)?;
-        }
+            discovered
+        };
+        self.approve_connection_current(&base, id, &discovered)?;
         self.connection_detail_of(id)
     }
 
-    pub(super) fn connection_keep_old_impl(&self, id: &str) -> Result<ConnectionDetail, String> {
-        {
+    pub(super) fn connection_keep_old_impl(
+        &self,
+        expected_version: u64,
+        id: &str,
+    ) -> Result<ConnectionDetail, String> {
+        let base = self.preflight_write(expected_version)?;
+        let digest = {
             let mut running = self.running_connections.lock().expect("锁");
             let Some(run) = running.get_mut(id) else {
                 return Err(format!("MCP 连接 {} 未运行：没有待确认的工具定义", id));
@@ -733,26 +855,28 @@ impl ResidentsService {
                 ));
             }
             let discovered = run.operations.clone();
-            let digest = candidate_digest(&discovered)?;
-            self.reject_connection_current(id, &digest)?;
-        }
+            candidate_digest(&discovered)?
+        };
+        self.reject_connection_current(&base, id, &digest)?;
         self.connection_detail_of(id)
     }
 
-    pub(super) fn forget_connection_trust(&self, id: &str) -> Result<(), String> {
-        let mut trust = self.trust.lock().expect("锁");
-        let mut next = trust.clone();
+    #[allow(dead_code)]
+    pub(super) fn forget_connection_trust(
+        &self,
+        expected_version: u64,
+        id: &str,
+    ) -> Result<(), String> {
+        let base = self.preflight_write(expected_version)?;
+        let mut next = base.trust.clone();
         next.forget_connection(id);
-        self.trust_store.save(&next)?;
-        *trust = next;
-        Ok(())
+        self.commit_trust(&base, next)
     }
 
     pub(super) fn start_enabled_connections(&self) -> Vec<String> {
         let ids: Vec<String> = self
-            .connection_book
-            .lock()
-            .expect("锁")
+            .current_snapshot()
+            .book
             .iter()
             .filter(|(_, cfg)| cfg.enabled)
             .map(|(id, _)| id.clone())

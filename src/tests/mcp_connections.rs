@@ -122,11 +122,10 @@ pub(crate) fn connection_config_round_trips_and_key_never_lands_in_yaml() {
     let refs = Arc::new(FakeRefs::new());
     let (residents, secrets, root) = scratch_service("mcp-conn-registry", vec![], refs);
     residents
-        .upsert_connection(http_draft(
-            "remote",
-            "https://mcp.example/rpc",
-            "sk-very-secret",
-        ))
+        .upsert_connection(
+            residents.residents_version(),
+            http_draft("remote", "https://mcp.example/rpc", "sk-very-secret"),
+        )
         .expect("新建连接");
     let list = residents.connections().expect("连接清单");
     assert_eq!(list.len(), 1);
@@ -157,7 +156,9 @@ pub(crate) fn connection_config_round_trips_and_key_never_lands_in_yaml() {
     // 更新：api_key 留空保留原密钥，并改 url。
     let mut update = http_draft("remote", "https://mcp2.example/rpc", "");
     update.timeout_secs = Some(30);
-    residents.upsert_connection(update).expect("更新连接");
+    residents
+        .upsert_connection(residents.residents_version(), update)
+        .expect("更新连接");
     let list = residents.connections().expect("连接清单");
     assert_eq!(list[0].target, "https://mcp2.example/rpc");
     assert!(list[0].key_configured, "留空保留原密钥");
@@ -171,7 +172,10 @@ pub(crate) fn connection_config_round_trips_and_key_never_lands_in_yaml() {
     assert_eq!(reloaded["remote"].url, "https://mcp2.example/rpc");
     // 新连接带认证但没给密钥 = 拒绝，且不落配置。
     let err = residents
-        .upsert_connection(http_draft("nokey", "https://x.example/rpc", ""))
+        .upsert_connection(
+            residents.residents_version(),
+            http_draft("nokey", "https://x.example/rpc", ""),
+        )
         .expect_err("缺少 API key 要拒绝");
     assert!(err.contains("API key"), "{}", err);
     assert_eq!(residents.connections().expect("清单").len(), 1);
@@ -186,7 +190,9 @@ pub(crate) fn connection_view_and_detail_expose_non_secret_config_for_management
     draft.auth = "header".to_string();
     draft.header = "X-Api-Key".to_string();
     draft.timeout_secs = Some(45);
-    residents.upsert_connection(draft).expect("登记连接");
+    residents
+        .upsert_connection(residents.residents_version(), draft)
+        .expect("登记连接");
     let view = residents
         .connections()
         .expect("连接清单")
@@ -222,20 +228,35 @@ pub(crate) fn connection_validation_rejects_bad_shapes_and_module_id_collision()
     let refs = Arc::new(FakeRefs::new());
     let (residents, _, _) = scratch_service("mcp-conn-validation", vec![module_of("demo")], refs);
     let err = residents
-        .upsert_connection(http_draft("demo", "https://x.example/rpc", "k"))
+        .upsert_connection(
+            residents.residents_version(),
+            http_draft("demo", "https://x.example/rpc", "k"),
+        )
         .expect_err("id 不能和模块冲突");
     assert!(err.contains("模块占用"), "{}", err);
     let mut bad = http_draft("remote", "ftp://x", "k");
     bad.id = "a.b".to_string();
-    assert!(residents.upsert_connection(bad).is_err(), "id 不能含点");
+    assert!(
+        residents
+            .upsert_connection(residents.residents_version(), bad)
+            .is_err(),
+        "id 不能含点"
+    );
     let mut bad = http_draft("remote", "ftp://x.example/rpc", "k");
     assert!(
-        residents.upsert_connection(bad.clone()).is_err(),
+        residents
+            .upsert_connection(residents.residents_version(), bad.clone())
+            .is_err(),
         "url 方案不合法"
     );
     bad.url = "https://x.example/rpc".to_string();
     bad.transport = "grpc".to_string();
-    assert!(residents.upsert_connection(bad).is_err(), "未知 transport");
+    assert!(
+        residents
+            .upsert_connection(residents.residents_version(), bad)
+            .is_err(),
+        "未知 transport"
+    );
     let mut stdio = ConnectionDraft {
         id: "local".to_string(),
         transport: "stdio".to_string(),
@@ -244,13 +265,15 @@ pub(crate) fn connection_validation_rejects_bad_shapes_and_module_id_collision()
         ..Default::default()
     };
     residents
-        .upsert_connection(stdio.clone())
+        .upsert_connection(residents.residents_version(), stdio.clone())
         .expect("合法 stdio");
     stdio.id = "local2".to_string();
     stdio.auth = "bearer".to_string();
     stdio.api_key = "k".to_string();
     assert!(
-        residents.upsert_connection(stdio).is_err(),
+        residents
+            .upsert_connection(residents.residents_version(), stdio)
+            .is_err(),
         "stdio 不支持 header 鉴权"
     );
 }
@@ -260,15 +283,14 @@ pub(crate) fn referenced_connection_cannot_be_removed_and_remove_clears_key() {
     let refs = Arc::new(FakeRefs::new());
     let (residents, secrets, _) = scratch_service("mcp-conn-remove", vec![], refs.clone());
     residents
-        .upsert_connection(http_draft(
-            "remote",
-            "https://mcp.example/rpc",
-            "sk-remove-me",
-        ))
+        .upsert_connection(
+            residents.residents_version(),
+            http_draft("remote", "https://mcp.example/rpc", "sk-remove-me"),
+        )
         .expect("新建连接");
     refs.set("remote", &["助手", "reviewer"]);
     let err = residents
-        .remove_connection("remote")
+        .remove_connection(residents.residents_version(), "remote")
         .expect_err("被引用时拒绝删除");
     assert!(err.contains("助手") && err.contains("reviewer"), "{}", err);
     assert_eq!(residents.connections().expect("清单").len(), 1);
@@ -279,12 +301,16 @@ pub(crate) fn referenced_connection_cannot_be_removed_and_remove_clears_key() {
     refs.set("remote", &[]);
     assert!(
         residents
-            .remove_connection("remote")
+            .remove_connection(residents.residents_version(), "remote")
             .expect("引用清空后可删")
     );
     assert!(residents.connections().expect("清单").is_empty());
     assert_eq!(secrets.connection_key("remote").expect("读密钥"), None);
-    assert!(!residents.remove_connection("remote").expect("重复删除幂等"));
+    assert!(
+        !residents
+            .remove_connection(residents.residents_version(), "remote")
+            .expect("重复删除幂等")
+    );
 }
 
 #[test]
@@ -522,11 +548,10 @@ fn lifecycle_harness(
     let (residents, secrets) =
         service_with_adapter(vec![], store, refs, adapter).expect("装配连接登记处");
     residents
-        .upsert_connection(http_draft(
-            "remote",
-            "https://mcp.example/rpc",
-            "sk-live-key",
-        ))
+        .upsert_connection(
+            residents.residents_version(),
+            http_draft("remote", "https://mcp.example/rpc", "sk-live-key"),
+        )
         .expect("登记连接");
     (residents, conn, secrets)
 }
@@ -556,7 +581,7 @@ pub(crate) fn connection_start_requires_approval_then_allows_redacted_calls() {
     assert_eq!(detail.approval, ApprovalState::Unconfirmed);
     let _ = detail.to_json();
     let approved = residents
-        .connection_approve_operations("remote")
+        .connection_approve_operations(residents.residents_version(), "remote")
         .expect("确认基线");
     assert_eq!(approved.approval, ApprovalState::Confirmed);
     assert_eq!(approved.approved.len(), 1);
@@ -601,7 +626,7 @@ pub(crate) fn connection_change_asks_and_keeps_old_or_accepts_new_baseline() {
     let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-ask", vec![echo_op("旧")]);
     residents.connection_start("remote", "L1").expect("启动");
     residents
-        .connection_approve_operations("remote")
+        .connection_approve_operations(residents.residents_version(), "remote")
         .expect("首次确认");
     // 定义变更：用户选保留旧清单 -> 拒绝候选并落盘，同一候选不再弹卡。
     conn.set_ops(vec![echo_op("新")]);
@@ -636,7 +661,7 @@ pub(crate) fn connection_stale_ask_answer_is_not_written_back() {
     let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-stale", vec![echo_op("旧")]);
     residents.connection_start("remote", "L1").expect("启动");
     residents
-        .connection_approve_operations("remote")
+        .connection_approve_operations(residents.residents_version(), "remote")
         .expect("首次确认");
     conn.set_ops(vec![echo_op("候选一")]);
     let ask = ChangingAsk {
@@ -662,7 +687,7 @@ pub(crate) fn connection_refresh_failure_freezes_until_valid_refresh() {
     let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-refresh", vec![echo_op("旧")]);
     residents.connection_start("remote", "L1").expect("启动");
     residents
-        .connection_approve_operations("remote")
+        .connection_approve_operations(residents.residents_version(), "remote")
         .expect("确认");
     conn.fail_refresh_once();
     let err = residents
@@ -688,7 +713,7 @@ pub(crate) fn connection_crash_marks_failed_and_lease_reaps_running_and_failed()
     let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-reap", vec![echo_op("旧")]);
     residents.connection_start("remote", "L1").expect("启动");
     residents
-        .connection_approve_operations("remote")
+        .connection_approve_operations(residents.residents_version(), "remote")
         .expect("确认");
     conn.die();
     let _ = residents.connection_call("remote", "echo", &serde_json::json!({}), None);
@@ -721,7 +746,7 @@ pub(crate) fn connection_enable_disable_start_enabled_and_upsert_stop_running() 
     let (residents, conn, _) = lifecycle_harness("mcp-conn-lifecycle-toggle", vec![echo_op("旧")]);
     residents.connection_start("remote", "L1").expect("启动");
     residents
-        .set_connection_enabled("remote", false)
+        .set_connection_enabled(residents.residents_version(), "remote", false)
         .expect("停用");
     let view = residents.connections().expect("清单").pop().expect("一条");
     assert_eq!(view.state, ServiceState::Disabled);
@@ -730,7 +755,7 @@ pub(crate) fn connection_enable_disable_start_enabled_and_upsert_stop_running() 
         .expect_err("停用后不能启动");
     assert!(err.contains("未启用"), "{}", err);
     residents
-        .set_connection_enabled("remote", true)
+        .set_connection_enabled(residents.residents_version(), "remote", true)
         .expect("启用");
     let lines = residents.start_enabled();
     assert!(
@@ -751,13 +776,39 @@ pub(crate) fn connection_enable_disable_start_enabled_and_upsert_stop_running() 
         ServiceState::Stopped
     );
     residents.connection_start("remote", "L1").expect("再启动");
-    // 更新配置会停掉旧实例，下一次启动用新配置。
+    // 更新定义只发布新快照，不自动停/重启运行实例；视图标记待显式重启，旧实例的调用被拒。
+    let stops_before = conn.calls().iter().filter(|c| *c == "stop").count();
     let mut update = http_draft("remote", "https://mcp2.example/rpc", "");
     update.timeout_secs = Some(30);
-    residents.upsert_connection(update).expect("更新");
+    residents
+        .upsert_connection(residents.residents_version(), update)
+        .expect("更新");
     let view = residents.connections().expect("清单").pop().expect("一条");
-    assert_eq!(view.state, ServiceState::Stopped);
-    assert!(conn.calls().iter().filter(|c| *c == "stop").count() >= 2);
+    assert_eq!(
+        view.state,
+        ServiceState::Ready,
+        "外部/定义变化不得自动停服务实例"
+    );
+    assert!(view.definition_changed, "视图必须标记定义变化待应用");
+    assert_eq!(
+        conn.calls().iter().filter(|c| *c == "stop").count(),
+        stops_before
+    );
+    let err = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), None)
+        .expect_err("旧定义实例调用须拒绝");
+    assert!(err.contains("定义已变更"), "{}", err);
+    residents
+        .connection_start("remote", "L1")
+        .expect("显式重启应用新定义");
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert_eq!(view.state, ServiceState::Ready);
+    assert!(!view.definition_changed);
+    assert_eq!(view.timeout_secs, 30);
+    assert!(
+        conn.calls().iter().filter(|c| *c == "stop").count() > stops_before,
+        "显式重连替换旧实例"
+    );
 }
 
 #[test]
@@ -782,10 +833,10 @@ pub(crate) fn connection_start_failure_and_forget_connection_trust() {
         .connection_start("remote", "L1")
         .expect("恢复后启动");
     residents
-        .connection_approve_operations("remote")
+        .connection_approve_operations(residents.residents_version(), "remote")
         .expect("确认");
     residents
-        .forget_connection("remote")
+        .forget_connection(residents.residents_version(), "remote")
         .expect("清连接信任记录");
     let view = residents.connections().expect("清单").pop().expect("一条");
     assert!(view.operations.is_empty(), "清掉基线后暴露面为空");
@@ -825,7 +876,7 @@ pub(crate) fn connection_tools_enter_face_only_after_baseline_approval() {
         before.allowed
     );
     residents
-        .connection_approve_operations("remote")
+        .connection_approve_operations(residents.residents_version(), "remote")
         .expect("确认");
     let after = face_of(&ids);
     assert!(
@@ -849,4 +900,199 @@ pub(crate) fn connection_tools_enter_face_only_after_baseline_approval() {
     // 没有连接的 agent 看不到它。
     let none = face_of(&[]);
     assert!(none.allowed.is_empty(), "连接成员不进别人的面");
+}
+
+// ---------- S7：常驻服务信任 / MCP 连接定义快照化与外部修改安全性 ----------
+use crate::entry::assembly::home_docs;
+use crate::units::resource::home::api::{Doc, Home};
+
+type YamlHarness = (
+    Arc<dyn ResidentOps + Send + Sync>,
+    Arc<ScriptConn>,
+    Arc<dyn SecretOps + Send + Sync>,
+    Arc<dyn Home>,
+);
+
+fn yaml_residents_harness(name: &str, ops: Vec<Operation>) -> YamlHarness {
+    let conn = ScriptConn::new(ops);
+    let root = crate::tests::scratch(name);
+    let home: Arc<dyn Home> = home_docs(&root);
+    let modules = test_modules(Arc::new(VecSource(vec![])));
+    let secrets = crate::entry::assembly::secrets_with(
+        Arc::clone(&modules),
+        Arc::new(InMemorySecretStore::new()),
+    )
+    .expect("装密钥面");
+    let trust = yaml_service_trust_store(Arc::clone(&home));
+    let fence = Arc::new(RecordingFence::new());
+    let r = crate::entry::assembly::residents(vec![], modules, Arc::clone(&secrets), fence, trust)
+        .expect("装常驻服务");
+    let adapter: Arc<dyn ConnectionAdapter + Send + Sync> =
+        Arc::new(ScriptConnAdapter(Arc::clone(&conn)));
+    let refs = Arc::new(FakeRefs::new());
+    let r = r
+        .with_connections(yaml_connections_store(Arc::clone(&home)), adapter, refs)
+        .expect("装连接登记处");
+    let r = with_fast_residents_timing(r).expect("测试节拍");
+    let residents: Arc<dyn ResidentOps + Send + Sync> = Arc::new(r);
+    residents
+        .upsert_connection(
+            residents.residents_version(),
+            http_draft("remote", "https://mcp.example/rpc", "sk-live-key"),
+        )
+        .expect("登记连接");
+    (residents, conn, secrets, home)
+}
+
+fn wait_until(mut check: impl FnMut() -> bool) {
+    for _ in 0..150 {
+        if check() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("等待定义快照收敛超时");
+}
+
+#[test]
+pub(crate) fn external_connection_definition_change_converges_and_stale_write_conflicts() {
+    let (residents, _conn, _secrets, home) =
+        yaml_residents_harness("mcp-conn-external-valid", vec![echo_op("旧")]);
+    let old_version = residents.residents_version();
+    let before = home
+        .read(Doc::McpConnections)
+        .expect("读登记")
+        .expect("已有登记");
+    let edited = before.replace("https://mcp.example/rpc", "https://external.example/rpc");
+    assert_ne!(before, edited);
+    home.write(Doc::McpConnections, &edited)
+        .expect("外部写登记");
+    // 即使 watcher 尚未吸收，过期版本写也要先从权威盘面发布新快照再报冲突。
+    let err = residents
+        .set_connection_enabled(old_version, "remote", false)
+        .expect_err("旧版本写必须拒绝");
+    assert!(err.contains("[version_conflict]"), "{}", err);
+    assert!(residents.residents_version() > old_version);
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert_eq!(
+        view.target, "https://external.example/rpc",
+        "外部合法修改收敛到视图"
+    );
+    assert!(view.enabled, "冲突写不得覆盖外部修改");
+    let file = home
+        .read(Doc::McpConnections)
+        .expect("读登记")
+        .expect("仍在");
+    assert_eq!(file, edited);
+    // 外部再次合法修改：过期版本仍被权威盘面拒绝。
+    let v = residents.residents_version();
+    let next_version = v;
+    let edited2 = edited.replace(
+        "https://external.example/rpc",
+        "https://external2.example/rpc",
+    );
+    home.write(Doc::McpConnections, &edited2)
+        .expect("再次外部写");
+    let err = residents
+        .set_connection_enabled(next_version, "remote", false)
+        .expect_err("外部变化后旧版本必须冲突");
+    assert!(err.contains("[version_conflict]"), "{}", err);
+    assert!(residents.residents_version() > v);
+}
+
+#[test]
+pub(crate) fn external_invalid_definitions_keep_last_good_block_writes_and_recover() {
+    let (residents, _conn, _secrets, home) =
+        yaml_residents_harness("mcp-conn-external-invalid", vec![echo_op("旧")]);
+    let base = residents.residents_version();
+    let broken = "connections: [oops".to_string();
+    home.write(Doc::McpConnections, &broken)
+        .expect("外部写坏文件");
+    wait_until(|| residents.residents_error().is_some());
+    assert!(residents.residents_version() > base, "错误态进入新快照版本");
+    assert!(
+        residents
+            .residents_error()
+            .unwrap_or_default()
+            .contains("mcp-connections.yaml")
+    );
+    let list = residents.connections().expect("保留 last-good 列表");
+    assert_eq!(list.len(), 1, "非法外部内容不得清空 last-good");
+    assert_eq!(list[0].target, "https://mcp.example/rpc");
+    let err = residents
+        .set_connection_enabled(residents.residents_version(), "remote", false)
+        .expect_err("错误态写入口必须停写");
+    assert!(err.contains("非法") || err.contains("拒绝写入"), "{}", err);
+    assert_eq!(
+        home.read(Doc::McpConnections)
+            .expect("读登记")
+            .expect("仍在"),
+        broken,
+        "错误态不得覆盖外部文件"
+    );
+    // 修复：写入合法新内容，稳定窗口后自动清错并推进版本。
+    let fixed = before_valid_connection_yaml("https://recovered.example/rpc");
+    let bad_version = residents.residents_version();
+    home.write(Doc::McpConnections, &fixed).expect("写修复文件");
+    wait_until(|| {
+        residents.residents_error().is_none() && residents.residents_version() > bad_version
+    });
+    let view = residents.connections().expect("清单").pop().expect("一条");
+    assert_eq!(view.target, "https://recovered.example/rpc");
+}
+
+fn before_valid_connection_yaml(url: &str) -> String {
+    format!(
+        "connections:\n  remote:\n    enabled: true\n    transport: http\n    url: {url}\n    command: ''\n    auth: bearer\n    header: ''\n    timeout_secs: 60\n"
+    )
+}
+
+#[test]
+pub(crate) fn external_definition_change_does_not_restart_running_connection_until_explicit_start()
+{
+    let (residents, conn, _secrets, home) =
+        yaml_residents_harness("mcp-conn-external-running", vec![echo_op("旧")]);
+    residents.connection_start("remote", "L1").expect("启动");
+    residents
+        .connection_approve_operations(residents.residents_version(), "remote")
+        .expect("确认工具基线");
+    let detail = residents.connection_detail("remote").expect("详情");
+    assert_eq!(detail.state, ServiceState::Ready);
+    assert!(!detail.definition_changed);
+    let stops_before = conn.calls().iter().filter(|c| *c == "stop").count();
+    let base = residents.residents_version();
+    let outside = before_valid_connection_yaml("https://changed.example/rpc");
+    home.write(Doc::McpConnections, &outside)
+        .expect("外部改定义");
+    wait_until(|| residents.residents_version() > base);
+    let detail = residents.connection_detail("remote").expect("详情");
+    assert_eq!(
+        detail.state,
+        ServiceState::Ready,
+        "外部定义变化不得自动停运行实例"
+    );
+    assert!(detail.definition_changed, "视图标记待应用");
+    assert!(detail.reason.contains("定义已变更"), "{}", detail.reason);
+    assert_eq!(
+        conn.calls().iter().filter(|c| *c == "stop").count(),
+        stops_before,
+        "不得自动重启"
+    );
+    let err = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), None)
+        .expect_err("旧运行实例不按新定义执行，调用须先显式重启");
+    assert!(err.contains("定义已变更"), "{}", err);
+    // 显式重连才替换实例并应用新定义。
+    residents
+        .connection_start("remote", "L1")
+        .expect("显式重启");
+    let detail = residents.connection_detail("remote").expect("详情");
+    assert_eq!(detail.state, ServiceState::Ready);
+    assert!(!detail.definition_changed);
+    assert!(!detail.reason.contains("定义已变更"));
+    assert!(conn.calls().iter().filter(|c| *c == "stop").count() > stops_before);
+    let receipt = residents
+        .connection_call("remote", "echo", &serde_json::json!({}), None)
+        .expect("显式重启后按新定义调用");
+    assert!(receipt.ok);
 }

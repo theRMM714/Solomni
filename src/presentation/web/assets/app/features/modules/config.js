@@ -98,6 +98,7 @@ export function openModuleConfig(m, deps) {
 
     /** 一次渲染：声明 + 有效值 + 秘密字段状态。 */
     function render(data) {
+      const st = state || {};
       const groups = Array.isArray(data.groups) ? data.groups : [];
       const values = data.values || {};
       const secrets = data.secrets || {};
@@ -109,8 +110,13 @@ export function openModuleConfig(m, deps) {
           text: c.modulesBase.error + '（已保留最后一次可用数据；保存与重置已停用，请修复文件后重新读取）',
         }));
       }
-      if (data.vault === 'locked') {
-        box.appendChild(ui.callout({ tone: 'warn', title: '密钥库已锁定', text: '涉密字段保存会失败；请先用 secret unlock 解锁，或用恢复口令解锁。' }));
+      if ((data.vault && data.vault !== 'unlocked') || st.vaultError) {
+        box.appendChild(ui.callout({ tone: 'warn', title: data.vault === 'stale' ? '密钥库已失效' : '密钥库已锁定', text: '涉密字段保存会失败；' + (st.vaultError || '请先用 secret unlock 解锁，或用恢复口令解锁。') }));
+        const reload = ui.btn ? ui.btn('重新读取密钥库', 'btn') : null;
+        if (reload && c.mutate) {
+          reload.onclick = async () => { try { await c.mutate('reload_secrets', {}); await reloadConfig(); } catch (e) { hint('重新读取失败：' + e.message, 'err'); } };
+          box.appendChild(reload);
+        }
       }
       for (const group of groups) {
         const groupTitle = ui.div('cfg-sec-title', group.label);
@@ -156,6 +162,10 @@ export function openModuleConfig(m, deps) {
         const v = c.read();
         if (v === undefined) continue;
         payload.values[f.key] = v;
+      }
+      if ((Object.keys(payload.secrets).length || payload.clear.length) && (((state || {}).vault && (state || {}).vault !== 'unlocked') || (state || {}).vaultError)) {
+        hint('密钥库已锁定 / 失效：请先显式重新加载或解锁，再保存涉密字段', 'err');
+        return;
       }
       hint('保存中…');
       try {

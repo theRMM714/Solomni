@@ -145,6 +145,10 @@ pub trait CliActionHost {
     fn modules_version(&self) -> Option<u64> {
         None
     }
+    /// 目的：当前常驻服务信任 / MCP 连接定义快照版本（CLI 适配层注入 expected_version）。
+    fn residents_version(&self) -> Option<u64> {
+        None
+    }
     /// 目的：回执文案按当前设置的语言渲染。
     fn receipt_lang(&self) -> crate::units::business::i18n::api::Lang;
     /// 目的：是否把结构化结果原样打成 JSON。
@@ -171,6 +175,18 @@ pub fn cli_action_handler<C: CliActionHost + ?Sized>(
             | "set_module_enabled"
             | "trust_module"
             | "untrust_module" => ctx.modules_version(),
+            "control_resident" => match args.get("action").and_then(|v| v.as_str()).unwrap_or("") {
+                "enable" | "disable" => ctx.modules_version(),
+                "approve" | "keep_old" => ctx.residents_version(),
+                _ => None,
+            },
+            "upsert_mcp_connection" | "remove_mcp_connection" => ctx.residents_version(),
+            "control_mcp_connection" => {
+                match args.get("action").and_then(|v| v.as_str()).unwrap_or("") {
+                    "enable" | "disable" | "approve" | "keep_old" => ctx.residents_version(),
+                    _ => None,
+                }
+            }
             _ => None,
         };
         if let Some(v) = version

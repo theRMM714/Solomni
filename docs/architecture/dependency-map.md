@@ -51,12 +51,12 @@ flowchart RL
 | mechanism · 状态与机制 | `provision` | `vm` | 8 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 8 |
 | mechanism · 状态与机制 | `agentloop` | `shell` | 7 |
+| mechanism · 状态与机制 | `residents` | `catalog` | 6 |
 | mechanism · 状态与机制 | `session_model` | `sandbox` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `i18n` | 5 |
 | mechanism · 状态与机制 | `agentloop` | `residents` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `context` | 4 |
 | mechanism · 状态与机制 | `catalog` | `home` | 4 |
-| mechanism · 状态与机制 | `residents` | `catalog` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `agentloop` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `session_model` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `session_model` | 3 |

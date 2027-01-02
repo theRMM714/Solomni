@@ -286,6 +286,16 @@ pub(super) fn secret_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                 json,
             )
         }
+        Some("reload") => act_and_print(
+            ctx,
+            CommandCall {
+                id: "reload_secrets".to_string(),
+                args: json!({}),
+                caller: Caller::User,
+                out: Output::Final,
+            },
+            json,
+        ),
         Some("clear-recovery") => act_and_print(
             ctx,
             CommandCall {

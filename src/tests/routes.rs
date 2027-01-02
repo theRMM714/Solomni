@@ -125,6 +125,7 @@ impl crate::units::business::residents::api::ResidentOps for FakeFaces {
     }
     fn approve_operations(
         &self,
+        _expected: u64,
         module: &str,
         name: &str,
     ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
@@ -137,6 +138,7 @@ impl crate::units::business::residents::api::ResidentOps for FakeFaces {
         Ok(vec![
             crate::units::business::residents::api::ConnectionView {
                 id: "pending-one".to_string(),
+                definition_changed: false,
                 transport: "http".to_string(),
                 target: "https://mcp.example/rpc".to_string(),
                 enabled: true,
@@ -160,6 +162,7 @@ impl crate::units::business::residents::api::ResidentOps for FakeFaces {
         self.guard()?;
         Ok(crate::units::business::residents::api::ConnectionDetail {
             id: id.to_string(),
+            definition_changed: false,
             transport: "http".to_string(),
             target: "https://mcp.example/rpc".to_string(),
             enabled: true,
@@ -180,12 +183,13 @@ impl crate::units::business::residents::api::ResidentOps for FakeFaces {
     }
     fn keep_old_operations(
         &self,
+        _expected: u64,
         module: &str,
         name: &str,
     ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
         self.service_detail(module, name)
     }
-    fn forget_module(&self, _m: &str) -> Result<(), String> {
+    fn forget_module(&self, _expected: u64, _m: &str) -> Result<(), String> {
         self.guard()
     }
 }

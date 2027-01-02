@@ -30,6 +30,10 @@ impl crate::units::business::runtime::api::CliActionHost for CliContext {
         Some(self.faces.modules.version())
     }
 
+    fn residents_version(&self) -> Option<u64> {
+        Some(self.faces.residents.residents_version())
+    }
+
     fn receipt_lang(&self) -> crate::units::business::i18n::api::Lang {
         super::commands::receipt_lang(&self.faces)
     }

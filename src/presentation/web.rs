@@ -332,6 +332,7 @@ pub(crate) fn route_with_transport(
             let mut since_workspace: Option<u64> = None;
             let mut since_registry: Option<u64> = None;
             let mut since_modules: Option<u64> = None;
+            let mut since_residents: Option<u64> = None;
             let mut bad: Option<String> = None;
             for pair in q.split('&').filter(|p| !p.is_empty()) {
                 let mut kv = pair.splitn(2, '=');
@@ -358,13 +359,22 @@ pub(crate) fn route_with_transport(
                     Some("since_modules") => {
                         since_modules = parse(kv.next(), "since_modules", &mut bad)
                     }
+                    Some("since_residents") => {
+                        since_residents = parse(kv.next(), "since_residents", &mut bad)
+                    }
                     _ => {}
                 }
             }
             if let Some(e) = bad {
                 complaint(400, e)
             } else {
-                match domain_state_json(faces, since_workspace, since_registry, since_modules) {
+                match domain_state_json(
+                    faces,
+                    since_workspace,
+                    since_registry,
+                    since_modules,
+                    since_residents,
+                ) {
                     Ok(v) => ok_json(v),
                     Err(e) => complaint(400, e),
                 }
@@ -964,10 +974,15 @@ fn modules_fields(
     )
 }
 
+type ServicesFields = (
+    Vec<serde_json::Value>,
+    Vec<serde_json::Value>,
+    u64,
+    Option<String>,
+);
+
 /// 常驻服务状态摘要：模块页与 MCP 连接页共用同一份投影。
-fn services_fields(
-    faces: &Faces,
-) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), String> {
+fn services_fields(faces: &Faces) -> Result<ServicesFields, String> {
     let services = faces
         .residents
         .services()?
@@ -994,7 +1009,12 @@ fn services_fields(
         .iter()
         .map(|c| c.to_json())
         .collect();
-    Ok((services, connections))
+    Ok((
+        services,
+        connections,
+        faces.residents.residents_version(),
+        faces.residents.residents_error(),
+    ))
 }
 
 /// 概览状态：模块清单（含启停有效值）+ 供应商/模型视图 + 核心默认 + 进行中会话与损坏历史（均无密钥）。
@@ -1002,7 +1022,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
     // 清单与每个模块 / 服务的启停一次取齐：初连、重连与改变登记处的动作才取整份快照，不逐个往返。
     let modules_state = faces.modules.state()?;
     let (modules_list, pending_list, rejected_list) = modules_fields(&modules_state);
-    let (services_list, connections_list) = services_fields(faces)?;
+    let (services_list, connections_list, residents_version, residents_error) =
+        services_fields(faces)?;
     // 会话形态取落盘 meta（单一真相）：一次取齐有效会话与损坏条目，sessions 与 history 共用同一快照。
     let snapshot = faces.history.snapshot()?;
     // 会话快照带上"当前等用户裁决的那张卡"：它由核心的裁决队给（与推的 decision_card 同一份事实）。
@@ -1025,6 +1046,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         // 常驻服务的**状态摘要**：模块下的服务开关要显示“在不在跑”与操作定义的批准状态。
         // 完整操作定义 / 差异按需读 GET /api/residents/{module}/{name}，不塞进状态快照。
         "services": services_list,
+        "residents_version": residents_version,
+        "residents_error": residents_error,
         // 核心级 MCP 连接的**状态摘要**：密钥永不回显，完整定义 / 差异按需读 GET /api/mcp-connections/{id}。
         "mcp_connections": connections_list,
         "rejected": rejected_list,
@@ -1044,6 +1067,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "registry_version": registry_state.version,
         "registry_error": registry_state.error,
         "vault": faces.secrets.status(),
+        "vault_version": faces.secrets.vault_version(),
+        "vault_error": faces.secrets.vault_error(),
         // 本机 IO 并发准入的只读快照：计数、峰值与最近拒绝（设置页与诊断读它）。
         "admission": crate::kernel::api::admit::snapshot(),
         // 回执说明的界面词表：语言按设置协商，模板源文本由后端给（前端只做参数替换）。
@@ -1072,11 +1097,13 @@ fn domain_state_json(
     since_workspace: Option<u64>,
     since_registry: Option<u64>,
     since_modules: Option<u64>,
+    since_residents: Option<u64>,
 ) -> Result<serde_json::Value, String> {
     let modules_state = faces.modules.state()?;
     let registry_state = faces.registry.state()?;
     let workspace_state = faces.session_ops.workspace_state()?;
-    let (services_list, connections_list) = services_fields(faces)?;
+    let (services_list, connections_list, residents_version, residents_error) =
+        services_fields(faces)?;
     let mut out = json!({
         "workspace_version": workspace_state.version,
         "workspace_error": workspace_state.error.clone(),
@@ -1084,11 +1111,17 @@ fn domain_state_json(
         "registry_error": registry_state.error.clone(),
         "modules_version": modules_state.version,
         "modules_error": modules_state.error.clone(),
-        "services": services_list,
-        "mcp_connections": connections_list,
+        "residents_version": residents_version,
+        "residents_error": residents_error,
         "vault": faces.secrets.status(),
+        "vault_version": faces.secrets.vault_version(),
+        "vault_error": faces.secrets.vault_error(),
         "admission": crate::kernel::api::admit::snapshot(),
     });
+    if since_residents != Some(residents_version) {
+        out["services"] = json!(services_list);
+        out["mcp_connections"] = json!(connections_list);
+    }
     if since_workspace != Some(workspace_state.version) {
         out["workspaces"] = json!(workspace_state.workspaces);
     }

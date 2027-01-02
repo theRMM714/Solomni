@@ -355,7 +355,8 @@ impl Handle {
                     let _ = self.residents.stop(&id, &name);
                 }
                 // 撤销模块信任后它的常驻服务批准记录一起清掉：重新信任时要重新确认操作定义。
-                self.residents.forget_module(&id)?;
+                let residents_version = self.residents.residents_version();
+                self.residents.forget_module(residents_version, &id)?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "control_resident" => self.control_resident_action(args),
@@ -683,7 +684,7 @@ impl Handle {
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "secrets_status" => Ok(CommandResult::Done(
-                serde_json::json!({ "status": self.secrets.status() }),
+                serde_json::json!({ "status": self.secrets.status(), "version": self.secrets.vault_version(), "error": self.secrets.vault_error() }),
             )),
             "init_secrets" => {
                 self.secrets.init_with_passphrase(&s("passphrase"))?;
@@ -691,6 +692,10 @@ impl Handle {
             }
             "unlock_secrets" => {
                 self.secrets.unlock(&s("passphrase"))?;
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
+            }
+            "reload_secrets" => {
+                self.secrets.reload()?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "set_secret_recovery" => {

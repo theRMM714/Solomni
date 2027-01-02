@@ -211,13 +211,15 @@ function refreshDomainState() {
   const sw = Number.isInteger(state.workspaceVersion) ? state.workspaceVersion : null;
   const sr = Number.isInteger(state.registryVersion) ? state.registryVersion : null;
   const sm = Number.isInteger(state.modulesVersion) ? state.modulesVersion : null;
-  const key = 'domain|' + sw + '|' + sr + '|' + sm + '|' + epoch;
+  const sd = Number.isInteger(state.residentsVersion) ? state.residentsVersion : null;
+  const key = 'domain|' + sw + '|' + sr + '|' + sm + '|' + sd + '|' + epoch;
   if (domainInflight.has(key)) return domainInflight.get(key).promise;
   const seq = ++domainReqSeq;
   const params = [];
   if (sw != null) params.push('since_workspace=' + sw);
   if (sr != null) params.push('since_registry=' + sr);
   if (sm != null) params.push('since_modules=' + sm);
+  if (sd != null) params.push('since_residents=' + sd);
   const url = '/api/domain-state' + (params.length ? '?' + params.join('&') : '');
   const promise = (async () => {
     const data = await api('GET', url, null, { timeoutMs: SESSION_STATE_TIMEOUT_MS });
@@ -246,7 +248,7 @@ function applyDomainState(res) {
     if (registryChanged) registry.notify();
   }
   const modulesChanged = modules ? modules.check() : false;
-  if ((res.modules || res.errors || res.services) && modules && modulesChanged) modules.notify();
+  if ((res.modules || res.errors || res.services || res.vault) && modules && modulesChanged) modules.notify();
   renderDomainErrorBanner();
 }
 
@@ -360,6 +362,8 @@ function renderDomainErrorBanner() {
   if (state.workspaceError) lines.push('工作区：' + state.workspaceError);
   if (state.registryError) lines.push('登记处：' + state.registryError);
   if (state.modulesError) lines.push('模块：' + state.modulesError);
+  if (state.residentsError) lines.push('常驻服务 / MCP 连接：' + state.residentsError);
+  if (state.vaultError) lines.push('密钥库：' + state.vaultError);
   if (!lines.length) { paintCallout('#domain-error-banner', null); return; }
   paintCallout('#domain-error-banner', {
     tone: 'error', title: shellCopy.domainErrorTitle,

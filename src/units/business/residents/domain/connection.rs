@@ -62,7 +62,7 @@ fn default_timeout() -> u64 {
 }
 
 /// 目的：一条 MCP 连接的用户配置（密钥不在这里：只落加密 vault）。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectionConfig {
     /// 目的：启用开关；启用后由管理面 / 启动步骤拉起。

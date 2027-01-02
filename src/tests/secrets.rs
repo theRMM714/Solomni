@@ -208,3 +208,168 @@ pub(crate) fn locked_vault_refuses_every_secret_operation_but_still_lists_declar
     assert!(ops.provider_key("p").is_err());
     assert!(ops.unlock("pw").is_err());
 }
+
+// ---------- S7：密钥 vault 外部修改失效安全 ----------
+use crate::entry::assembly::home_docs;
+use crate::units::business::catalog::secrets::api::{SecretKey, VaultEntries};
+use crate::units::resource::home::api::Doc;
+use zeroize::Zeroizing;
+
+fn real_secret_ops(
+    root: &std::path::Path,
+    source: Arc<TestVaultKey>,
+) -> Arc<dyn crate::units::business::catalog::secrets::api::SecretOps + Send + Sync> {
+    vault_secret_ops(demo_modules(), root, source)
+}
+
+fn token_entry(value: &str) -> VaultEntries {
+    let mut entries = VaultEntries::new();
+    entries.insert(
+        SecretKey {
+            owner: SecretOwner::Module("demo".to_string()),
+            name: "token".to_string(),
+        },
+        Zeroizing::new(value.to_string()),
+    );
+    entries
+}
+
+#[test]
+pub(crate) fn external_vault_change_invalidates_cache_and_explicit_reload_recovers() {
+    let root = crate::tests::scratch("vault-external-stale");
+    let source = TestVaultKey::new();
+    let home: Arc<dyn crate::units::resource::home::api::Home> = home_docs(&root);
+    let ops = real_secret_ops(&root, Arc::clone(&source));
+    let provider = SecretOwner::Provider("p".to_string());
+    ops.set(&module_owner(), "token", "old-secret")
+        .expect("置模块密钥");
+    ops.set(&provider, "api_key", "provider-secret")
+        .expect("置供应商密钥");
+    let before = home
+        .read(Doc::Secrets)
+        .expect("读 vault")
+        .expect("已有 vault");
+    assert!(!before.contains("old-secret") && !before.contains("provider-secret"));
+    let v1 = ops.vault_version();
+    // 外部用同一 DEK 合法写入新条目（另一个 VaultStore 直接落盘）。
+    let external = vault_store_for(&root, source);
+    external.load().expect("外部实例读取现有 vault");
+    external
+        .save(&token_entry("external-secret"))
+        .expect("外部写入");
+    let after_external = home
+        .read(Doc::Secrets)
+        .expect("读 vault")
+        .expect("vault 仍在");
+    assert_ne!(before, after_external);
+    assert_eq!(
+        ops.status(),
+        SecretStatus::Stale,
+        "读取时检测到外部修改立即失效"
+    );
+    assert!(ops.vault_version() > v1, "失效要推进 vault 版本");
+    let err = ops
+        .resolve("demo")
+        .expect_err("失效后不得返回旧值 / 外部值");
+    assert!(
+        !err.contains("old-secret") && !err.contains("external-secret"),
+        "{}",
+        err
+    );
+    let err = ops
+        .provider_key("p")
+        .expect_err("失效后不得暴露旧供应商 key");
+    assert!(!err.contains("provider-secret"), "{}", err);
+    assert!(!ops.provider_configured("p"));
+    let err = ops
+        .set(&module_owner(), "token", "overwrite-attempt")
+        .expect_err("失效时涉密写必须拒绝");
+    assert!(
+        !err.contains("old-secret") && !err.contains("overwrite-attempt"),
+        "{}",
+        err
+    );
+    assert_eq!(
+        home.read(Doc::Secrets)
+            .expect("读 vault")
+            .expect("vault 仍在"),
+        after_external,
+        "绝不能用旧信封覆盖外部 vault"
+    );
+    let error = ops.vault_error().unwrap_or_default();
+    assert!(
+        !error.contains("old-secret") && !error.contains("external-secret"),
+        "{}",
+        error
+    );
+    // 显式重新加载后才恢复，且看到的是外部最新值而非旧缓存。
+    ops.reload().expect("显式重新加载");
+    assert_eq!(ops.status(), SecretStatus::Unlocked);
+    assert!(ops.vault_error().is_none());
+    assert_eq!(
+        ops.resolve("demo").expect("加载后注入项"),
+        vec![("DEMO_TOKEN".to_string(), "external-secret".to_string())]
+    );
+    assert!(ops.vault_version() > v1);
+}
+
+#[test]
+pub(crate) fn vault_replaced_with_other_dek_or_deleted_fails_closed() {
+    let root_a = crate::tests::scratch("vault-other-dek-a");
+    let root_b = crate::tests::scratch("vault-other-dek-b");
+    let home_a = home_docs(&root_a);
+    let home_b = home_docs(&root_b);
+    let ops_a = real_secret_ops(&root_a, TestVaultKey::new());
+    let ops_b = real_secret_ops(&root_b, TestVaultKey::new());
+    ops_a
+        .set(&module_owner(), "token", "old-secret-a")
+        .expect("A 置值");
+    ops_b
+        .set(&module_owner(), "token", "external-secret-b")
+        .expect("B 置值");
+    let file_b = home_b.read(Doc::Secrets).expect("读 B").expect("B vault");
+    home_a
+        .write(Doc::Secrets, &file_b)
+        .expect("用 B 的 vault 替换 A");
+    assert_eq!(ops_a.status(), SecretStatus::Stale);
+    assert!(
+        ops_a.set(&module_owner(), "token", "write-a").is_err(),
+        "不同 DEK 也拒绝写入"
+    );
+    assert_eq!(
+        home_a.read(Doc::Secrets).expect("读 A").expect("A vault"),
+        file_b,
+        "外部文件必须原样保留"
+    );
+    let err = ops_a.reload().expect_err("不同 DEK 无法用旧 key 重载");
+    assert!(
+        !err.contains("old-secret-a") && !err.contains("external-secret-b"),
+        "{}",
+        err
+    );
+    assert_ne!(ops_a.status(), SecretStatus::Unlocked);
+    assert!(ops_a.resolve("demo").is_err());
+    // 文件被删除：旧缓存失效，显式重载报缺失而不是自动重建。
+    let vault_path = root_a.join("data").join(".home").join("secrets.vault");
+    std::fs::remove_file(&vault_path).expect("删除 vault 文件");
+    assert_eq!(ops_a.status(), SecretStatus::Stale);
+    let err = ops_a.reload().expect_err("删除后重载应失败");
+    assert!(
+        !err.contains("old-secret-a") && !err.contains("external-secret-b"),
+        "{}",
+        err
+    );
+    assert!(!vault_path.exists(), "显式重载不得隐式重建 vault");
+    assert!(
+        ops_a
+            .set(&module_owner(), "token", "write-after-delete")
+            .is_err()
+    );
+    assert!(!vault_path.exists());
+    let error = ops_a.vault_error().unwrap_or_default();
+    assert!(
+        !error.contains("old-secret-a") && !error.contains("external-secret-b"),
+        "{}",
+        error
+    );
+}

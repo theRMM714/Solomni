@@ -27,8 +27,20 @@ pub struct SecretView {
 /// 目的：隐秘字段与供应商密钥的**唯一管理 API**——整个项目只从这里调用。
 /// 约束：值永不进提示词、转录、日志、模块工作区与命令行；本 API 不返回给模型看的形状。
 pub trait SecretOps: Send + Sync {
-    /// 目的：当前 vault 状态；Locked 时所有涉密操作必须先失败。
+    /// 目的：当前 vault 状态；Locked / Stale 时所有涉密操作必须先失败。
     fn status(&self) -> SecretStatus;
+    /// 目的：vault 读模型版本（外部修改失效 / 显式重新加载 / 解锁后推进）。
+    fn vault_version(&self) -> u64 {
+        0
+    }
+    /// 目的：vault 失效或错误原因（不含任何密钥值）。
+    fn vault_error(&self) -> Option<String> {
+        None
+    }
+    /// 目的：显式重新加载磁盘上的现有 vault（不自动创建、不自动在后台调用）；失败保持失效态。
+    fn reload(&self) -> Result<(), String> {
+        self.unlock("")
+    }
     /// 目的：用恢复口令解锁；没有恢复包裹或口令错误时如实报错。
     fn unlock(&self, passphrase: &str) -> Result<(), String>;
     /// 目的：首次用恢复口令创建 vault（没有 keychain 时的显式初始化）；已有 vault = 拒绝。
@@ -76,6 +88,9 @@ pub struct NoSecrets;
 impl SecretOps for NoSecrets {
     fn status(&self) -> SecretStatus {
         SecretStatus::Unlocked
+    }
+    fn reload(&self) -> Result<(), String> {
+        Ok(())
     }
     fn unlock(&self, _passphrase: &str) -> Result<(), String> {
         Ok(())

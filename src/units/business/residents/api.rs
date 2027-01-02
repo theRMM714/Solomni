@@ -250,6 +250,8 @@ pub struct ConnectionDraft {
 #[derive(Debug, Clone)]
 pub struct ConnectionView {
     pub id: String,
+    /// 目的：当前定义相对运行中实例已变化（待用户显式重启应用）；外部定义变化不自动停/重启。
+    pub definition_changed: bool,
     /// 目的：`stdio` / `http`。
     pub transport: String,
     /// 目的：展示用目标：http 为 url，stdio 为 command（不展示密钥）。
@@ -276,6 +278,7 @@ impl ConnectionView {
     pub fn to_json(&self) -> serde_json::Value {
         serde_json::json!({
             "id": self.id,
+            "definition_changed": self.definition_changed,
             "transport": self.transport,
             "target": self.target,
             "enabled": self.enabled,
@@ -298,6 +301,8 @@ impl ConnectionView {
 #[derive(Debug, Clone)]
 pub struct ConnectionDetail {
     pub id: String,
+    /// 目的：当前定义相对运行中实例已变化（待显式重启）。
+    pub definition_changed: bool,
     pub transport: String,
     pub target: String,
     pub enabled: bool,
@@ -341,6 +346,7 @@ impl ConnectionDetail {
             .collect();
         serde_json::json!({
             "id": self.id,
+            "definition_changed": self.definition_changed,
             "transport": self.transport,
             "target": self.target,
             "enabled": self.enabled,
@@ -368,6 +374,14 @@ impl ConnectionDetail {
 /// 返回：start 给出发现到的操作；call 给出事实回执；其余给出成没成 / 视图 / 详情。
 /// 约束：协议语义全在适配器；本 API 只表达「服务、操作、状态、租约、批准」，不出现任何协议词。
 pub trait ResidentOps: Send + Sync {
+    /// 目的：常驻服务信任 / MCP 连接登记定义快照版本（写动作 expected_version 基准；独立于模块与登记处版本）。
+    fn residents_version(&self) -> u64 {
+        0
+    }
+    /// 目的：定义快照稳定窗口后的错误态（不含密钥）。
+    fn residents_error(&self) -> Option<String> {
+        None
+    }
     fn services(&self) -> Result<Vec<ServiceView>, String>;
     fn start(&self, module: &str, name: &str, lease: &str) -> Result<Vec<Operation>, String>;
     fn stop(&self, module: &str, name: &str) -> Result<(), String>;
@@ -391,12 +405,25 @@ pub trait ResidentOps: Send + Sync {
     fn service_detail(&self, module: &str, name: &str) -> Result<ServiceDetail, String>;
     /// 目的：用户显式确认当前发现的操作定义，写入基线并落盘；返回更新后的详情。
     /// 错误：服务未运行、刷新验证失败、发现含重复操作名或落盘失败。
-    fn approve_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String>;
+    fn approve_operations(
+        &self,
+        expected_version: u64,
+        module: &str,
+        name: &str,
+    ) -> Result<ServiceDetail, String>;
     /// 目的：用户显式保留旧清单：把当前候选摘要记为已拒绝并落盘（同一候选不再重复弹卡）；返回更新后的详情。
     /// 错误：服务未运行、刷新验证失败或落盘失败。
-    fn keep_old_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String>;
+    fn keep_old_operations(
+        &self,
+        expected_version: u64,
+        module: &str,
+        name: &str,
+    ) -> Result<ServiceDetail, String>;
     /// 目的：清掉一个模块的全部服务信任记录（撤销模块信任时调用；幂等）。
-    fn forget_module(&self, module: &str) -> Result<(), String>;
+    fn forget_module(&self, expected_version: u64, module: &str) -> Result<(), String> {
+        let _ = (expected_version, module);
+        Ok(())
+    }
 
     // ---- 核心级 MCP 连接（配置登记、密钥边界、生命周期与操作信任基线复用常驻服务） ----
     /// 目的：连接清单与状态摘要（不含密钥与完整操作定义）。
@@ -404,15 +431,24 @@ pub trait ResidentOps: Send + Sync {
         Ok(Vec::new())
     }
     /// 目的：新建 / 更新一条连接；`api_key` 留空 = 保留原密钥，更新不会静默清掉。
-    fn upsert_connection(&self, _draft: ConnectionDraft) -> Result<(), String> {
+    fn upsert_connection(
+        &self,
+        _expected_version: u64,
+        _draft: ConnectionDraft,
+    ) -> Result<(), String> {
         Err("未配置 MCP 连接登记处".to_string())
     }
     /// 目的：删除一条连接；被 agent 引用时拒绝；删除成功后清掉 vault 密钥。
-    fn remove_connection(&self, _id: &str) -> Result<bool, String> {
+    fn remove_connection(&self, _expected_version: u64, _id: &str) -> Result<bool, String> {
         Err("未配置 MCP 连接登记处".to_string())
     }
     /// 目的：落盘启用 / 停用；停用会立即停止正在运行的实例。
-    fn set_connection_enabled(&self, _id: &str, _enabled: bool) -> Result<(), String> {
+    fn set_connection_enabled(
+        &self,
+        _expected_version: u64,
+        _id: &str,
+        _enabled: bool,
+    ) -> Result<(), String> {
         Err("未配置 MCP 连接登记处".to_string())
     }
     /// 目的：拉起连接并发现工具（不建立基线）；已运行则返回当前发现。
@@ -438,15 +474,24 @@ pub trait ResidentOps: Send + Sync {
         Err("未配置 MCP 连接登记处".to_string())
     }
     /// 目的：用户显式确认当前发现的连接操作定义，写入基线并落盘。
-    fn connection_approve_operations(&self, _id: &str) -> Result<ConnectionDetail, String> {
+    fn connection_approve_operations(
+        &self,
+        _expected_version: u64,
+        _id: &str,
+    ) -> Result<ConnectionDetail, String> {
         Err("未配置 MCP 连接登记处".to_string())
     }
     /// 目的：用户显式保留旧清单：把当前候选摘要记为已拒绝并落盘。
-    fn connection_keep_old_operations(&self, _id: &str) -> Result<ConnectionDetail, String> {
+    fn connection_keep_old_operations(
+        &self,
+        _expected_version: u64,
+        _id: &str,
+    ) -> Result<ConnectionDetail, String> {
         Err("未配置 MCP 连接登记处".to_string())
     }
     /// 目的：清掉一条连接的全部信任记录（删除连接时调用；幂等）。
-    fn forget_connection(&self, _id: &str) -> Result<(), String> {
+    #[allow(dead_code)]
+    fn forget_connection(&self, _expected_version: u64, _id: &str) -> Result<(), String> {
         Ok(())
     }
 }
@@ -481,13 +526,25 @@ impl ResidentOps for NoResidents {
     fn service_detail(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
         Err(format!("没有配置任何常驻服务：{}/{}", module, name))
     }
-    fn approve_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+    fn approve_operations(
+        &self,
+        expected_version: u64,
+        module: &str,
+        name: &str,
+    ) -> Result<ServiceDetail, String> {
+        let _ = expected_version;
         Err(format!("没有配置任何常驻服务：{}/{}", module, name))
     }
-    fn keep_old_operations(&self, module: &str, name: &str) -> Result<ServiceDetail, String> {
+    fn keep_old_operations(
+        &self,
+        expected_version: u64,
+        module: &str,
+        name: &str,
+    ) -> Result<ServiceDetail, String> {
+        let _ = expected_version;
         Err(format!("没有配置任何常驻服务：{}/{}", module, name))
     }
-    fn forget_module(&self, _module: &str) -> Result<(), String> {
+    fn forget_module(&self, _expected_version: u64, _module: &str) -> Result<(), String> {
         Ok(())
     }
 }
