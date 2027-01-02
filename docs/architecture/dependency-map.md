@@ -44,6 +44,7 @@ flowchart RL
 | mechanism · 状态与机制 | `vm` | `sandbox` | 17 |
 | mechanism · 状态与机制 | `agentloop` | `workbench` | 11 |
 | mechanism · 状态与机制 | `provision` | `vmstore` | 11 |
+| mechanism · 状态与机制 | `residents` | `catalog` | 11 |
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
 | mechanism · 状态与机制 | `provision` | `sandbox` | 9 |
 | mechanism · 状态与机制 | `sandbox` | `i18n` | 9 |
@@ -51,7 +52,6 @@ flowchart RL
 | mechanism · 状态与机制 | `provision` | `vm` | 8 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 8 |
 | mechanism · 状态与机制 | `agentloop` | `shell` | 7 |
-| mechanism · 状态与机制 | `residents` | `catalog` | 6 |
 | mechanism · 状态与机制 | `session_model` | `sandbox` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `i18n` | 5 |
 | mechanism · 状态与机制 | `agentloop` | `residents` | 4 |

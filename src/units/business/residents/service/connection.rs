@@ -121,6 +121,8 @@ impl ResidentsService {
     /// 目的：一条连接的暴露面视图（无基线时操作清单为空——未批准发现绝不进提示词）。
     fn connection_view_of(
         &self,
+        snapshot: &super::ResidentsSnapshot,
+        vault: &crate::units::business::catalog::secrets::api::VaultStateView,
         id: &str,
         cfg: &ConnectionConfig,
     ) -> Result<ConnectionView, String> {
@@ -136,11 +138,7 @@ impl ResidentsService {
         } else {
             reason
         };
-        let approval = self
-            .current_snapshot()
-            .trust
-            .connection_approval(id)
-            .cloned();
+        let approval = snapshot.trust.connection_approval(id).cloned();
         let operations = approval
             .as_ref()
             .filter(|a| a.has_baseline())
@@ -161,7 +159,7 @@ impl ResidentsService {
             transport: cfg.transport.as_str().to_string(),
             target: Self::connection_target(cfg),
             enabled: cfg.enabled,
-            key_configured: self.secrets.connection_configured(id),
+            key_configured: vault.connection_configured(id),
             auth: cfg.auth.as_str().to_string(),
             header: cfg.header.clone(),
             timeout_secs: cfg.timeout_secs,
@@ -465,10 +463,20 @@ impl ResidentsService {
     }
 
     pub(super) fn connection_list(&self) -> Result<Vec<ConnectionView>, String> {
-        let book = self.snapshot()?.book.clone();
+        let snapshot = self.snapshot()?;
+        let vault = self.secrets.vault_state();
+        self.connection_views(&snapshot, &vault)
+    }
+
+    /// 目的：从同一不可变定义快照与同一 vault 状态视图构造连接视图，不额外读盘。
+    pub(super) fn connection_views(
+        &self,
+        snapshot: &super::ResidentsSnapshot,
+        vault: &crate::units::business::catalog::secrets::api::VaultStateView,
+    ) -> Result<Vec<ConnectionView>, String> {
         let mut out = Vec::new();
-        for (id, cfg) in &book {
-            out.push(self.connection_view_of(id, cfg)?);
+        for (id, cfg) in &snapshot.book {
+            out.push(self.connection_view_of(snapshot, vault, id, cfg)?);
         }
         Ok(out)
     }

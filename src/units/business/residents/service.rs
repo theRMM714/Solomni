@@ -12,7 +12,8 @@ use crate::units::business::catalog::modules::api::{Module, Modules, Roster, Ser
 use crate::units::business::catalog::packages::api as pkgs;
 use crate::units::business::catalog::secrets::api::SecretOps;
 use crate::units::business::residents::api::{
-    Operation, OperationRecord, Receipt, ResidentOps, ServiceDetail, ServiceState, ServiceView,
+    Operation, OperationRecord, Receipt, ResidentOps, ResidentsStateView, ServiceDetail,
+    ServiceState, ServiceView,
 };
 use crate::units::business::residents::domain::connection::ConnectionBook;
 use crate::units::business::residents::domain::operations::{
@@ -34,6 +35,7 @@ use std::time::{Duration, Instant};
 
 mod connection;
 mod definitions;
+mod views;
 use definitions::ResidentsModelState;
 pub(crate) use definitions::{ResidentsSnapshot, ResidentsTiming};
 
@@ -621,61 +623,21 @@ impl ResidentOps for ResidentsService {
         self.current_snapshot().error.clone()
     }
 
+    fn residents_state(&self) -> Result<ResidentsStateView, String> {
+        let vault = self.secrets.vault_state();
+        self.residents_state_with_vault(&vault)
+    }
+
+    fn residents_state_with_vault(
+        &self,
+        vault: &crate::units::business::catalog::secrets::api::VaultStateView,
+    ) -> Result<ResidentsStateView, String> {
+        self.state_view_with_vault(vault)
+    }
+
     fn services(&self) -> Result<Vec<ServiceView>, String> {
-        let roster = self.modules.roster();
-        let mut out = Vec::new();
-        for m in &roster.modules {
-            // 运行档来自清单权限面（缺省 = fenced）；界面与信任卡片据此如实展示。
-            let run = if m
-                .manifest
-                .permissions
-                .as_ref()
-                .map(|p| p.runs_full())
-                .unwrap_or(false)
-            {
-                "full"
-            } else {
-                "fenced"
-            };
-            for (name, decl) in &m.manifest.services {
-                let k = key(&m.manifest.id, name);
-                let reason = self.reason_for(decl);
-                let live = self.refresh_live(&k);
-                let declared = declared_ops(decl);
-                let approval = self
-                    .current_snapshot()
-                    .trust
-                    .approval(&m.manifest.id, name)
-                    .cloned();
-                let (state, _) = self.state_for(&m.manifest.id, name, live.is_some());
-                // 暴露面：运行中且已确认过基线 → 已批准定义；未就绪或无基线 → module.yaml 静态声明。
-                // 适配器发现但未获批准的新定义只留在运行态（待用户确认），绝不进模型工具面。
-                let operations = match (&live, &approval) {
-                    (Some(_), Some(a)) if a.has_baseline() => a
-                        .operations()
-                        .values()
-                        .map(|r| r.operation.clone())
-                        .collect(),
-                    _ => declared,
-                };
-                let approval_state = approval_state(
-                    approval.as_ref(),
-                    live.as_ref().map(|l| l.operations.as_slice()),
-                )?;
-                out.push(ServiceView {
-                    module: m.manifest.id.clone(),
-                    name: name.clone(),
-                    adapter: decl.adapter.clone(),
-                    state,
-                    operations,
-                    reason,
-                    run: run.to_string(),
-                    approval: approval_state,
-                    refresh_problem: live.and_then(|l| l.refresh_problem),
-                });
-            }
-        }
-        Ok(out)
+        let snapshot = self.snapshot()?;
+        self.service_views(&snapshot)
     }
 
     fn start(&self, module: &str, name: &str, lease: &str) -> Result<Vec<Operation>, String> {

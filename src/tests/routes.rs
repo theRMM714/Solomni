@@ -38,6 +38,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod domain_state;
+mod fake_secrets;
 mod session_state;
 
 // ---------- 假入站面 ----------
@@ -48,6 +49,9 @@ struct FakeFaces {
     running: AtomicBool,
     /// 目的：测试外部会话目录新增：下一次快照多一条记录并推进目录版本。
     added_history: AtomicBool,
+    /// 目的：状态端点每请求应只取一次常驻定义视图 / vault 状态视图。
+    residents_state_calls: std::sync::atomic::AtomicUsize,
+    vault_state_calls: std::sync::atomic::AtomicUsize,
 }
 
 impl FakeFaces {
@@ -56,6 +60,8 @@ impl FakeFaces {
             fail: fail.map(|s| s.to_string()),
             running: AtomicBool::new(false),
             added_history: AtomicBool::new(false),
+            residents_state_calls: std::sync::atomic::AtomicUsize::new(0),
+            vault_state_calls: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -68,6 +74,14 @@ impl FakeFaces {
 }
 
 impl crate::units::business::residents::api::ResidentOps for FakeFaces {
+    fn residents_state_with_vault(
+        &self,
+        _vault: &crate::units::business::catalog::secrets::api::VaultStateView,
+    ) -> Result<crate::units::business::residents::api::ResidentsStateView, String> {
+        self.residents_state_calls.fetch_add(1, Ordering::SeqCst);
+        self.residents_state()
+    }
+
     fn services(&self) -> Result<Vec<crate::units::business::residents::api::ServiceView>, String> {
         self.guard()?;
         Ok(Vec::new())
@@ -412,7 +426,7 @@ fn faces_of_fake(f: Arc<FakeFaces>, fail: Option<&str>, bus: Arc<dyn Events>) ->
         events: bus,
         log: Arc::new(super::doubles::NoopLogOps),
         residents: f.clone(),
-        secrets: Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
+        secrets: f.clone(),
         terminal: Arc::new(crate::units::business::terminal::api::NoTerminals),
         provision: Arc::new(FakeProvision::new(fail)),
         storage: Arc::new(FakeStorage::new(fail)),

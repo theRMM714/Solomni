@@ -218,3 +218,56 @@ fn version_conflict_error_envelope_carries_stable_code() {
         "内部标记不应泄漏到文案：{text}"
     );
 }
+
+#[test]
+fn state_endpoints_consume_one_domain_state_view_per_request() {
+    let bus = crate::units::business::turn::turn::api::event_bus();
+    let f = std::sync::Arc::new(FakeFaces::new(None));
+    let ops = faces_of_fake(std::sync::Arc::clone(&f), None, bus);
+    let (code, text) = call(&ops, "GET", "/api/state", "");
+    assert_eq!(code, 200, "{}", text);
+    assert_eq!(
+        f.residents_state_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "/api/state 只取一次常驻定义视图"
+    );
+    assert_eq!(
+        f.vault_state_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "/api/state 只做一次 vault 状态视图（一次外部摘要校验）"
+    );
+    let state: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(state["vault"], json!("unlocked"));
+    assert_eq!(state["services"], json!([]));
+    assert_eq!(
+        state["mcp_connections"].as_array().map(|a| a.len()),
+        Some(1)
+    );
+
+    f.residents_state_calls
+        .store(0, std::sync::atomic::Ordering::SeqCst);
+    f.vault_state_calls
+        .store(0, std::sync::atomic::Ordering::SeqCst);
+    let (code, text) = call(&ops, "GET", "/api/domain-state", "");
+    assert_eq!(code, 200, "{}", text);
+    assert_eq!(
+        f.residents_state_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "/api/domain-state 只取一次常驻定义视图"
+    );
+    assert_eq!(
+        f.vault_state_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "/api/domain-state 只做一次 vault 状态视图（一次外部摘要校验）"
+    );
+    let domain: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(domain["vault"], json!("unlocked"));
+    assert_eq!(domain["vault_version"], json!(0));
+    assert_eq!(domain["vault_error"], serde_json::Value::Null);
+    assert!(domain["services"].is_array(), "{}", text);
+    assert!(domain["mcp_connections"].is_array(), "{}", text);
+}

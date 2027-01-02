@@ -369,6 +369,15 @@ impl ConnectionDetail {
     }
 }
 
+/// 目的：一次同快照读取的常驻服务 / MCP 连接定义视图（版本 / 错误 / 服务 / 连接同源）。
+#[derive(Debug, Clone)]
+pub struct ResidentsStateView {
+    pub version: u64,
+    pub error: Option<String>,
+    pub services: Vec<ServiceView>,
+    pub connections: Vec<ConnectionView>,
+}
+
 /// 目的：常驻服务的**唯一管理 API**——整个项目只从这里调用。
 /// 参数：module + name 定位声明；start 的 lease 是本次实例的会话租约（空 = 无会话，进程级）。
 /// 返回：start 给出发现到的操作；call 给出事实回执；其余给出成没成 / 视图 / 详情。
@@ -381,6 +390,22 @@ pub trait ResidentOps: Send + Sync {
     /// 目的：定义快照稳定窗口后的错误态（不含密钥）。
     fn residents_error(&self) -> Option<String> {
         None
+    }
+    /// 目的：一次取得同一不可变定义快照的版本 / 错误 / 服务 / 连接；默认实现兼容测试替身。
+    fn residents_state(&self) -> Result<ResidentsStateView, String> {
+        Ok(ResidentsStateView {
+            version: self.residents_version(),
+            error: self.residents_error(),
+            services: self.services()?,
+            connections: self.connections()?,
+        })
+    }
+    /// 目的：复用调用方已取得的 vault 状态视图构建连接视图，避免同一请求重复读盘/校验摘要；默认实现兼容测试替身。
+    fn residents_state_with_vault(
+        &self,
+        _vault: &crate::units::business::catalog::secrets::api::VaultStateView,
+    ) -> Result<ResidentsStateView, String> {
+        self.residents_state()
     }
     fn services(&self) -> Result<Vec<ServiceView>, String>;
     fn start(&self, module: &str, name: &str, lease: &str) -> Result<Vec<Operation>, String>;

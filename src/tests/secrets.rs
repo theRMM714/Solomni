@@ -373,3 +373,69 @@ pub(crate) fn vault_replaced_with_other_dek_or_deleted_fails_closed() {
         error
     );
 }
+
+#[test]
+pub(crate) fn vault_state_reads_fingerprint_once_and_keeps_status_version_error_in_one_snapshot() {
+    let store = Arc::new(CountingFingerprintStore::new());
+    store.set_fingerprint("vault-v1");
+    let modules = test_modules(Arc::new(VecSource(demo_modules())));
+    let ops = crate::entry::assembly::secrets_with(modules, store.clone()).expect("装密钥面");
+    store.reset_fingerprint_reads();
+    let first = ops.vault_state();
+    assert_eq!(first.status, SecretStatus::Unlocked);
+    assert_eq!(first.error, None);
+    assert!(first.configured_connections.is_empty());
+    assert_eq!(
+        store.fingerprint_reads(),
+        1,
+        "一次状态视图只校验一次磁盘摘要"
+    );
+    store.set_fingerprint("vault-v2");
+    store.reset_fingerprint_reads();
+    let changed = ops.vault_state();
+    assert_eq!(changed.status, SecretStatus::Stale);
+    assert!(changed.error.is_some(), "失效状态与错误同快照返回");
+    assert_eq!(changed.version, first.version.saturating_add(1));
+    assert!(changed.configured_connections.is_empty());
+    assert_eq!(
+        store.fingerprint_reads(),
+        1,
+        "一次状态视图只校验一次磁盘摘要"
+    );
+    store.reset_fingerprint_reads();
+    let repeated = ops.vault_state();
+    assert_eq!(repeated.status, SecretStatus::Stale);
+    assert_eq!(repeated.version, changed.version, "未变化不重复推进版本");
+    assert_eq!(repeated.error, changed.error);
+    assert_eq!(store.fingerprint_reads(), 1);
+}
+
+#[test]
+pub(crate) fn vault_connection_and_module_views_share_one_fingerprint_and_snapshot() {
+    let store = Arc::new(CountingFingerprintStore::new());
+    store.set_fingerprint("vault-v1");
+    let modules = test_modules(Arc::new(VecSource(demo_modules())));
+    let ops = crate::entry::assembly::secrets_with(modules, store.clone()).expect("装密钥面");
+    ops.set(
+        &SecretOwner::Connection("remote".to_string()),
+        "api_key",
+        "sk-connection",
+    )
+    .expect("置连接 key");
+    store.reset_fingerprint_reads();
+    let view = ops.vault_state();
+    assert_eq!(view.status, SecretStatus::Unlocked);
+    assert!(view.connection_configured("remote"));
+    assert_eq!(view.configured_connections, vec!["remote".to_string()]);
+    assert_eq!(store.fingerprint_reads(), 1, "状态视图只校验一次摘要");
+    store.reset_fingerprint_reads();
+    let (module_vault, fields) = ops.module_secrets_view("demo").expect("模块秘密视图");
+    assert_eq!(store.fingerprint_reads(), 1, "模块秘密视图只校验一次摘要");
+    assert_eq!(module_vault.status, view.status);
+    assert_eq!(module_vault.version, view.version);
+    assert_eq!(module_vault.error, view.error);
+    assert!(fields.iter().all(|s| matches!(
+        &s.owner,
+        SecretOwner::Module(id) if id == "demo"
+    )));
+}

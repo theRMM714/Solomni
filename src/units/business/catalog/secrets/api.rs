@@ -24,6 +24,23 @@ pub struct SecretView {
     pub configured: bool,
 }
 
+/// 目的：一次同锁读取的 vault 不可变状态视图（状态 / 版本 / 错误 / 已配置连接集合同源，不含任何密钥值）。
+#[derive(Debug, Clone)]
+pub struct VaultStateView {
+    pub status: SecretStatus,
+    pub version: u64,
+    pub error: Option<String>,
+    /// 目的：已配置 api_key 的连接 id（供常驻服务视图复用同一次 vault 同步，不触发额外摘要读盘）。
+    pub configured_connections: Vec<String>,
+}
+
+impl VaultStateView {
+    /// 目的：该连接是否已有 api_key（按本视图快照判定，值永不暴露）。
+    pub fn connection_configured(&self, id: &str) -> bool {
+        self.configured_connections.iter().any(|x| x == id)
+    }
+}
+
 /// 目的：隐秘字段与供应商密钥的**唯一管理 API**——整个项目只从这里调用。
 /// 约束：值永不进提示词、转录、日志、模块工作区与命令行；本 API 不返回给模型看的形状。
 pub trait SecretOps: Send + Sync {
@@ -36,6 +53,28 @@ pub trait SecretOps: Send + Sync {
     /// 目的：vault 失效或错误原因（不含任何密钥值）。
     fn vault_error(&self) -> Option<String> {
         None
+    }
+    /// 目的：一次取得指定模块的隐秘字段声明视图与同一 vault 状态快照（同锁 / 同一次摘要校验）；默认实现兼容测试替身。
+    fn module_secrets_view(
+        &self,
+        module: &str,
+    ) -> Result<(VaultStateView, Vec<SecretView>), String> {
+        let vault = self.vault_state();
+        let secrets = self
+            .declared()?
+            .into_iter()
+            .filter(|s| matches!(&s.owner, SecretOwner::Module(id) if id == module))
+            .collect();
+        Ok((vault, secrets))
+    }
+    /// 目的：一次取得同锁的 vault 状态 / 版本 / 错误 / 已配置连接集合；默认实现兼容测试替身。
+    fn vault_state(&self) -> VaultStateView {
+        VaultStateView {
+            status: self.status(),
+            version: self.vault_version(),
+            error: self.vault_error(),
+            configured_connections: Vec::new(),
+        }
     }
     /// 目的：显式重新加载磁盘上的现有 vault（不自动创建、不自动在后台调用）；失败保持失效态。
     fn reload(&self) -> Result<(), String> {
