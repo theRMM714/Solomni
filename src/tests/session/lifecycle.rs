@@ -707,7 +707,10 @@ pub(crate) fn compaction_reinjects_context_docs() {
     st.compact_at_percent = 1;
     st.compact_keep_percent = 0;
     st.sandbox.machine.windows.write_acl = true;
-    core.registry_mut().set_app_settings(st).expect("写设置");
+    let version = core.registry().version();
+    core.registry_mut()
+        .set_app_settings(version, st)
+        .expect("写设置");
 
     // 预算在建会话时按登记处算，所以设置要先落再建。
     let sid = core

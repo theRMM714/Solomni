@@ -212,7 +212,11 @@ impl Core {
 
     /// 目的：设置写盘 + 机器级围栏授权的联动（`set_settings` 的唯一落点）。
     /// 约束：授权变化要先查环境变量锁与运行中的会话，再写设置；关授权只丢在世会话，不撤已授 ACL。
-    pub(crate) fn set_app_settings(&mut self, app: AppSettings) -> Result<(), String> {
+    pub(crate) fn set_app_settings(
+        &mut self,
+        expected_version: u64,
+        app: AppSettings,
+    ) -> Result<(), String> {
         let before = self
             .registry()
             .app_settings()
@@ -233,7 +237,7 @@ impl Core {
                 return Err("有会话正在生成：先停止或等它结束，再改机器级围栏授权".to_string());
             }
         }
-        self.registry_write(|r| r.set_app_settings(app))?;
+        self.registry_write(|r| r.set_app_settings(expected_version, app))?;
         self.llm
             .set_prompt_history_limit(self.registry().app_settings().prompt_history as usize);
         crate::kernel::api::admit::install(self.registry().app_settings().admission_limits());

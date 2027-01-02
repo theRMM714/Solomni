@@ -863,8 +863,10 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         .into_iter()
         .map(|v| serde_json::to_value(&v).unwrap_or_else(|_| json!({})))
         .collect();
-    let settings = faces.registry.settings()?;
+    let registry_state = faces.registry.state()?;
+    let settings = registry_state.settings.clone();
     let lang = crate::units::business::i18n::api::pick(&settings.lang);
+    let workspaces = faces.session_ops.workspace_state()?;
     Ok(json!({
         "modules": roster.modules.iter().map(|m| json!({
             "id": m.manifest.id,
@@ -926,13 +928,15 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "toolchains": faces.toolchains,
         // 虚拟机档外部工具：登记了什么、项目内有没有、这次用哪份、能不能用（配置页只读这一份）。
         "vm_tools": (faces.vm_tools)(),
-        "providers": faces.registry.providers()?,
-        "models": faces.registry.models()?,
-        "core": faces.registry.core_model()?,
-        "agents": faces.registry.agents()?,
+        "providers": registry_state.providers,
+        "models": registry_state.models,
+        "core": registry_state.core,
+        "agents": registry_state.agents,
         // 用户 agent 可自由组合的系统工具目录：由 commands.yaml 的 agent 表面派生。
         "agent_tools": faces.registry.agent_tools()?,
         "settings": settings,
+        "registry_version": registry_state.version,
+        "registry_error": registry_state.error,
         "vault": faces.secrets.status(),
         // 本机 IO 并发准入的只读快照：计数、峰值与最近拒绝（设置页与诊断读它）。
         "admission": crate::kernel::api::admit::snapshot(),
@@ -945,7 +949,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
                 .collect::<std::collections::BTreeMap<_, _>>(),
         },
         // 工作区清单：新建会话时"加入已有工作区"、侧栏分组与删除确认文案都读它（前端不自己拼）。
-        "workspaces": faces.session_ops.workspaces()?,
+        "workspace_version": workspaces.version,
+        "workspaces": workspaces.workspaces,
         "history_version": snapshot.catalog_version,
         "sessions": sessions,
         "history": &snapshot.list,

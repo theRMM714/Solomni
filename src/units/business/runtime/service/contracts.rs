@@ -273,14 +273,22 @@ impl RegistryOps for Handle {
         self.call(|core| Ok(core.registry().provider_views()))
     }
 
-    fn upsert_provider(&self, id: &str, base_url: &str, api_key: &str) -> Result<(), String> {
+    fn upsert_provider(
+        &self,
+        expected_version: u64,
+        id: &str,
+        base_url: &str,
+        api_key: &str,
+    ) -> Result<(), String> {
         let (id, base_url, api_key) = (id.to_string(), base_url.to_string(), api_key.to_string());
-        self.call(move |core| core.registry_write(|r| r.provider_upsert(&id, &base_url, &api_key)))
+        self.call(move |core| {
+            core.registry_write(|r| r.provider_upsert(expected_version, &id, &base_url, &api_key))
+        })
     }
 
-    fn remove_provider(&self, id: &str) -> Result<bool, String> {
+    fn remove_provider(&self, expected_version: u64, id: &str) -> Result<bool, String> {
         let id = id.to_string();
-        self.call(move |core| core.registry_write(|r| r.provider_remove(&id)))
+        self.call(move |core| core.registry_write(|r| r.provider_remove(expected_version, &id)))
     }
 
     fn models(&self) -> Result<Vec<ModelView>, String> {
@@ -293,24 +301,29 @@ impl RegistryOps for Handle {
 
     fn upsert_model(
         &self,
+        expected_version: u64,
         draft: crate::units::pure::registry_model::api::ModelDraft,
     ) -> Result<(), String> {
         // 保存前实测（原生工具与发送形状）与落盘判据都在 registry：本层只把它交到核心线程上跑。
         self.call(move |core| {
             core.registry_write(|r| {
-                crate::units::business::catalog::registry::api::save_model(r, draft)
+                crate::units::business::catalog::registry::api::save_model(
+                    r,
+                    expected_version,
+                    draft,
+                )
             })
         })
     }
 
-    fn remove_model(&self, id: &str) -> Result<bool, String> {
+    fn remove_model(&self, expected_version: u64, id: &str) -> Result<bool, String> {
         let id = id.to_string();
-        self.call(move |core| core.registry_write(|r| r.model_remove(&id)))
+        self.call(move |core| core.registry_write(|r| r.model_remove(expected_version, &id)))
     }
 
-    fn set_core_model(&self, id: &str) -> Result<bool, String> {
+    fn set_core_model(&self, expected_version: u64, id: &str) -> Result<bool, String> {
         let id = id.to_string();
-        self.call(move |core| core.registry_mut().core_set_model(&id))
+        self.call(move |core| core.registry_mut().core_set_model(expected_version, &id))
     }
 
     fn agents(&self) -> Result<Vec<AgentView>, String> {
@@ -337,6 +350,7 @@ impl RegistryOps for Handle {
 
     fn upsert_agent(
         &self,
+        expected_version: u64,
         name: &str,
         modules: &[String],
         model: &str,
@@ -344,12 +358,22 @@ impl RegistryOps for Handle {
         chara: &str,
         tools: &[String],
     ) -> Result<(), String> {
-        self.upsert_agent_with_connections(name, modules, &[], model, note, chara, tools)
+        self.upsert_agent_with_connections(
+            expected_version,
+            name,
+            modules,
+            &[],
+            model,
+            note,
+            chara,
+            tools,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
     fn upsert_agent_with_connections(
         &self,
+        expected_version: u64,
         name: &str,
         modules: &[String],
         connections: &[String],
@@ -391,6 +415,7 @@ impl RegistryOps for Handle {
             core.registry_write(|r| {
                 crate::units::business::catalog::registry::api::save_agent(
                     r,
+                    expected_version,
                     &draft,
                     &roster,
                     &reserved,
@@ -401,17 +426,17 @@ impl RegistryOps for Handle {
         })
     }
 
-    fn remove_agent(&self, name: &str) -> Result<bool, String> {
+    fn remove_agent(&self, expected_version: u64, name: &str) -> Result<bool, String> {
         let name = name.to_string();
-        self.call(move |core| core.registry_mut().agent_remove(&name))
+        self.call(move |core| core.registry_mut().agent_remove(expected_version, &name))
     }
 
     fn settings(&self) -> Result<AppSettings, String> {
         self.call(|core| Ok(core.registry().app_settings()))
     }
 
-    fn set_settings(&self, app: AppSettings) -> Result<(), String> {
-        self.call(move |core| core.set_app_settings(app))
+    fn set_settings(&self, expected_version: u64, app: AppSettings) -> Result<(), String> {
+        self.call(move |core| core.set_app_settings(expected_version, app))
     }
 
     fn discover_models(&self, provider_id: &str) -> Result<Vec<String>, String> {
@@ -421,10 +446,11 @@ impl RegistryOps for Handle {
 
     fn probe_model_tools(
         &self,
+        expected_version: u64,
         id: &str,
     ) -> Result<crate::units::business::llm::api::ProbeOutcome, String> {
         let id = id.to_string();
-        self.call(move |core| core.registry_mut().probe_model_tools(&id))
+        self.call(move |core| core.registry_mut().probe_model_tools(expected_version, &id))
     }
 
     fn probe_request_shape(
@@ -433,6 +459,22 @@ impl RegistryOps for Handle {
     ) -> Result<crate::units::business::llm::api::ShapeReport, String> {
         let id = id.to_string();
         self.call(move |core| core.registry().probe_request_shape(&id))
+    }
+
+    fn version(&self) -> u64 {
+        self.call(|core| Ok(core.registry().version())).unwrap_or(0)
+    }
+
+    fn load_error(&self) -> Option<String> {
+        self.call(|core| Ok(core.registry().load_error()))
+            .ok()
+            .flatten()
+    }
+
+    fn state(
+        &self,
+    ) -> Result<crate::units::business::catalog::registry::api::RegistryStateView, String> {
+        self.call(|core| Ok(core.registry().state_view()))
     }
 }
 

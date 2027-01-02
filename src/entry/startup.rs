@@ -84,7 +84,8 @@ pub(crate) fn write_acl_setting(
 ) -> Result<(), String> {
     let mut app = registry.app_settings();
     app.sandbox.machine.windows.write_acl = value;
-    registry.set_app_settings(app)
+    let version = registry.version();
+    registry.set_app_settings(version, app)
 }
 
 /// 目的：首次启动（没有 settings.yaml）时先给一次授权机会；只 Windows、只 TTY、无环境变量覆盖。

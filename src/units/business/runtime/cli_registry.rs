@@ -64,7 +64,11 @@ pub(super) fn provider_flow(
                     }
                 },
             };
-            let mut payload = json!({ "id": id, "base_url": base_url });
+            let mut payload = json!({
+                "expected_version": ctx.registry_ops().version(),
+                "id": id,
+                "base_url": base_url
+            });
             if let Some(key) = text(args, "api_key") {
                 payload["api_key"] = Value::String(key);
             }
@@ -88,7 +92,10 @@ pub(super) fn provider_flow(
                 ctx,
                 CommandCall {
                     id: "remove_provider".to_string(),
-                    args: json!({ "id": id }),
+                    args: json!({
+                        "expected_version": ctx.registry_ops().version(),
+                        "id": id
+                    }),
                     caller: Caller::User,
                     out: Output::Final,
                 },
@@ -239,6 +246,7 @@ pub(super) fn agent_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                 })
                 .unwrap_or_default();
             let payload = json!({
+                "expected_version": ctx.registry_ops().version(),
                 "name": name,
                 "modules": modules,
                 "connections": connections,
@@ -267,7 +275,10 @@ pub(super) fn agent_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                 ctx,
                 CommandCall {
                     id: "remove_agent".to_string(),
-                    args: json!({ "name": name }),
+                    args: json!({
+                        "expected_version": ctx.registry_ops().version(),
+                        "name": name
+                    }),
                     caller: Caller::User,
                     out: Output::Final,
                 },
@@ -323,6 +334,7 @@ pub(super) fn model_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                 return 2;
             };
             let mut payload = json!({
+                "expected_version": ctx.registry_ops().version(),
                 "id": id,
                 "name": name,
                 "api_model": api_model,
@@ -351,7 +363,10 @@ pub(super) fn model_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                 ctx,
                 CommandCall {
                     id: "remove_model".to_string(),
-                    args: json!({ "id": id }),
+                    args: json!({
+                        "expected_version": ctx.registry_ops().version(),
+                        "id": id
+                    }),
                     caller: Caller::User,
                     out: Output::Final,
                 },
@@ -387,7 +402,10 @@ pub(super) fn core_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool) -> i
         ctx,
         CommandCall {
             id: "set_core_model".to_string(),
-            args: json!({ "id": model }),
+            args: json!({
+                "expected_version": ctx.registry_ops().version(),
+                "id": model
+            }),
             caller: Caller::User,
             out: Output::Final,
         },

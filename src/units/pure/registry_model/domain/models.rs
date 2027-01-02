@@ -39,7 +39,7 @@ pub const RESERVED_REQUEST_KEYS: [&str; 6] = [
     "tool_choice",
 ];
 /// 目的：一条供应商通道的登记形态（端点）；密钥在加密 vault，不落 providers.yaml。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Provider {
     pub base_url: String,
@@ -49,7 +49,7 @@ pub struct Provider {
 }
 
 /// 目的：一条可用模型：展示名 + 实际模型串 + 所属供应商 + 能力说明 + 工具调用形态。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelEntry {
     pub name: String,
     pub api_model: String,

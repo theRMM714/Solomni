@@ -454,7 +454,8 @@ pub(crate) fn toggling_machine_authorization_takes_effect_without_restart() {
 
     let mut app = core.registry().app_settings();
     app.sandbox.machine.windows.write_acl = true;
-    core.set_app_settings(app).expect("打开机器授权");
+    let version = core.registry().version();
+    core.set_app_settings(version, app).expect("打开机器授权");
     assert!(authority.authorized(), "开授权要立即生效");
     assert_eq!(authority.phase_label(), "ready", "无预授端口时直接就绪");
     assert!(core.session_config(&sid).is_ok(), "开授权不丢在世会话");
@@ -463,7 +464,10 @@ pub(crate) fn toggling_machine_authorization_takes_effect_without_restart() {
     core.turn.mark_running(sid.clone());
     let mut app = core.registry().app_settings();
     app.sandbox.machine.windows.write_acl = false;
-    let err = core.set_app_settings(app).expect_err("生成中要拒绝");
+    let version = core.registry().version();
+    let err = core
+        .set_app_settings(version, app)
+        .expect_err("生成中要拒绝");
     assert!(err.contains("正在生成"), "错误要说清原因：{err}");
     assert!(authority.authorized(), "拒绝时授权不能半途改掉");
     assert!(core.session_config(&sid).is_ok(), "拒绝时不能丢会话");
@@ -471,7 +475,8 @@ pub(crate) fn toggling_machine_authorization_takes_effect_without_restart() {
 
     let mut app = core.registry().app_settings();
     app.sandbox.machine.windows.write_acl = false;
-    core.set_app_settings(app).expect("关闭机器授权");
+    let version = core.registry().version();
+    core.set_app_settings(version, app).expect("关闭机器授权");
     assert!(!authority.authorized(), "关授权要立即生效");
     assert_eq!(authority.phase_label(), "off");
     assert!(

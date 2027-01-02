@@ -123,11 +123,27 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
     let (_h, faces) = ops_with(vec![module_of("a"), module_of("b")], Vec::new());
     faces
         .registry
-        .upsert_agent("甲", &["a".to_string(), "b".to_string()], "", "", "", &[])
+        .upsert_agent(
+            faces.registry.version(),
+            "甲",
+            &["a".to_string(), "b".to_string()],
+            "",
+            "",
+            "",
+            &[],
+        )
         .expect("建 agent");
     faces
         .registry
-        .upsert_agent("乙", &["b".to_string()], "", "", "", &[])
+        .upsert_agent(
+            faces.registry.version(),
+            "乙",
+            &["b".to_string()],
+            "",
+            "",
+            "",
+            &[],
+        )
         .expect("建 agent");
     let picked: Vec<AgentMeta> = faces
         .registry
@@ -236,13 +252,13 @@ fn set_settings_action_accepts_max_guests() {
     st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
-        .set_settings(st)
+        .set_settings(faces.registry.version(), st)
         .expect("准备 Windows 合法的沙箱策略");
     faces
         .commands
         .execute(CommandCall {
             id: "set_settings".to_string(),
-            args: serde_json::json!({ "max_guests": 5 }),
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "max_guests": 5 }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -257,13 +273,13 @@ fn set_settings_action_accepts_storage() {
     st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
-        .set_settings(st)
+        .set_settings(faces.registry.version(), st)
         .expect("准备 Windows 合法的沙箱策略");
     faces
         .commands
         .execute(CommandCall {
             id: "set_settings".to_string(),
-            args: serde_json::json!({ "storage": {
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "storage": {
                 "periodic_gc": false,
                 "gc_interval_minutes": 30,
                 "cache_cap_gib": 7,
@@ -293,13 +309,13 @@ fn set_settings_action_accepts_limits() {
     st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
-        .set_settings(st)
+        .set_settings(faces.registry.version(), st)
         .expect("准备 Windows 合法的沙箱策略");
     faces
         .commands
         .execute(CommandCall {
             id: "set_settings".to_string(),
-            args: serde_json::json!({ "limits": {
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "limits": {
                 "outbound": 12,
                 "outbound_background": 3,
                 "processes": 10,
@@ -321,7 +337,7 @@ fn set_settings_action_accepts_limits() {
         .commands
         .execute(CommandCall {
             id: "set_settings".to_string(),
-            args: serde_json::json!({ "limits": { "outbound": 2, "outbound_background": 3 } }),
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "limits": { "outbound": 2, "outbound_background": 3 } }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -336,13 +352,13 @@ fn set_settings_action_accepts_compact_options() {
     st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
-        .set_settings(st)
+        .set_settings(faces.registry.version(), st)
         .expect("准备 Windows 合法的沙箱策略");
     faces
         .commands
         .execute(CommandCall {
             id: "set_settings".to_string(),
-            args: serde_json::json!({ "compact_keep_percent": 20, "compact_model": "m" }),
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "compact_keep_percent": 20, "compact_model": "m" }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -355,7 +371,7 @@ fn set_settings_action_accepts_compact_options() {
         .commands
         .execute(CommandCall {
             id: "set_settings".to_string(),
-            args: serde_json::json!({ "compact_model": "nope" }),
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "compact_model": "nope" }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -370,7 +386,7 @@ fn set_settings_action_rejects_prompt_history_overflow() {
     st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
-        .set_settings(st)
+        .set_settings(faces.registry.version(), st)
         .expect("准备 Windows 合法的沙箱策略");
     let before = faces.registry.settings().expect("读设置").prompt_history;
 
@@ -379,7 +395,7 @@ fn set_settings_action_rejects_prompt_history_overflow() {
         .commands
         .execute(CommandCall {
             id: "set_settings".to_string(),
-            args: serde_json::json!({ "prompt_history": 300 }),
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "prompt_history": 300 }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -395,7 +411,7 @@ fn set_settings_action_rejects_prompt_history_overflow() {
         .commands
         .execute(CommandCall {
             id: "set_settings".to_string(),
-            args: serde_json::json!({ "prompt_history": 3 }),
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "prompt_history": 3 }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -410,14 +426,14 @@ fn set_settings_action_accepts_external_tool_registrations() {
     st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
-        .set_settings(st)
+        .set_settings(faces.registry.version(), st)
         .expect("准备 Windows 合法的沙箱策略");
     // 设置页保存时三个登记值一起提交；动作声明漏一个就整次保存被拒，界面只看到"没保存"。
     faces
         .commands
         .execute(CommandCall {
             id: "set_settings".to_string(),
-            args: serde_json::json!({
+            args: serde_json::json!({ "expected_version": faces.registry.version(),
                 "qemu_path": " C:/tools/qemu.exe ",
                 "virtiofsd_path": "C:/tools/virtiofsd.exe",
                 "smbd_path": ""
@@ -999,7 +1015,10 @@ fn set_permission_profile_action_switches_the_session_profile() {
     let mut st = faces.registry.settings().expect("读设置");
     // Windows 上 require 围栏必须同时授权写 ACL；这里只验网络开关。
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let (opened, _) = faces
         .session_ops
         .create_work(single_work("w-profile", &["a"]))
@@ -1111,16 +1130,19 @@ fn set_thinking_action_switches_the_work_level_and_rejects_unmapped_levels() {
     let faces = Faces::from_handle(&handle);
     faces
         .registry
-        .upsert_model(crate::units::pure::registry_model::api::ModelDraft {
-            thinking: ThinkingSpec {
-                default: None,
-                levels: BTreeMap::from([
-                    ("low".to_string(), serde_json::json!("low")),
-                    ("high".to_string(), serde_json::json!("high")),
-                ]),
+        .upsert_model(
+            faces.registry.version(),
+            crate::units::pure::registry_model::api::ModelDraft {
+                thinking: ThinkingSpec {
+                    default: None,
+                    levels: BTreeMap::from([
+                        ("low".to_string(), serde_json::json!("low")),
+                        ("high".to_string(), serde_json::json!("high")),
+                    ]),
+                },
+                ..model_draft("m", "M", "m", "p", "", 32_000)
             },
-            ..model_draft("m", "M", "m", "p", "", 32_000)
-        })
+        )
         .unwrap();
     let (opened, _) = faces
         .session_ops
@@ -1255,16 +1277,19 @@ fn thinking_view_uses_the_common_default_and_hides_unmapped_levels() {
     let faces = Faces::from_handle(&handle);
     faces
         .registry
-        .upsert_model(crate::units::pure::registry_model::api::ModelDraft {
-            thinking: ThinkingSpec {
-                default: Some("high".to_string()),
-                levels: BTreeMap::from([
-                    ("low".to_string(), serde_json::json!("low")),
-                    ("high".to_string(), serde_json::json!("high")),
-                ]),
+        .upsert_model(
+            faces.registry.version(),
+            crate::units::pure::registry_model::api::ModelDraft {
+                thinking: ThinkingSpec {
+                    default: Some("high".to_string()),
+                    levels: BTreeMap::from([
+                        ("low".to_string(), serde_json::json!("low")),
+                        ("high".to_string(), serde_json::json!("high")),
+                    ]),
+                },
+                ..model_draft("m", "M", "m", "p", "", 32_000)
             },
-            ..model_draft("m", "M", "m", "p", "", 32_000)
-        })
+        )
         .unwrap();
     let (opened, _) = faces
         .session_ops
@@ -1353,7 +1378,7 @@ fn context_docs_resolve_into_root_meta_at_creation() {
             .commands
             .execute(CommandCall {
                 id: "set_settings".to_string(),
-                args: serde_json::json!({ "context_docs": docs }),
+                args: serde_json::json!({ "expected_version": faces.registry.version(), "context_docs": docs }),
                 caller: Caller::User,
                 out: Output::Final,
             })

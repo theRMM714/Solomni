@@ -78,7 +78,7 @@ impl AgentMeta {
 }
 
 /// 目的：一个具名 agent。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Agent {
     /// 目的：该 agent 的成员模块（能力）。
     pub modules: Vec<String>,

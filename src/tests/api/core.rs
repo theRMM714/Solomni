@@ -24,7 +24,7 @@ fn commands_run_on_the_core_thread_and_changes_are_visible() {
 
     faces
         .registry
-        .upsert_provider("p2", "http://x", "sk-1")
+        .upsert_provider(faces.registry.version(), "p2", "http://x", "sk-1")
         .expect("写供应商");
     let providers = faces.registry.providers().expect("读供应商");
     assert!(

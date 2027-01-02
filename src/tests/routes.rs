@@ -852,10 +852,16 @@ impl RegistryOps for FakeFaces {
             base_url: "http://x".to_string(),
         }])
     }
-    fn upsert_provider(&self, _id: &str, _base_url: &str, _api_key: &str) -> Result<(), String> {
+    fn upsert_provider(
+        &self,
+        _expected_version: u64,
+        _id: &str,
+        _base_url: &str,
+        _api_key: &str,
+    ) -> Result<(), String> {
         self.guard()
     }
-    fn remove_provider(&self, _id: &str) -> Result<bool, String> {
+    fn remove_provider(&self, _expected_version: u64, _id: &str) -> Result<bool, String> {
         self.guard()?;
         Ok(true)
     }
@@ -882,15 +888,16 @@ impl RegistryOps for FakeFaces {
     }
     fn upsert_model(
         &self,
+        _expected_version: u64,
         _draft: crate::units::pure::registry_model::api::ModelDraft,
     ) -> Result<(), String> {
         self.guard()
     }
-    fn remove_model(&self, _id: &str) -> Result<bool, String> {
+    fn remove_model(&self, _expected_version: u64, _id: &str) -> Result<bool, String> {
         self.guard()?;
         Ok(true)
     }
-    fn set_core_model(&self, _id: &str) -> Result<bool, String> {
+    fn set_core_model(&self, _expected_version: u64, _id: &str) -> Result<bool, String> {
         self.guard()?;
         Ok(true)
     }
@@ -909,6 +916,7 @@ impl RegistryOps for FakeFaces {
     }
     fn upsert_agent(
         &self,
+        _expected_version: u64,
         _name: &str,
         _modules: &[String],
         _model: &str,
@@ -918,7 +926,7 @@ impl RegistryOps for FakeFaces {
     ) -> Result<(), String> {
         self.guard()
     }
-    fn remove_agent(&self, _name: &str) -> Result<bool, String> {
+    fn remove_agent(&self, _expected_version: u64, _name: &str) -> Result<bool, String> {
         self.guard()?;
         Ok(true)
     }
@@ -926,7 +934,7 @@ impl RegistryOps for FakeFaces {
         self.guard()?;
         Ok(AppSettings::default())
     }
-    fn set_settings(&self, _app: AppSettings) -> Result<(), String> {
+    fn set_settings(&self, _expected_version: u64, _app: AppSettings) -> Result<(), String> {
         self.guard()
     }
     fn discover_models(&self, _provider_id: &str) -> Result<Vec<String>, String> {
@@ -975,6 +983,7 @@ impl RegistryOps for FakeFaces {
     }
     fn probe_model_tools(
         &self,
+        _expected_version: u64,
         _id: &str,
     ) -> Result<crate::units::business::llm::api::ProbeOutcome, String> {
         self.guard()?;

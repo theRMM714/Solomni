@@ -154,7 +154,7 @@ fn default_loopback() -> usize {
 }
 
 /// 目的：基本设置（settings.yaml）：一般 agent 都有的开关。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppSettings {
     /// 目的：流式传输：向供应商请求逐片返回。
@@ -463,7 +463,7 @@ pub fn validate_compact_settings(
 }
 
 /// 目的：登记处（providers.yaml + models.yaml + settings.yaml + agents.yaml 的内存合体）。
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct Settings {
     pub providers: BTreeMap<String, Provider>,
     pub models: BTreeMap<String, ModelEntry>,

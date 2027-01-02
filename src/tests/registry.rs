@@ -71,8 +71,9 @@ pub(crate) fn settings_resolves_model_to_channel() {
 #[test]
 pub(crate) fn provider_lifecycle_and_key_never_leaks_to_view() {
     let mut core = core_with(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    let version = core.registry().version();
     core.registry_mut()
-        .provider_upsert("p1", "http://x", "sk-密钥XYZ")
+        .provider_upsert(version, "p1", "http://x", "sk-密钥XYZ")
         .unwrap();
     for v in core.registry().provider_views() {
         // 展示文案由呈现层拼（runtime 不再提供 CLI 行），"密钥永不出现"这条红线两处都要成立。
@@ -81,17 +82,21 @@ pub(crate) fn provider_lifecycle_and_key_never_leaks_to_view() {
         assert!(!format!("{:?}", v).contains("sk-密钥XYZ"));
     }
     // 仍被模型引用时拒绝删除供应商（不静默级联）
+    let version = core.registry().version();
     core.registry_mut()
-        .model_upsert(model_draft("m1", "M", "api-m", "p1", "快", 0))
+        .model_upsert(version, model_draft("m1", "M", "api-m", "p1", "快", 0))
         .unwrap();
+    let version = core.registry().version();
     assert!(
         core.registry_mut()
-            .provider_remove("p1")
+            .provider_remove(version, "p1")
             .unwrap_err()
             .contains("仍被模型引用")
     );
-    assert!(core.registry_mut().model_remove("m1").unwrap());
-    assert!(core.registry_mut().provider_remove("p1").unwrap());
+    let version = core.registry().version();
+    assert!(core.registry_mut().model_remove(version, "m1").unwrap());
+    let version = core.registry().version();
+    assert!(core.registry_mut().provider_remove(version, "p1").unwrap());
 }
 
 #[test]
@@ -103,8 +108,9 @@ pub(crate) fn model_guards_core_default_and_discovery_uses_stored_provider() {
         Arc::new(SilentRunner),
         Arc::clone(&catalog),
     );
+    let version = core.registry().version();
     core.registry_mut()
-        .provider_upsert("p2", "http://x", "k")
+        .provider_upsert(version, "p2", "http://x", "k")
         .unwrap();
     assert_eq!(
         core.registry().discover_models("p2").unwrap(),
@@ -118,24 +124,29 @@ pub(crate) fn model_guards_core_default_and_discovery_uses_stored_provider() {
             .contains("无此供应商")
     );
     // 引用了不存在的供应商 → 拒绝登记
+    let version = core.registry().version();
     assert!(
         core.registry_mut()
-            .model_upsert(model_draft("bad", "B", "b", "ghost", "", 0))
+            .model_upsert(version, model_draft("bad", "B", "b", "ghost", "", 0))
             .unwrap_err()
             .contains("无此供应商")
     );
     // 核心默认模型不可删；换默认后旧的可删
+    let version = core.registry().version();
     assert!(
         core.registry_mut()
-            .model_remove("m")
+            .model_remove(version, "m")
             .unwrap_err()
             .contains("核心默认模型")
     );
+    let version = core.registry().version();
     core.registry_mut()
-        .model_upsert(model_draft("m2", "M2", "api-m2", "p2", "", 0))
+        .model_upsert(version, model_draft("m2", "M2", "api-m2", "p2", "", 0))
         .unwrap();
-    assert!(core.registry_mut().core_set_model("m2").unwrap());
-    assert!(core.registry_mut().model_remove("m").unwrap());
+    let version = core.registry().version();
+    assert!(core.registry_mut().core_set_model(version, "m2").unwrap());
+    let version = core.registry().version();
+    assert!(core.registry_mut().model_remove(version, "m").unwrap());
 }
 
 #[test]
@@ -174,7 +185,8 @@ pub(crate) fn agent_crud_and_work_with_agents() {
             .len(),
         0
     );
-    assert!(core.registry_mut().agent_remove("零模块").unwrap());
+    let version = core.registry().version();
+    assert!(core.registry_mut().agent_remove(version, "零模块").unwrap());
     assert!(
         agent_upsert(&mut core, "x", &["ghost"], "", "")
             .unwrap_err()
@@ -241,7 +253,8 @@ pub(crate) fn agent_crud_and_work_with_agents() {
         "建会话时人设进会话快照"
     );
 
-    assert!(core.registry_mut().agent_remove("调研").unwrap());
+    let version = core.registry().version();
+    assert!(core.registry_mut().agent_remove(version, "调研").unwrap());
     let views = core.registry().agent_views();
     assert!(!views.iter().any(|v| v.name == "调研"));
     assert!(
@@ -322,11 +335,13 @@ pub(crate) fn a_probe_writes_back_only_conclusive_results() {
                 outcome: Arc::new(Mutex::new(outcome)),
             },
         );
+        let version = core.registry().version();
         core.registry_mut()
-            .provider_upsert("p", "http://x", "k")
+            .provider_upsert(version, "p", "http://x", "k")
             .expect("登记供应商");
+        let version = core.registry().version();
         core.registry_mut()
-            .model_upsert(model_draft("m", "M", "api-m", "p", "", 0))
+            .model_upsert(version, model_draft("m", "M", "api-m", "p", "", 0))
             .expect("登记模型");
         core
     };
@@ -347,8 +362,9 @@ pub(crate) fn a_probe_writes_back_only_conclusive_results() {
         Some(ToolMode::Envelope),
         "替身登记成信封；探测前保持原值"
     );
+    let version = core.registry().version();
     assert!(matches!(
-        core.registry_mut().probe_model_tools("m"),
+        core.registry_mut().probe_model_tools(version, "m"),
         Ok(ProbeOutcome::Supported { .. })
     ));
     assert_eq!(
@@ -361,8 +377,9 @@ pub(crate) fn a_probe_writes_back_only_conclusive_results() {
     let mut core = fresh(ProbeOutcome::Unsupported {
         detail: "供应商说 tools 不认识".to_string(),
     });
+    let version = core.registry().version();
     assert!(matches!(
-        core.registry_mut().probe_model_tools("m"),
+        core.registry_mut().probe_model_tools(version, "m"),
         Ok(ProbeOutcome::Unsupported { .. })
     ));
     assert_eq!(
@@ -375,8 +392,9 @@ pub(crate) fn a_probe_writes_back_only_conclusive_results() {
     let mut core = fresh(ProbeOutcome::Unknown {
         detail: "没发起调用".to_string(),
     });
+    let version = core.registry().version();
     assert!(matches!(
-        core.registry_mut().probe_model_tools("m"),
+        core.registry_mut().probe_model_tools(version, "m"),
         Ok(ProbeOutcome::Unknown { .. })
     ));
     assert_eq!(
@@ -386,7 +404,12 @@ pub(crate) fn a_probe_writes_back_only_conclusive_results() {
     );
 
     // 无此模型 → 如实报错
-    assert!(core.registry_mut().probe_model_tools("ghost").is_err());
+    let version = core.registry().version();
+    assert!(
+        core.registry_mut()
+            .probe_model_tools(version, "ghost")
+            .is_err()
+    );
 }
 
 /// 目的：目录保留名校验（名单从 `systools/names.yaml` 注入）：大小写不敏感，普通名字放行。
@@ -408,60 +431,81 @@ pub(crate) fn reserved_directory_names_are_rejected_case_insensitively() {
 pub(crate) fn thinking_registration_rejects_unknown_levels_defaults_and_reserved_keys() {
     use crate::units::pure::registry_model::api::ThinkingSpec;
     let mut core = core_with(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    let version = core.registry().version();
     core.registry_mut()
-        .provider_upsert("p1", "http://x", "k")
+        .provider_upsert(version, "p1", "http://x", "k")
         .unwrap();
     let bad_level = ThinkingSpec {
         default: None,
         levels: BTreeMap::from([("ultra".to_string(), serde_json::json!("ultra"))]),
     };
+    let version = core.registry().version();
     let err = core
         .registry_mut()
-        .model_upsert(ModelDraft {
-            thinking: bad_level,
-            ..model_draft("m", "M", "m", "p1", "", 0)
-        })
+        .model_upsert(
+            version,
+            ModelDraft {
+                thinking: bad_level,
+                ..model_draft("m", "M", "m", "p1", "", 0)
+            },
+        )
         .unwrap_err();
     assert!(err.contains("不在全局目录里"), "目录外的档要拒：{}", err);
     let bad_default = ThinkingSpec {
         default: Some("max".to_string()),
         levels: BTreeMap::from([("low".to_string(), serde_json::json!("low"))]),
     };
+    let version = core.registry().version();
     let err = core
         .registry_mut()
-        .model_upsert(ModelDraft {
-            thinking: bad_default,
-            ..model_draft("m", "M", "m", "p1", "", 0)
-        })
+        .model_upsert(
+            version,
+            ModelDraft {
+                thinking: bad_default,
+                ..model_draft("m", "M", "m", "p1", "", 0)
+            },
+        )
         .unwrap_err();
     assert!(err.contains("默认档位"), "默认档必须被支持：{}", err);
     let bad_key = ThinkingSpec {
         default: None,
         levels: BTreeMap::from([("high".to_string(), serde_json::json!({ "messages": [] }))]),
     };
+    let version = core.registry().version();
     let err = core
         .registry_mut()
-        .model_upsert(ModelDraft {
-            thinking: bad_key,
-            ..model_draft("m", "M", "m", "p1", "", 0)
-        })
+        .model_upsert(
+            version,
+            ModelDraft {
+                thinking: bad_key,
+                ..model_draft("m", "M", "m", "p1", "", 0)
+            },
+        )
         .unwrap_err();
     assert!(err.contains("不能覆盖请求协议字段"), "保留键要拒：{}", err);
     // 登记一个只用 high 的模型，然后把全局目录里的 high 删掉 = 拒绝并点名模型。
+    let version = core.registry().version();
     core.registry_mut()
-        .model_upsert(ModelDraft {
-            thinking: ThinkingSpec {
-                default: None,
-                levels: BTreeMap::from([("high".to_string(), serde_json::json!("high"))]),
+        .model_upsert(
+            version,
+            ModelDraft {
+                thinking: ThinkingSpec {
+                    default: None,
+                    levels: BTreeMap::from([("high".to_string(), serde_json::json!("high"))]),
+                },
+                ..model_draft("m", "M", "m", "p1", "", 0)
             },
-            ..model_draft("m", "M", "m", "p1", "", 0)
-        })
+        )
         .unwrap();
     let mut app = core.registry().app_settings();
     app.thinking.levels.retain(|l| l.id != "high");
     // Windows 上 require 围栏必须授权写 ACL；这条只验思考目录的引用检查。
     app.sandbox.machine.windows.write_acl = true;
-    let err = core.registry_mut().set_app_settings(app).unwrap_err();
+    let version = core.registry().version();
+    let err = core
+        .registry_mut()
+        .set_app_settings(version, app)
+        .unwrap_err();
     assert!(err.contains("仍被模型 m 使用"), "删档要拒：{}", err);
 }
 
@@ -481,12 +525,19 @@ pub(crate) fn limit_settings_reject_impossible_budgets_and_map_to_admission() {
     app.limits.processes = 0;
     app.limits.processes_per_owner = 4;
     let mut core = core_with(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
-    core.registry_mut().set_app_settings(app.clone()).unwrap();
+    let version = core.registry().version();
+    core.registry_mut()
+        .set_app_settings(version, app.clone())
+        .unwrap();
 
     let mut bad = app.clone();
     bad.limits.outbound = 8;
     bad.limits.outbound_background = 9;
-    let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+    let version = core.registry().version();
+    let err = core
+        .registry_mut()
+        .set_app_settings(version, bad)
+        .unwrap_err();
     assert!(
         err.contains("不能大于 limits.outbound"),
         "后台份额要拒：{}",
@@ -496,7 +547,11 @@ pub(crate) fn limit_settings_reject_impossible_budgets_and_map_to_admission() {
     let mut bad = app.clone();
     bad.limits.processes = 8;
     bad.limits.processes_per_owner = 9;
-    let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+    let version = core.registry().version();
+    let err = core
+        .registry_mut()
+        .set_app_settings(version, bad)
+        .unwrap_err();
     assert!(
         err.contains("不能大于 limits.processes"),
         "单 owner 预算要拒：{}",
@@ -505,12 +560,20 @@ pub(crate) fn limit_settings_reject_impossible_budgets_and_map_to_admission() {
 
     let mut bad = app.clone();
     bad.limits.outbound = 65;
-    let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+    let version = core.registry().version();
+    let err = core
+        .registry_mut()
+        .set_app_settings(version, bad)
+        .unwrap_err();
     assert!(err.contains("0..=64"), "越界要拒：{}", err);
 
     let mut bad = app.clone();
     bad.limits.loopback = 257;
-    let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+    let version = core.registry().version();
+    let err = core
+        .registry_mut()
+        .set_app_settings(version, bad)
+        .unwrap_err();
     assert!(err.contains("0..=256"), "回环越界要拒：{}", err);
 }
 
@@ -528,8 +591,9 @@ pub(crate) fn context_docs_default_to_two_conventions_and_reject_bad_entries() {
     );
 
     let mut core = core_with(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    let version = core.registry().version();
     core.registry_mut()
-        .set_app_settings(app.clone())
+        .set_app_settings(version, app.clone())
         .expect("默认名单要存得下");
 
     // 自定义条目（含子目录）合法；空名单也合法 = 这个工作区不注入任何约定文档。
@@ -540,7 +604,8 @@ pub(crate) fn context_docs_default_to_two_conventions_and_reject_bad_entries() {
     ] {
         let mut good = app.clone();
         good.context_docs = ok.clone();
-        core.registry_mut().set_app_settings(good).unwrap();
+        let version = core.registry().version();
+        core.registry_mut().set_app_settings(version, good).unwrap();
         assert_eq!(
             core.registry().app_settings().context_docs,
             ok,
@@ -562,14 +627,22 @@ pub(crate) fn context_docs_default_to_two_conventions_and_reject_bad_entries() {
     ] {
         let mut bad = app.clone();
         bad.context_docs = docs;
-        let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+        let version = core.registry().version();
+        let err = core
+            .registry_mut()
+            .set_app_settings(version, bad)
+            .unwrap_err();
         assert!(err.contains("context_docs"), "{why} 要拒并点名键：{}", err);
     }
 
     // 条数上限 16。
     let mut too_many = app.clone();
     too_many.context_docs = (0..17).map(|i| format!("d{i}.md")).collect();
-    let err = core.registry_mut().set_app_settings(too_many).unwrap_err();
+    let version = core.registry().version();
+    let err = core
+        .registry_mut()
+        .set_app_settings(version, too_many)
+        .unwrap_err();
     assert!(err.contains("16 条"), "超条数要拒：{}", err);
 }
 
@@ -590,10 +663,12 @@ pub(crate) fn agent_connections_are_validated_saved_and_snapshotted() {
         tools: Vec::new(),
     };
     let known = vec!["remote".to_string()];
+    let version = core.registry().version();
     let err = core
         .registry_write(|r| {
             save_agent(
                 r,
+                version,
                 &draft(vec!["remote"]),
                 &roster,
                 &reserved,
@@ -603,9 +678,11 @@ pub(crate) fn agent_connections_are_validated_saved_and_snapshotted() {
         })
         .unwrap_err();
     assert!(err.contains("无此 MCP 连接"), "未登记的连接要拒：{}", err);
+    let version = core.registry().version();
     core.registry_write(|r| {
         save_agent(
             r,
+            version,
             &draft(vec!["remote", "remote", " "]),
             &roster,
             &reserved,

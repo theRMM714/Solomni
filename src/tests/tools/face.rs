@@ -53,7 +53,10 @@ pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
     }
 
     // 登记处把模型判成原生（产品里就是「测工具调用」那一下）：形态不钉在会话里。
-    core.registry_mut().probe_model_tools("m").expect("探测");
+    let version = core.registry().version();
+    core.registry_mut()
+        .probe_model_tools(version, "m")
+        .expect("探测");
     seen.lock().expect("锁").clear();
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
@@ -534,11 +537,13 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
             outcome: Arc::clone(&outcome),
         },
     );
+    let version = core.registry().version();
     core.registry_mut()
-        .provider_upsert("p", "http://x", "k")
+        .provider_upsert(version, "p", "http://x", "k")
         .expect("登记供应商");
+    let version = core.registry().version();
     core.registry_mut()
-        .model_upsert(model_draft("m", "M", "api-m", "p", "", 0))
+        .model_upsert(version, model_draft("m", "M", "api-m", "p", "", 0))
         .expect("登记模型");
     let sid = core
         .create_work(SessionSpec {
@@ -593,7 +598,10 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
     *outcome.lock().expect("锁") = ProbeOutcome::Supported {
         detail: "支持".to_string(),
     };
-    core.registry_mut().probe_model_tools("m").expect("探测");
+    let version = core.registry().version();
+    core.registry_mut()
+        .probe_model_tools(version, "m")
+        .expect("探测");
     let e2 = with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,

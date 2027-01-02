@@ -24,10 +24,13 @@ fn native_model_save_is_gated_by_measurement_but_envelope_is_not() {
     // 信封：不测试，直接落盘。
     faces
         .registry
-        .upsert_model(draft(
-            "env-model",
-            crate::units::pure::registry_model::api::ToolMode::Envelope,
-        ))
+        .upsert_model(
+            faces.registry.version(),
+            draft(
+                "env-model",
+                crate::units::pure::registry_model::api::ToolMode::Envelope,
+            ),
+        )
         .expect("信封形态不需要实测");
     assert!(
         faces
@@ -40,10 +43,13 @@ fn native_model_save_is_gated_by_measurement_but_envelope_is_not() {
     // 原生：替身没有真实供应商，实测不能给出明确结论 → 不保存。
     let err = faces
         .registry
-        .upsert_model(draft(
-            "native-model",
-            crate::units::pure::registry_model::api::ToolMode::Standard,
-        ))
+        .upsert_model(
+            faces.registry.version(),
+            draft(
+                "native-model",
+                crate::units::pure::registry_model::api::ToolMode::Standard,
+            ),
+        )
         .unwrap_err();
     assert!(!err.is_empty(), "实测没结论要如实报错");
     assert!(
@@ -69,10 +75,13 @@ fn native_model_save_is_gated_by_measurement_but_envelope_is_not() {
     let ok_ops = Faces::from_handle(&ok_handle);
     ok_ops
         .registry
-        .upsert_model(draft(
-            "native-ok",
-            crate::units::pure::registry_model::api::ToolMode::Standard,
-        ))
+        .upsert_model(
+            ok_ops.registry.version(),
+            draft(
+                "native-ok",
+                crate::units::pure::registry_model::api::ToolMode::Standard,
+            ),
+        )
         .expect("实测明确通过应允许保存");
     assert_eq!(
         ok_ops
@@ -92,7 +101,15 @@ fn pick_agents_names_the_unknown_and_lists_the_rest() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .registry
-        .upsert_agent("甲", &["a".to_string()], "", "", "", &[])
+        .upsert_agent(
+            faces.registry.version(),
+            "甲",
+            &["a".to_string()],
+            "",
+            "",
+            "",
+            &[],
+        )
         .expect("建 agent");
     let picked = faces
         .registry
@@ -235,7 +252,7 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
         .commands
         .execute(CommandCall {
             id: "upsert_agent".to_string(),
-            args: serde_json::json!({ "name": "甲", "modules": ["a"], "tools": ["shell", "filetools_read"], "chara": "登记处人设" }),
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "name": "甲", "modules": ["a"], "tools": ["shell", "filetools_read"], "chara": "登记处人设" }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -250,7 +267,7 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
     );
     let bad = faces.commands.execute(CommandCall {
         id: "upsert_agent".to_string(),
-        args: serde_json::json!({ "name": "坏工具", "modules": [], "tools": ["ghost_tool"] }),
+        args: serde_json::json!({ "expected_version": faces.registry.version(), "name": "坏工具", "modules": [], "tools": ["ghost_tool"] }),
         caller: Caller::User,
         out: Output::Final,
     });
@@ -269,7 +286,7 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
         .commands
         .execute(CommandCall {
             id: "upsert_provider".to_string(),
-            args: serde_json::json!({ "id": "p", "base_url": "u", "api_key": "k" }),
+            args: serde_json::json!({ "expected_version": faces.registry.version(), "id": "p", "base_url": "u", "api_key": "k" }),
             caller: role.clone(),
             out: Output::Final,
         })
