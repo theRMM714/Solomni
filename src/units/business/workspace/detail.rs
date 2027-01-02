@@ -5,5 +5,6 @@
 
 pub mod fs_workspace;
 pub mod walk;
+pub mod workspace_model;
 
 pub use fs_workspace::FsWorkspace;

@@ -158,6 +158,12 @@ impl SessionOps for Handle {
         self.call(|core| core.workspaces())
     }
 
+    fn workspace_state(
+        &self,
+    ) -> Result<crate::units::business::session_ops::api::WorkspaceStateView, String> {
+        self.call(|core| core.workspace_state())
+    }
+
     fn workspace_at(
         &self,
         root: Option<&std::path::Path>,

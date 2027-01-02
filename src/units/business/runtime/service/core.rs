@@ -703,6 +703,13 @@ impl Core {
         self.session_ops.workspaces()
     }
 
+    /// 目的：薄转发到 `work` 的工作区领域状态（版本 + 同快照视图）。
+    pub fn workspace_state(
+        &self,
+    ) -> Result<crate::units::business::session_ops::api::WorkspaceStateView, String> {
+        self.session_ops.workspace_state()
+    }
+
     /// 目的：薄转发到 `work`：按根解析要复用的工作区（外部根 / 产品默认工作区）。
     pub fn workspace_at(
         &self,

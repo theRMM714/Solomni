@@ -24,7 +24,7 @@ impl Turn {
         probe: &dyn HostProbe,
     ) -> Result<Option<std::path::PathBuf>, String> {
         // 根的真相是**工作区记录**：会话 meta 只记得自己属于哪个工作区，不再各自存一份根。
-        let top = self.workspace.top(&meta.workspace.id)?;
+        let top = self.workspace.fresh_top(&meta.workspace.id)?;
         let Some(root) = top.root.clone() else {
             return Ok(None);
         };

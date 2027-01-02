@@ -114,6 +114,25 @@ impl WorkspaceStore for InMemoryWorkspace {
         Ok(self.tops.lock().expect("锁").values().cloned().collect())
     }
 
+    fn snapshot(
+        &self,
+    ) -> Result<Arc<crate::units::business::workspace::api::WorkspaceSnapshot>, String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        let trees = self.trees.lock().expect("锁").clone();
+        let records = self.tops.lock().expect("锁").clone();
+        Ok(Arc::new(
+            crate::units::business::workspace::api::WorkspaceSnapshot {
+                version: self.version.load(std::sync::atomic::Ordering::Acquire),
+                records,
+                trees,
+                root_missing: BTreeMap::new(),
+                damaged: BTreeMap::new(),
+            },
+        ))
+    }
+
     fn read(&self, workspace: &str) -> Result<WorkspaceTop, String> {
         if let Some(m) = &self.fail {
             return Err(m.clone());
@@ -138,6 +157,8 @@ impl WorkspaceStore for InMemoryWorkspace {
             .lock()
             .expect("锁")
             .insert(top.id.clone(), top.clone());
+        self.version
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         Ok(())
     }
 
@@ -157,6 +178,8 @@ impl WorkspaceStore for InMemoryWorkspace {
             .lock()
             .expect("锁")
             .retain(|k, _| !k.starts_with(&prefix));
+        self.version
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         Ok(())
     }
 
@@ -194,6 +217,8 @@ impl WorkspaceStore for InMemoryWorkspace {
             list.push(tree.to_string());
             list.sort();
         }
+        self.version
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         Ok(())
     }
 
@@ -214,6 +239,8 @@ impl WorkspaceStore for InMemoryWorkspace {
             .lock()
             .expect("锁")
             .retain(|k, _| !k.starts_with(&prefix));
+        self.version
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         Ok(())
     }
 

@@ -342,6 +342,15 @@ pub struct WorkspaceView {
     pub root_missing: bool,
 }
 
+/// 目的：工作区领域状态——同一份工作区快照版本 + 由它派生的工作区视图（树名 / 根失联同版本）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct WorkspaceStateView {
+    /// 目的：工作区记录 / 树名目录索引 / 根失联 / 损坏记录的公共版本。
+    pub version: u64,
+    /// 目的：工作区视图清单（记录、树名与失联事实均取自同一份快照）。
+    pub workspaces: Vec<WorkspaceView>,
+}
+
 /// 目的：思考强度视图：当前选择 + 共同默认档 + 可选档（状态栏与配置页共用一份事实）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ThinkingView {
@@ -714,6 +723,13 @@ pub trait SessionOps: Send + Sync {
     /// 目的：工作区清单（含挂在下面的会话树）：界面据此让人"加入已有工作区"，
     ///   也据此说明删工作区会回收什么（还有树时删不掉）。
     fn workspaces(&self) -> Result<Vec<WorkspaceView>, String>;
+    /// 目的：工作区领域状态（版本 + 同快照视图）；默认实现给测试替身沿用无版本清单。
+    fn workspace_state(&self) -> Result<WorkspaceStateView, String> {
+        Ok(WorkspaceStateView {
+            version: 0,
+            workspaces: self.workspaces()?,
+        })
+    }
     /// 目的：按根解析要复用的工作区（快速对话先查工作区）：外部根按 `by_root`，无根按产品默认工作区固定 id。
     /// 返回：None = 这个根还没有工作区（要新建）；Some = 复用候选（含策略，供执行环境过滤与预选）。
     fn workspace_at(&self, root: Option<&std::path::Path>)

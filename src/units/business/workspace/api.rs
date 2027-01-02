@@ -7,7 +7,9 @@
 
 /// 目的：工作区实体（`workspace.yaml` 的形状）——会话按 `id` 引用工作区，呈现层按它渲染。
 #[allow(unused_imports)] // 入站面：记录给调用方与测试取用
-pub use crate::units::business::workspace::domain::entity::{WorkSnip, WorkspaceTop};
+pub use crate::units::business::workspace::domain::entity::{
+    WorkSnip, WorkspaceSnapshot, WorkspaceTop,
+};
 
 /// 目的：工作区目录内的布局常量与路径函数（共享区落点、版本库、会话树）——落盘断言与探针只经这里拼。
 #[allow(unused_imports)] // 入站面：布局常量给测试与呈现层取用
@@ -98,15 +100,22 @@ pub trait Workspace: Send + Sync {
         place: &PlaceCtx<'_>,
         confirm: bool,
     ) -> Result<WorkspaceTop, String>;
-    /// 目的：外部根是否失联（记录还在但目录被移走 / 删除）：清单标记失联态用；共享区操作另会如实报错。
-    /// 约束：产品内共享区与记录不存在都回 false（后者是会话级的 workspace_missing）。
-    fn root_missing(&self, workspace: &str) -> bool;
     /// 目的：共享区的本机落点路径（寻址用：如「在文件夹显示」）；外部根失联时如实报错。
     fn shared_root(&self, workspace: &str) -> Result<std::path::PathBuf, String>;
     /// 目的：工作区布局是否由真实文件系统承载；work 实例需要真实路径才能建配置与提交库。
     fn layout_is_persistent(&self) -> bool;
     /// 目的：清点全部工作区（按标识稳定排序）——呈现层的工作区清单按它画。
     fn list(&self) -> Result<Vec<WorkspaceTop>, String>;
+    /// 目的：版本化共享不可变快照（记录 / 树名索引 / 根失联 / 损坏记录与版本）；读侧优先消费它。
+    fn snapshot(&self) -> Result<std::sync::Arc<WorkspaceSnapshot>, String>;
+    /// 目的：动作前按权威新鲜盘面读一条记录（不拿展示快照做写前提）。
+    fn fresh_top(&self, workspace: &str) -> Result<WorkspaceTop, String> {
+        self.top(workspace)
+    }
+    /// 目的：动作前按权威新鲜盘面按根反查工作区。
+    fn fresh_by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String> {
+        self.by_root(root)
+    }
     /// 目的：删掉一个工作区——上面还有会话树时拒绝；否则撤授权、删目录、销台账。
     /// 错误：工作区不存在或还有树时如实报错。
     fn remove(&self, workspace: &str) -> Result<(), String>;

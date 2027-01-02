@@ -30,6 +30,9 @@ cases:
   - id: cargo/tests::workspace::identity
     tier: T1
     note: 工作区身份（一根一工作区 / 按根与 locus 复用 / 显示名可重名 / 内部键唯一 / 显示名边界 / 改名 / 换根 / 失联标记）
+  - id: cargo/tests::workspace::model
+    tier: T1
+    note: 工作区读模型（共享快照 / singleflight / 外部新建改删改名与坏记录收敛 / 树名索引 / 根失联 / 写后版本 / 动作前新鲜读）
   - id: cargo/tests::detail::workspace
     tier: T2
     note: 工作区根的真实文件系统身份：文本写法互不包含但落点包含时 check_bounds 拒绝

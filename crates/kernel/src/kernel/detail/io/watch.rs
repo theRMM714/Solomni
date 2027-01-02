@@ -104,7 +104,28 @@ impl Watch {
     where
         F: Fn() + Send + Sync + 'static,
     {
-        spawn_watch(root, options, Arc::new(on_hint), NotifyBackend)
+        spawn_watch_filtered(root, options, None, Arc::new(on_hint), NotifyBackend)
+    }
+
+    /// 目的：只对 `filter` 认可的路径事件发提示（目录 / 文件精确过滤，避免工作树内普通文件变更触发全量对账）。
+    /// 参数：`filter` 接收事件路径；全部路径被拒的事件不入防抖；无路径事件和 rescan/后端错误照常提示。
+    pub fn start_filtered<F, P>(
+        root: PathBuf,
+        options: WatchOptions,
+        filter: P,
+        on_hint: F,
+    ) -> Watch
+    where
+        F: Fn() + Send + Sync + 'static,
+        P: Fn(&Path) -> bool + Send + Sync + 'static,
+    {
+        spawn_watch_filtered(
+            root,
+            options,
+            Some(Arc::new(filter)),
+            Arc::new(on_hint),
+            NotifyBackend,
+        )
     }
 
     /// 目的：原生事件订阅当前是否处于降级或不可用状态（消费方据此缩短对账间隔）。
@@ -135,9 +156,20 @@ fn at_least_one_ms(d: Duration) -> Duration {
     d.max(Duration::from_millis(1))
 }
 
+#[cfg(test)]
 fn spawn_watch<B: Backend>(
     root: PathBuf,
     options: WatchOptions,
+    on_hint: Arc<dyn Fn() + Send + Sync>,
+    backend: B,
+) -> Watch {
+    spawn_watch_filtered(root, options, None, on_hint, backend)
+}
+
+fn spawn_watch_filtered<B: Backend>(
+    root: PathBuf,
+    options: WatchOptions,
+    filter: Option<Arc<dyn Fn(&Path) -> bool + Send + Sync>>,
     on_hint: Arc<dyn Fn() + Send + Sync>,
     mut backend: B,
 ) -> Watch {
@@ -221,6 +253,13 @@ fn spawn_watch<B: Backend>(
                     .min(Duration::from_millis(100));
                 match rx.recv_timeout(timeout) {
                     Ok(Signal::Event(event)) => {
+                        if !event.need_rescan()
+                            && let Some(f) = &filter
+                            && !event.paths.is_empty()
+                            && !event.paths.iter().any(|p| f(p))
+                        {
+                            continue;
+                        }
                         if event.need_rescan() {
                             debounce_deadline = None;
                             first_event_at = None;

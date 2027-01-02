@@ -26,6 +26,14 @@ impl Workspace for WorkspaceService {
     }
 
     fn by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String> {
+        let snapshot = self.dirs.snapshot()?;
+        let locus = crate::kernel::api::locus::locus_of(root)
+            .ok()
+            .map(|l| l.key());
+        Ok(snapshot.by_root(root, locus.as_deref()))
+    }
+
+    fn fresh_by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String> {
         self.by_root(root)
     }
 
@@ -43,12 +51,8 @@ impl Workspace for WorkspaceService {
         self.rebind_root(workspace, root, place, confirm)
     }
 
-    fn root_missing(&self, workspace: &str) -> bool {
-        self.dirs.root_missing(workspace)
-    }
-
     fn shared_root(&self, workspace: &str) -> Result<PathBuf, String> {
-        let top = self.dirs.read(workspace)?;
+        let top = self.fresh_top(workspace)?;
         self.dirs.shared_root(&top)
     }
 
@@ -57,7 +61,18 @@ impl Workspace for WorkspaceService {
     }
 
     fn list(&self) -> Result<Vec<WorkspaceTop>, String> {
-        self.list_workspaces()
+        self.snapshot()?.list()
+    }
+
+    fn snapshot(
+        &self,
+    ) -> Result<std::sync::Arc<crate::units::business::workspace::api::WorkspaceSnapshot>, String>
+    {
+        self.dirs.snapshot()
+    }
+
+    fn fresh_top(&self, workspace: &str) -> Result<WorkspaceTop, String> {
+        self.dirs.read(workspace)
     }
 
     fn remove(&self, workspace: &str) -> Result<(), String> {
@@ -65,7 +80,7 @@ impl Workspace for WorkspaceService {
     }
 
     fn top(&self, workspace: &str) -> Result<WorkspaceTop, String> {
-        self.dirs.read(workspace)
+        self.snapshot()?.read(workspace)
     }
 
     fn record(&self, top: &WorkspaceTop) -> Result<(), String> {
@@ -83,19 +98,19 @@ impl Workspace for WorkspaceService {
     }
 
     fn is_external(&self, workspace: &str) -> bool {
-        match self.dirs.read(workspace) {
+        match self.snapshot().and_then(|s| s.read(workspace)) {
             Ok(top) => top.external(),
             Err(_) => false,
         }
     }
 
     fn shared_lock_path(&self, workspace: &str) -> Result<Option<PathBuf>, String> {
-        let top = self.dirs.read(workspace)?;
+        let top = self.fresh_top(workspace)?;
         self.dirs.shared_lock_path(&top)
     }
 
     fn write_work(&self, workspace: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
-        let top = self.dirs.read(workspace)?;
+        let top = self.fresh_top(workspace)?;
         self.dirs.write_work(&top, name, bytes)
     }
 
@@ -105,28 +120,27 @@ impl Workspace for WorkspaceService {
         name: &str,
         source: &std::path::Path,
     ) -> Result<(), String> {
-        let top = self.dirs.read(workspace)?;
+        let top = self.fresh_top(workspace)?;
         self.dirs.write_work_from(&top, name, source)
     }
 
     fn work_has(&self, workspace: &str, name: &str) -> bool {
-        self.dirs
-            .read(workspace)
+        self.fresh_top(workspace)
             .map(|top| self.dirs.work_has(&top, name))
             .unwrap_or(false)
     }
 
     fn read_work(&self, workspace: &str, rel: &str, cap: u64) -> Result<Option<WorkSnip>, String> {
-        let top = self.dirs.read(workspace)?;
+        let top = self.top(workspace)?;
         self.dirs.read_work(&top, rel, cap)
     }
 
     fn trees(&self, workspace: &str) -> Result<Vec<String>, String> {
-        self.dirs.trees(workspace)
+        self.snapshot()?.trees_of(workspace)
     }
 
     fn ensure_layout(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<(), String> {
-        let top = self.dirs.read(workspace)?;
+        let top = self.fresh_top(workspace)?;
         // 同一棵会话树不能同时挂在两个工作区下：树名就是根会话名，反查（tree_top）靠这条唯一性成立。
         if let Ok(owner) = self.tree_top(tree)
             && owner.id != top.id
@@ -141,24 +155,24 @@ impl Workspace for WorkspaceService {
 
     fn discard_layout(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<(), String> {
         // 工作区记录已经不在 = 没有东西可撤（失败的创建把记录一起回滚了）。
-        let Ok(top) = self.dirs.read(workspace) else {
+        let Ok(top) = self.fresh_top(workspace) else {
             return Ok(());
         };
         self.dirs.discard_tree(&top, tree, agents)
     }
 
     fn roots(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<WorkRoots, String> {
-        let top = self.dirs.read(workspace)?;
+        let top = self.fresh_top(workspace)?;
         self.dirs.tree_roots(&top, tree, agents)
     }
 
     fn files(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<WorkFiles, String> {
-        let top = self.dirs.read(workspace)?;
+        let top = self.fresh_top(workspace)?;
         self.dirs.tree_files(&top, tree, agents)
     }
 
     fn usage(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<WorkUsage, String> {
-        let top = self.dirs.read(workspace)?;
+        let top = self.fresh_top(workspace)?;
         self.dirs.tree_usage(&top, tree, agents)
     }
 }

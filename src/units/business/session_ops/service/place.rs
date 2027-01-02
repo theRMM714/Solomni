@@ -169,12 +169,12 @@ impl SessionOpsService {
         let Some(resolved) = resolved else {
             let existed = self
                 .workspace
-                .top(crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID)
+                .fresh_top(crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID)
                 .is_ok();
             let top = self.workspace.ensure_default()?;
             return Ok((top, !existed));
         };
-        let existed = self.workspace.by_root(&resolved)?.is_some();
+        let existed = self.workspace.fresh_by_root(&resolved)?.is_some();
         let want = crate::units::business::workspace::api::WorkspaceSpec {
             name: label.map(str::to_string),
             root: Some(resolved),
@@ -253,7 +253,7 @@ impl SessionOpsService {
             let root = work_root(self.history.as_ref(), p)?;
             let id = self.history.meta(&root)?.workspace.id;
             // 工作区可能已经被删掉：子会话进来时如实说"没有这个工作区"，不要建在虚空里。
-            let top = self.workspace.top(&id)?;
+            let top = self.workspace.fresh_top(&id)?;
             return Ok(Place {
                 decl: crate::units::business::session_model::api::WorkspaceDecl::of(top.id.clone()),
                 top,
@@ -275,7 +275,7 @@ impl SessionOpsService {
         let (top, created) = match requested {
             Some(id) => {
                 // 加入已有工作区：共享区由它自己的记录说了算，会话自选即拒绝。
-                let top = self.workspace.top(id).map_err(|_| {
+                let top = self.workspace.fresh_top(id).map_err(|_| {
                     format!(
                         "没有这个工作区：{}（要新开就把工作区留空：绑了根按目录名开或同根复用，产品内按会话名开）",
                         id

@@ -48,7 +48,7 @@ impl SessionOpsService {
             worktree: meta.worktree,
             choices: self.sandbox_choices(
                 self.workspace
-                    .top(&meta.workspace.id)
+                    .fresh_top(&meta.workspace.id)
                     .ok()
                     .and_then(|t| t.root)
                     .as_deref(),

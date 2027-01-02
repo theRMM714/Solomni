@@ -5,7 +5,8 @@
 //! 联动：适配层读写 `workspace.yaml`；`service` 与呈现层只经 `WorkspaceTop` 认识一个工作区。
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 /// 目的：一个工作区——会话树挂在它下面，共享区与版本历史属于它，不随某一棵树的删除而消失。
 /// 约束：`id` 是内部存储键（目录名），也是会话 meta 里引用它的键，建好不再改、不给人看；
@@ -34,6 +35,69 @@ impl WorkspaceTop {
     /// 目的：共享区是不是一个外部目录（不是产品自己建的 `work/`）。
     pub fn external(&self) -> bool {
         self.root.is_some()
+    }
+}
+
+/// 目的：工作区读模型的不可变共享快照——记录、树名目录索引、外部根失联事实、损坏记录与版本。
+/// 约束：不包含树内文件清单 / 用量等按需大 IO；读侧对同版本复用同一份数据。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkspaceSnapshot {
+    /// 目的：公共快照版本：记录、树名目录索引、根失联或损坏记录任一变化时提升。
+    pub version: u64,
+    /// 目的：id → 已解析工作区记录（稳定按 id 排序）。
+    pub records: BTreeMap<String, WorkspaceTop>,
+    /// 目的：id → `trees/` 下的树名列表（只缓存目录名，不缓存树内文件）。
+    pub trees: BTreeMap<String, Vec<String>>,
+    /// 目的：id → 外部根是否失联（产品内工作区恒 false）。
+    pub root_missing: BTreeMap<String, bool>,
+    /// 目的：id → 记录解析 / 校验失败的原因（损坏记录不混进有效清单）。
+    pub damaged: BTreeMap<String, String>,
+}
+
+impl WorkspaceSnapshot {
+    /// 目的：稳定清点全部有效记录；有损坏记录时按既有语义如实报错（不静默跳过）。
+    pub fn list(&self) -> Result<Vec<WorkspaceTop>, String> {
+        if let Some(error) = self.damaged.values().next() {
+            return Err(error.clone());
+        }
+        Ok(self.records.values().cloned().collect())
+    }
+
+    /// 目的：按 id 读一条已解析记录；不存在 / 损坏都如实报错。
+    pub fn read(&self, id: &str) -> Result<WorkspaceTop, String> {
+        if let Some(error) = self.damaged.get(id) {
+            return Err(error.clone());
+        }
+        self.records
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("没有这个工作区：{}", id))
+    }
+
+    /// 目的：该工作区的树名目录索引；不存在 / 损坏如实报错。
+    pub fn trees_of(&self, id: &str) -> Result<Vec<String>, String> {
+        self.read(id)?;
+        Ok(self.trees.get(id).cloned().unwrap_or_default())
+    }
+
+    /// 目的：该工作区外部根当前是否失联（同一快照内与记录同版本）。
+    pub fn root_missing_of(&self, id: &str) -> bool {
+        self.root_missing.get(id).copied().unwrap_or(false)
+    }
+
+    /// 目的：按外部根反查——路径文本或落点身份任一相同即命中（一根一工作区的复用键）。
+    pub fn by_root(&self, root: &Path, locus: Option<&str>) -> Option<WorkspaceTop> {
+        for top in self.records.values() {
+            if top.root.as_deref() == Some(root) {
+                return Some(top.clone());
+            }
+            if let (Some(want), Some(have)) = (locus, top.root_locus.as_deref())
+                && want == have
+            {
+                return Some(top.clone());
+            }
+        }
+        None
     }
 }
 

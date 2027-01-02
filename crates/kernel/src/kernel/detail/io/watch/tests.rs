@@ -201,6 +201,72 @@ fn degrades_when_unavailable_or_overflowing_and_recovers_by_rearm() {
 }
 
 #[test]
+fn filtered_watch_ignores_unrelated_paths_and_keeps_rescan_hints() {
+    let options = WatchOptions {
+        recursive: true,
+        debounce: Duration::from_millis(15),
+        max_debounce: Duration::from_millis(40),
+        healthy_interval: Duration::from_secs(5),
+        degraded_interval: Duration::from_millis(20),
+        retry_interval: Duration::from_millis(30),
+    };
+    let (backend, sink, _attempts) = FakeBackend::new(0);
+    let hints = hints_counter();
+    let root = PathBuf::from("/tmp/solomni-filtered-watch");
+    let watch = spawn_watch_filtered(
+        root,
+        options,
+        Some(Arc::new(|p: &Path| p.ends_with("workspace.yaml"))),
+        counter_hint(&hints),
+        backend,
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || sink_ready(&sink)
+            && hints.load(Ordering::SeqCst) >= 1),
+        "订阅建立并提示一次"
+    );
+    hints.store(0, Ordering::SeqCst);
+    send(
+        &sink,
+        Signal::Event(
+            Event::new(notify::EventKind::Any)
+                .add_path(PathBuf::from("/tmp/solomni-filtered-watch/ws/work/a.txt")),
+        ),
+    );
+    thread::sleep(Duration::from_millis(70));
+    assert_eq!(
+        hints.load(Ordering::SeqCst),
+        0,
+        "工作树内普通文件事件被路径过滤，不触发对账"
+    );
+    send(
+        &sink,
+        Signal::Event(Event::new(notify::EventKind::Any).add_path(PathBuf::from(
+            "/tmp/solomni-filtered-watch/ws/workspace.yaml",
+        ))),
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || hints.load(Ordering::SeqCst) >= 1),
+        "命中过滤路径的事件仍触发提示"
+    );
+    hints.store(0, Ordering::SeqCst);
+    send(
+        &sink,
+        Signal::Event(
+            Event::new(notify::EventKind::Any)
+                .set_flag(notify::event::Flag::Rescan)
+                .add_path(PathBuf::from("/tmp/solomni-filtered-watch/ws/work/a.txt")),
+        ),
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || hints.load(Ordering::SeqCst) >= 1
+            && watch.is_degraded()),
+        "rescan 不因路径过滤被吞掉"
+    );
+    watch.cancel();
+}
+
+#[test]
 fn native_watch_emits_hint_after_a_real_write() {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

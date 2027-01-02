@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::units::business::conversation::session::api::{subtree_of, work_root};
-use crate::units::business::session_ops::api::UploadTicket;
+use crate::units::business::session_ops::api::{UploadTicket, WorkspaceStateView, WorkspaceView};
 
 /// 目的：一次可续传上传的盘上记录（暂存目录内的 <id>.json）。
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -57,11 +57,27 @@ impl SessionOpsService {
     /// 目的：工作区清单：记录 + 挂在下面的会话树（树名 = 根会话名）。
     /// 约束：只报事实；还有树的工作区在这里照样列出（删不掉由 `remove` 自己拒）。
     pub(crate) fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
-        let mut out = Vec::new();
-        for top in self.workspace.list()? {
-            out.push(self.workspace_view(&top)?);
+        Ok(self.workspace_state()?.workspaces)
+    }
+
+    /// 目的：工作区领域状态——版本与视图取同一份不可变快照；树名来自快照目录索引，不重扫树内文件。
+    pub(crate) fn workspace_state(&self) -> Result<WorkspaceStateView, String> {
+        let snapshot = self.workspace.snapshot()?;
+        let mut workspaces = Vec::new();
+        for top in snapshot.list()? {
+            workspaces.push(WorkspaceView {
+                root: top.root.as_ref().map(|r| r.display().to_string()),
+                id: top.id.clone(),
+                name: top.name.clone(),
+                trees: snapshot.trees_of(&top.id)?,
+                created_at: top.created_at,
+                root_missing: snapshot.root_missing_of(&top.id),
+            });
         }
-        Ok(out)
+        Ok(WorkspaceStateView {
+            version: snapshot.version,
+            workspaces,
+        })
     }
 
     /// 目的：按根解析要复用的工作区——外部根按 `by_root`（一根一工作区），无根按产品默认工作区固定 id。
@@ -71,10 +87,10 @@ impl SessionOpsService {
         root: Option<&std::path::Path>,
     ) -> Result<Option<WorkspaceView>, String> {
         let top = match root {
-            Some(r) => self.workspace.by_root(r)?,
+            Some(r) => self.workspace.fresh_by_root(r)?,
             None => self
                 .workspace
-                .top(crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID)
+                .fresh_top(crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID)
                 .ok(),
         };
         match top {
@@ -94,13 +110,14 @@ impl SessionOpsService {
         &self,
         top: &crate::units::business::workspace::api::WorkspaceTop,
     ) -> Result<WorkspaceView, String> {
+        let snapshot = self.workspace.snapshot()?;
         Ok(WorkspaceView {
             root: top.root.as_ref().map(|r| r.display().to_string()),
             id: top.id.clone(),
             name: top.name.clone(),
-            trees: self.workspace.trees(&top.id).unwrap_or_default(),
+            trees: snapshot.trees_of(&top.id).unwrap_or_default(),
             created_at: top.created_at,
-            root_missing: self.workspace.root_missing(&top.id),
+            root_missing: snapshot.root_missing_of(&top.id),
         })
     }
 
