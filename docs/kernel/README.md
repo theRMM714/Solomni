@@ -165,7 +165,7 @@
 ## 七、IO 原语（`detail/io`）
 
 - **只有一份实现，不做端口**：出站网络与进程环境落在 `crates/kernel/src/kernel/detail/io/`，单元经 `kernel::api::net` / `kernel::api::env` 取用；平台差异收在 `crates/kernel/src/kernel/detail/io/net/backend/`。判据与理由见 [ports.md](../architecture/ports.md) 的「IO 原语不画端口」。
-- **变更提示**：`crates/kernel/src/kernel/detail/io/watch.rs` 是文件/目录变更提示的唯一实现（`notify` 原生订阅 + 静默防抖 + 最长等待 + 降级周期节拍 + 重试重建 + 取消/Drop 回收），对外经 `kernel::api::watch`；提示只表示“可能变了”，不是事实。原生订阅不可用、报错或溢出（rescan）时 `is_degraded()` 为真并继续按降级间隔发提示，消费方自己做有界对账与恢复。
+- **变更提示**：`crates/kernel/src/kernel/detail/io/watch.rs` 是文件/目录变更提示的唯一实现（`notify` 原生订阅 + 路径过滤/合并防抖 + 最长等待 + 降级周期节拍 + 重试重建 + 取消/Drop 回收），对外经 `kernel::api::watch` 提供 `WatchHint { full, paths }`；提示与候选路径都只表示“可能变了”，不是事实。周期、后端报错、溢出（rescan）、无路径事件与结构/目录变化发 `full: true` 要求全量对账；原生事件路径仅在过滤后用于可能的局部刷新，无法明确局部定位时消费方仍全量兜底。原生订阅不可用、报错或溢出时 `is_degraded()` 为真并继续按降级间隔发提示，消费方自己做有界对账与恢复。
 - **出站**：ureq 与 reqwest 两条通道共用一份平台 TLS 决策（`crates/kernel/src/kernel/detail/io/net/backend.rs`），连接 / 总超时预算在 `crates/kernel/src/kernel/detail/io/net/outbound.rs`；不判 4xx/5xx 与重试（那是供应商语义，留单元）。
 - **并发准入**：`crates/kernel/src/kernel/detail/io/admit.rs` 管三本账（出站 / 一次性进程 / 回环），交互与后台两条车道、有界排队与结构化拒绝；出站经 `kernel::api::admit` 取名额，进程与回环由机制在调用点内部取，`Permit` / `LoopGuard` 丢掉即还，配额由组合根装一次（`install`）并可热更新。
 - **入站回环**：`crates/kernel/src/kernel/detail/io/net/loopback.rs` 的 `serve(port, max_body, purpose, handler)` 只绑 `127.0.0.1`，请求体超过上限或不是 UTF-8 就直接回 400（handler 见不到坏 body）；端口按 `purpose` 登记（同端口再绑点名先占者），同时在飞请求到上限直接回 503。交出 `Loopback`（`port` / `url` / `stop`，丢掉即收）。呈现层的转录中心与虚拟机的 cloud-init 种子服务都走它，`tiny_http` 的类型不出这一层。

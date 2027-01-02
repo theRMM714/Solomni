@@ -1,11 +1,12 @@
 //! 目的：文件与目录变更提示的唯一实现：跨平台原生订阅 + 静默防抖 + 周期对账节拍 + 失败/溢出降级。
-//! 管：`WatchOptions` / `Watch`；原生订阅（`notify`）把事件收成“可能变了”的提示；事件静默后才发一条提示；
+//! 管：`WatchOptions` / `Watch` / `WatchHint`；原生订阅（`notify`）把事件合并成路径感知的“可能变了”提示；事件静默后才发一条提示；
 //!   订阅不可用、报错或溢出（rescan）时标降级并按降级间隔持续发提示，周期重试重建订阅；取消与 Drop 停机回收。
 //! 不管：变更事实的判定、读盘对账与稳定窗口（由消费它的领域所有者做）；业务缓存；文件写入（`kernel::api::fs`）。
 //! 联动：对外经 `crates/kernel/src/kernel/api/watch.rs`；会话域的 `FsHistory` 读模型消费它；见 docs/architecture/io.md。
 
 use notify::event::EventKindMask;
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,6 +44,35 @@ impl Default for WatchOptions {
     }
 }
 
+/// 目的：一次防抖合并后的变更提示；只表示“可能变了”，不是内容事实。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WatchHint {
+    /// 目的：消费方必须全量对账（周期、后端错误、溢出/rescan、无路径、结构/目录变化等）；为真时 paths 可忽略。
+    pub full: bool,
+    /// 目的：本次窗口内通过过滤并去重排序的原生事件路径，可用于局部刷新；路径缺失或无法识别时消费方仍须全量对账。
+    pub paths: Vec<PathBuf>,
+}
+
+impl WatchHint {
+    /// 目的：构造要求全量对账的提示。
+    pub fn full() -> WatchHint {
+        WatchHint {
+            full: true,
+            paths: Vec::new(),
+        }
+    }
+    /// 目的：构造局部路径提示；paths 为空时升级为全量信号，避免产生无信息的提示。
+    pub fn paths(mut paths: Vec<PathBuf>) -> WatchHint {
+        paths.sort();
+        paths.dedup();
+        if paths.is_empty() {
+            WatchHint::full()
+        } else {
+            WatchHint { full: false, paths }
+        }
+    }
+}
+
 /// 目的：原生订阅回调交回线程的中性信号（事件或后端错误文案）。
 #[derive(Debug)]
 enum Signal {
@@ -53,6 +83,8 @@ enum Signal {
 type Sink = Arc<dyn Fn(Signal) + Send + Sync>;
 
 type WatchFilter = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
+type WatchCallback = Arc<dyn Fn(&WatchHint) + Send + Sync>;
 
 /// 目的：可替换的订阅后端：生产用 `notify`，用例注入内存事件源。
 trait Backend: Send + 'static {
@@ -99,18 +131,20 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// 目的：对 `root` 启动变更提示；每条提示只表示“可能变了”，不是事实。
-    /// 参数：`on_hint` 只从监听线程调用，必须快速返回且不得阻塞或反向丢弃本句柄。
+    /// 目的：对 `root` 启动路径感知变更提示；提示（含路径）只表示“可能变了”，不是事实。
+    /// 参数：`on_hint` 收到 `WatchHint`：周期 / 错误 / 溢出 / 无路径 / 结构变化为 `full: true`，其余为防抖合并去重后的候选路径；
+    ///   回调只从监听线程调用，必须快速返回且不得阻塞或反向丢弃本句柄。
     /// 约束：即使原生订阅不可用，也会按 `degraded_interval` 持续发提示；`cancel` 或 Drop 会等待监听线程退出。
     pub fn start<F>(root: PathBuf, options: WatchOptions, on_hint: F) -> Watch
     where
-        F: Fn() + Send + Sync + 'static,
+        F: Fn(&WatchHint) + Send + Sync + 'static,
     {
         spawn_watch_filtered(root, options, None, Arc::new(on_hint), NotifyBackend)
     }
 
     /// 目的：只对 `filter` 认可的路径事件发提示（目录 / 文件精确过滤，避免工作树内普通文件变更触发全量对账）。
-    /// 参数：`filter` 接收事件路径；全部路径被拒的事件不入防抖；无路径事件和 rescan/后端错误照常提示。
+    /// 参数：`filter` 接收事件路径；全部路径被拒的事件不入防抖；无路径事件、周期、rescan/后端错误与通过过滤的结构变化发 `full: true`；
+    ///   通过过滤的普通修改路径合并去重后作为局部候选；提示仍不是事实，消费方无法明确局部化时必须全量兜底。
     pub fn start_filtered<F, P>(
         root: PathBuf,
         options: WatchOptions,
@@ -118,7 +152,7 @@ impl Watch {
         on_hint: F,
     ) -> Watch
     where
-        F: Fn() + Send + Sync + 'static,
+        F: Fn(&WatchHint) + Send + Sync + 'static,
         P: Fn(&Path) -> bool + Send + Sync + 'static,
     {
         spawn_watch_filtered(
@@ -162,17 +196,28 @@ fn at_least_one_ms(d: Duration) -> Duration {
 fn spawn_watch<B: Backend>(
     root: PathBuf,
     options: WatchOptions,
-    on_hint: Arc<dyn Fn() + Send + Sync>,
+    on_hint: WatchCallback,
     backend: B,
 ) -> Watch {
     spawn_watch_filtered(root, options, None, on_hint, backend)
+}
+
+fn is_structural(kind: &notify::EventKind) -> bool {
+    matches!(
+        kind,
+        notify::EventKind::Create(_)
+            | notify::EventKind::Remove(_)
+            | notify::EventKind::Any
+            | notify::EventKind::Other
+            | notify::EventKind::Modify(notify::event::ModifyKind::Name(_))
+    )
 }
 
 fn spawn_watch_filtered<B: Backend>(
     root: PathBuf,
     options: WatchOptions,
     filter: Option<WatchFilter>,
-    on_hint: Arc<dyn Fn() + Send + Sync>,
+    on_hint: WatchCallback,
     mut backend: B,
 ) -> Watch {
     let debounce = at_least_one_ms(options.debounce);
@@ -198,6 +243,8 @@ fn spawn_watch_filtered<B: Backend>(
             let mut next_periodic = now + degraded_interval;
             let mut debounce_deadline: Option<Instant> = None;
             let mut first_event_at: Option<Instant> = None;
+            let mut pending_full = false;
+            let mut pending_paths: BTreeSet<PathBuf> = BTreeSet::new();
             loop {
                 if thread_stop.load(Ordering::Acquire) {
                     break;
@@ -209,7 +256,11 @@ fn spawn_watch_filtered<B: Backend>(
                             watcher = Some(handle);
                             degraded_now = false;
                             thread_degraded.store(false, Ordering::Release);
-                            on_hint();
+                            pending_full = false;
+                            pending_paths.clear();
+                            debounce_deadline = None;
+                            first_event_at = None;
+                            on_hint(&WatchHint::full());
                             next_periodic = now + healthy_interval;
                         }
                         Err(_) => {
@@ -226,7 +277,15 @@ fn spawn_watch_filtered<B: Backend>(
                 {
                     debounce_deadline = None;
                     first_event_at = None;
-                    on_hint();
+                    let full = pending_full || pending_paths.is_empty();
+                    let batch: Vec<PathBuf> = pending_paths.iter().cloned().collect();
+                    pending_full = false;
+                    pending_paths.clear();
+                    if full {
+                        on_hint(&WatchHint::full());
+                    } else {
+                        on_hint(&WatchHint::paths(batch));
+                    }
                     let interval = if degraded_now {
                         degraded_interval
                     } else {
@@ -235,7 +294,11 @@ fn spawn_watch_filtered<B: Backend>(
                     next_periodic = now + interval;
                 }
                 if now >= next_periodic {
-                    on_hint();
+                    pending_full = false;
+                    pending_paths.clear();
+                    debounce_deadline = None;
+                    first_event_at = None;
+                    on_hint(&WatchHint::full());
                     let interval = if degraded_now {
                         degraded_interval
                     } else {
@@ -255,40 +318,53 @@ fn spawn_watch_filtered<B: Backend>(
                     .min(Duration::from_millis(100));
                 match rx.recv_timeout(timeout) {
                     Ok(Signal::Event(event)) => {
-                        if !event.need_rescan()
-                            && let Some(f) = &filter
-                            && !event.paths.is_empty()
-                            && !event.paths.iter().any(|p| f(p))
-                        {
-                            continue;
-                        }
                         if event.need_rescan() {
                             debounce_deadline = None;
                             first_event_at = None;
+                            pending_full = false;
+                            pending_paths.clear();
                             watcher = None;
                             degraded_now = true;
                             thread_degraded.store(true, Ordering::Release);
                             let t = Instant::now();
                             next_arm = t + retry_interval;
                             next_periodic = t + degraded_interval;
-                            on_hint();
-                        } else {
-                            let t = Instant::now();
-                            let start = *first_event_at.get_or_insert(t);
-                            let deadline = (t + debounce).min(start + max_debounce);
-                            debounce_deadline = Some(deadline);
+                            on_hint(&WatchHint::full());
+                            continue;
                         }
+                        let accepted: Vec<PathBuf> = if event.paths.is_empty() {
+                            Vec::new()
+                        } else if let Some(f) = &filter {
+                            event.paths.iter().filter(|p| f(p)).cloned().collect()
+                        } else {
+                            event.paths.clone()
+                        };
+                        if !event.paths.is_empty() && accepted.is_empty() {
+                            continue;
+                        }
+                        if event.paths.is_empty() || is_structural(&event.kind) {
+                            pending_full = true;
+                            pending_paths.clear();
+                        } else if !pending_full {
+                            pending_paths.extend(accepted);
+                        }
+                        let t = Instant::now();
+                        let start = *first_event_at.get_or_insert(t);
+                        let deadline = (t + debounce).min(start + max_debounce);
+                        debounce_deadline = Some(deadline);
                     }
                     Ok(Signal::Error) => {
                         debounce_deadline = None;
                         first_event_at = None;
+                        pending_full = false;
+                        pending_paths.clear();
                         watcher = None;
                         degraded_now = true;
                         thread_degraded.store(true, Ordering::Release);
                         let t = Instant::now();
                         next_arm = t + retry_interval;
                         next_periodic = t + degraded_interval;
-                        on_hint();
+                        on_hint(&WatchHint::full());
                     }
                     Err(RecvTimeoutError::Timeout) => {}
                     Err(RecvTimeoutError::Disconnected) => break,

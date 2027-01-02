@@ -95,7 +95,7 @@ impl ResidentsService {
                         || name == "mcp-connections.yaml"
                         || path == root_for_filter
                 },
-                move || {
+                move |_hint| {
                     epoch.fetch_add(1, Ordering::AcqRel);
                 },
             );

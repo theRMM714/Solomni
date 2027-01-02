@@ -15,7 +15,7 @@
 | `crates/kernel/src/kernel.rs` | 地基库的入口与公开面：`contracts` / `api` / `ports` / `domain` / `detail` 五个子模块的形状声明 |
 | `crates/kernel/src/kernel/api.rs` | 地基库对外面的入口：只声明 `api/` 下的面模块，每个面只做重导出、不定义条目；能力与装配层经 `api::<面>` 取用，内核内部直取所属机制（见 [README](README.md) 的「六、对外面」） |
 | `crates/kernel/src/kernel/api/admit.rs` | 并发准入的对外面：重导出 `Limits` / `Lane` / `Wait` / `Permit` 与取名额入口；进程与回环的名额不从这里取 |
-| `crates/kernel/src/kernel/api/watch.rs` | 文件/目录变更提示的对外面：重导出 `Watch` 与 `WatchOptions`（提示只表示“可能变了”） |
+| `crates/kernel/src/kernel/api/watch.rs` | 文件/目录变更提示的对外面：重导出 `Watch` / `WatchOptions` / `WatchHint`（提示与候选路径只表示“可能变了”） |
 | `crates/kernel/src/kernel/ports.rs` | 全项目共享的机制端口：`Log`（含 `LogLevel`）/ `PathCodec` / `AskUser` / `ToolHandler` / `HostProbe` / `ProcessRunner` / `SessionHost` / `FenceHost` / `FenceGate` / `UserPath` 的 trait 定义与它们的纯数据形态（含 `ShellRun` 的 `gate`、用户 PATH 的 `PathValue`） |
 | `crates/kernel/src/kernel/layout_fixture_tests.rs` | 测试夹具：按产品布局造一个台账目录（`<install>/data/state`），只在 `#[cfg(test)]` 下编译；内核生产代码不认识任何产品路径 |
 | `crates/kernel/src/kernel/contracts.rs` | 跨层共享形状的入口：`fence` / `note` / `run` / `types` 四个子模块声明 |
@@ -66,8 +66,8 @@
 | `crates/kernel/src/kernel/detail/io/net/tcp.rs` | 回环 TCP 原语：`reserve_port`、`dial` 与 `await_loopback`（就绪等待） |
 | `crates/kernel/src/kernel/detail/io/admit.rs` | 并发准入机制：`Limits` 额度、交互 / 后台两条车道、有界排队与结构化拒绝；`Permit` / `LoopGuard` 丢掉即还，全局实例由组合根装一次、设置保存后热更新 |
 | `crates/kernel/src/kernel/detail/io/admit/tests.rs` | 准入机制的契约用例：排队、后台让位交互、owner 超预算点名、取消、提高上限唤醒、超时入拒绝事件、回环满即拒、丢掉名额即还 |
-| `crates/kernel/src/kernel/detail/io/watch.rs` | 文件/目录变更提示唯一实现：`notify` 原生订阅、静默防抖（含最长等待）、健康/降级周期节拍、不可用/报错/溢出（rescan）降级与重试重建、取消与 Drop 回收；回调只给“可能变了”的提示 |
-| `crates/kernel/src/kernel/detail/io/watch/tests.rs` | 变更提示的契约用例：连发事件合并、取消后停止、订阅不可用/溢出/报错降级与重试恢复、真实临时目录写入提示 |
+| `crates/kernel/src/kernel/detail/io/watch.rs` | 文件/目录变更提示唯一实现：`notify` 原生订阅、路径过滤与防抖合并去重（`WatchHint { full, paths }`）、静默/最长等待、健康/降级周期节拍、周期/错误/溢出（rescan）/无路径/结构事件发全量提示、降级与重试重建、取消与 Drop 回收 |
+| `crates/kernel/src/kernel/detail/io/watch/tests.rs` | 变更提示的契约用例：连发事件与路径合并去重、过滤不吞结构/无路径全量信号、取消后停止、订阅不可用/溢出/报错降级与重试恢复、真实临时目录写入提示 |
 | `crates/kernel/src/kernel/detail/io/env.rs` | 进程环境的唯一读取面：`var` / `os` 两个原语 + 具名宿主事实（PATH、PATHEXT、SystemRoot、LOCALAPPDATA、可执行文件、临时目录） |
 | `crates/kernel/src/kernel/detail/user_path.rs` | `UserPath` 端口的门面：Windows 实现在 `crates/kernel/src/kernel/detail/user_path/windows.rs`，其余平台为空模块 |
 | `crates/kernel/src/kernel/detail/user_path/windows.rs` | `UserPath` 的 Windows 实现：读写 `HKCU\Environment` 的 `Path`，保留 `REG_SZ` / `REG_EXPAND_SZ` 类型并广播 `WM_SETTINGCHANGE` |

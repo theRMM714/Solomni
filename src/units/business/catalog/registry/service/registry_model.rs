@@ -1,7 +1,7 @@
 //! 目的：登记处读模型——版本化不可变共享快照 + 单飞刷新 + watcher 窄过滤 / 周期对账 + 稳定窗口错误态 + 写前权威校验与版本冲突。
 //! 管：`RegistrySnapshot` / `RegistryModel` / `RegistryTiming`；四份 yaml 的合法 / 非法外部变更与 last-good 错误状态。
 //! 不管：校验规则与 yaml 落盘（domain / detail 端口）；视图投影（service.rs）。
-//! 联动：`RegistryService` 持有本模型；watcher 来自 `kernel::api::watch::start_filtered`。
+//! 联动：`RegistryService` 持有本模型；watcher 来自 `kernel::api::watch` 的 `Watch::start_filtered`。
 
 use crate::kernel::api::watch::{Watch, WatchOptions};
 use crate::kernel::ports::Log;
@@ -119,7 +119,7 @@ impl RegistryModel {
                         )
                     })
             },
-            move || {
+            move |_hint| {
                 epoch.fetch_add(1, Ordering::AcqRel);
             },
         );

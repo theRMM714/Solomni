@@ -651,3 +651,41 @@ pub(crate) fn session_views_consume_loaded_snapshot_without_rereading_meta() {
         "父会话权限档来自快照，而不是重读 meta"
     );
 }
+
+/// 目的：session_views 每请求只取一次工作区共享快照，不随会话数乘工作区数重复检查。
+#[test]
+pub(crate) fn session_views_uses_one_workspace_snapshot_per_request() {
+    let ws = Arc::new(InMemoryWorkspace::new());
+    let mut core = core_with_workspace(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), Vec::new()),
+        Arc::clone(&ws),
+    );
+    for name in ["w1", "w2", "w3"] {
+        core.create_work(work(name, "single", &["a"]))
+            .expect("建会话");
+    }
+    let snapshot = core.lifecycle.history_snapshot().expect("历史快照");
+    ws.reset_snapshot_calls();
+    let views = core.session_views(&snapshot, None);
+    assert_eq!(views.len(), 3, "三条会话视图");
+    assert_eq!(
+        ws.snapshot_calls(),
+        1,
+        "每请求工作区快照只取一次，不再按会话数逐次查询"
+    );
+    for sid in ["w1", "w2", "w3"] {
+        let view = views
+            .iter()
+            .find(|v| v.sid == sid)
+            .expect("会话视图在列表里");
+        assert!(!view.workspace_missing, "工作区存在时不标失联");
+    }
+    ws.reset_snapshot_calls();
+    let one = core
+        .session_views(&snapshot, Some("w2"))
+        .into_iter()
+        .collect::<Vec<_>>();
+    assert_eq!(one.len(), 1);
+    assert_eq!(ws.snapshot_calls(), 1, "单会话视图同样只取一次");
+}
