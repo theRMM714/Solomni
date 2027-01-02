@@ -588,6 +588,7 @@ impl crate::units::business::residents::api::ResidentOps for ReadyResident {
     }
     fn approve_operations(
         &self,
+        _expected: u64,
         _m: &str,
         _n: &str,
     ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
@@ -595,12 +596,13 @@ impl crate::units::business::residents::api::ResidentOps for ReadyResident {
     }
     fn keep_old_operations(
         &self,
+        _expected: u64,
         _m: &str,
         _n: &str,
     ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
         Err("测试替身不保留旧清单".to_string())
     }
-    fn forget_module(&self, _m: &str) -> Result<(), String> {
+    fn forget_module(&self, _expected: u64, _m: &str) -> Result<(), String> {
         Ok(())
     }
 }

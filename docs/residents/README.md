@@ -1,7 +1,7 @@
 # residents（常驻服务）
 
 > 定位：模块声明的常驻外部服务（按行 JSON-RPC 一类，当前 MCP stdio）与核心级 MCP 连接（stdio / Streamable HTTP）的统一管理——拉起、发现工具、用户确认操作定义、调用、停止、按租约回收。
-> 效力：规范｜核对：2026-12-31｜依据：`src/units/business/residents/api.rs`
+> 效力：规范｜核对：2027-01-02｜依据：`src/units/business/residents/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../../rules/architecture/direction.md)，业务边界判据见 [boundaries.md](../../rules/architecture/boundaries.md)，测试规范见 [rules/testing.md](../../rules/testing.md)。
 
 ## 管什么 / 不管什么
@@ -46,7 +46,7 @@
 ## 二、操作定义信任（批准基线）
 
 - 连接与模块服务共用本节的摘要 / 差异 / 首次基线必须人工确认 / 拒绝与刷新冻结判据（实现见 `src/units/business/residents/service/connection.rs`）；连接按连接 id 记 `connections`，不做模块启用 / 服务声明检查（改查连接配置的 `enabled`）。
-- 连接生命周期（`src/units/business/residents/service/connection.rs`）：`connection_start` 发现工具但不建基线、`connection_stop` 只停实例；`start_enabled` 拉起所有 `enabled` 连接；`reap(lease)` 回收该租约的连接实例与失败态（释放围栏授权）；崩溃按 `Failed(原因)` 标记并拒绝后续调用直到重新启动；`upsert_connection` 更新配置会停掉旧实例（下一次启动用新配置），`set_connection_enabled(false)` 立即停实例并落盘；删除连接先校验被 agent 引用（`ConnectionRefs`），再停实例、删登记、忘信任记录、清 vault 密钥。`forget_connection` 是幂等的信任清理入口。
+- 连接生命周期（`src/units/business/residents/service/connection.rs`）：`connection_start` 发现工具但不建基线、`connection_stop` 只停实例；`start_enabled` 拉起所有 `enabled` 连接；`reap(lease)` 回收该租约的连接实例与失败态（释放围栏授权）；崩溃按 `Failed(原因)` 标记并拒绝后续调用直到重新启动；`upsert_connection` 更新配置只发布新定义快照，**不自动停 / 重启运行实例**，视图标 `definition_changed`（原因提示待显式重启），旧运行实例的调用 / 确认被拒并要求显式 `connection_start` 重连后才用新定义；`set_connection_enabled(false)` 是显式停用，立即停实例并落盘；删除连接先校验被 agent 引用（`ConnectionRefs`），再停实例、删登记、忘信任记录、清 vault 密钥。`forget_connection` 是幂等的信任清理入口。
 
 - **完整定义**：一个操作 = `name` / `description` / `parameters`（JSON Schema）。**摘要** = 完整定义规范化 JSON 的 SHA-256（`kernel::api::hash::Sha256`）：对象键递归按字典序排序、数组保序、忽略空白与输入键序；数字统一成确定的十进制（整数值写成不带小数点的十进制，`1` 与 `1.0` 等价，`-0.0` 归一为 `0`；非整数取最短往返十进制）。`parameters` 缺省写成 `null`。实现与规则在 `src/units/business/residents/domain/operations.rs`，测试钉住键序 / 数字 / 数组顺序。
 - **候选**：当前适配器发现的操作清单（按操作名校验唯一；**重复 / 空操作名是非法候选**，启动直接失败、刷新得到则冻结该服务调用且不能确认）。候选摘要 = 按操作名排序的完整定义数组（规范化 JSON）的 SHA-256。
@@ -57,9 +57,11 @@
 - **会话内裁决**：受影响操作在等待 / 未获批准时默认拒绝（不能等回答才拒绝），并经统一裁决通道 `AskUser` 弹出差异卡（`kind = service_tools`，选项 id 稳定为 `accept` / `keep_old`，`detail` 带完整差异）。NoAnswer / Stopped / NoOptions 一律按保留旧清单收场但不落盘；只有用户明确选 `keep_old` 才把候选摘要记为已拒绝并落盘，同一候选不再重复弹卡（手动 `approve` / `resident approve` 仍可重新确认）（`src/units/business/residents/service.rs`）。
 - **并发与过期**：同服务提问单飞；提问期间不持有运行锁；回答后按当前状态重判，候选已变则过期答案不写回（不写基线、不写拒绝），必要时对新候选重新询问。
 - **刷新时序**：调用前与调用后都检查刷新；启动握手发现走同一套基线比较。刷新失败 / 非法候选 → 冻结该服务的所有调用（不只受影响操作），直到一次成功验证；详情（管理面）如实给出 `refresh_problem`，模型侧回执只说明状态、不回显原因细节或未批准定义。
-- **管理面动作**（均 human-only，不开放给 agent）：`control_resident` 支持 `start / stop / enable / disable / approve / keep_old`；`resident` 命令支持 `view`（完整定义 / 差异 / 批准状态）与 `approve` / `keep_old`；Web 模块页的「操作定义」入口弹层查看并按需确认；Web 核心级 MCP 连接列表的主操作「确认工具定义」与详情弹窗的「确认当前定义」/「保留旧清单」都只由用户显式点击触发，自动启动后仅打开弹窗，不自动批准。`/api/state` 不携带完整定义。
+- **管理面动作**（均 human-only，不开放给 agent；写动作带 `expected_version`；错误态显示变化 / 待应用）：`control_resident` 支持 `start / stop / enable / disable / approve / keep_old`；`resident` 命令支持 `view`（完整定义 / 差异 / 批准状态）与 `approve` / `keep_old`；Web 模块页的「操作定义」入口弹层查看并按需确认；Web 核心级 MCP 连接列表的主操作「确认工具定义」与详情弹窗的「确认当前定义」/「保留旧清单」都只由用户显式点击触发，自动启动后仅打开弹窗，不自动批准。`/api/state` 不携带完整定义。
 - **撤销模块信任**：`untrust_module` 停掉该模块的服务并清掉它的服务批准记录（含已拒绝候选摘要）；重新信任后需要重新确认操作定义。
-- **损坏的信任文档**：`services-trust.yaml` 解码失败、操作名与定义不一致、摘要与定义不一致 → 装配失败（fail-closed）并如实报错；保存失败如实报错且不改内存基线。
+- **定义快照与写冲突（S7）**：常驻服务信任（`services-trust.yaml`）与 MCP 连接登记（`mcp-connections.yaml`）由 `ResidentsService` 持有同一版本化不可变定义快照（数据 / `residents_version` / `residents_error`，并绑定当前模块快照版本）；Home 根窄监听 + 周期对账 + 非法内容稳定窗口：外部合法修改推进版本并收敛到 `/api/state`、`/api/domain-state` 与前端，非法 / 半写保留 last-good、稳定窗口后暴露错误态并停对应写入口，修复后自动清错并推进版本。连接校验依赖模块清单：重建 / 校验使用同一当前模块快照，模块清单错误或连接 id 与模块冲突时进入错误态，不静默沿用旧 valid。
+- **所有写带 `expected_version`**：approve / keep_old / 忘模块、连接增删改 / 启停 / 确认均以视图打开时的 `residents_version` 为基线；写前直接从权威盘面读取并校验，外部修改先发布新快照再返回 `version_conflict`，不静默覆盖；CLI 自动注入当前版本（显式传入优先）。外部定义变化**不自动启动 / 停止 / 重启**任何运行中的服务 / 连接；启动 / 调用 / 确认基于权威当前定义，运行实例配置摘要变化时视图标待应用并拒绝旧实例调用，只有显式重载 / 重连触发。错误态阻断对应写入口。
+- **损坏的信任文档**：`services-trust.yaml` 解码失败、操作名与定义不一致、摘要与定义不一致 → 装配失败（fail-closed）并如实报错；运行期外部损坏经稳定窗口保留 last-good 并暴露 `residents_error`，写前从权威盘面读盘失败也拒绝写入；保存失败如实报错且不改内存基线。
 
 ## 改动本单元时必须同步
 

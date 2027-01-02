@@ -34,8 +34,11 @@ function providersPage(c) {
       el.addEventListener('input', markDirty);
       el.addEventListener('change', markDirty);
     }
-    if (state.vault === 'locked') {
-      c.body.appendChild(ui.callout({ tone: 'warn', title: '密钥库已锁定', text: '供应商 key 不能保存；请输入恢复口令解锁。' }));
+    if ((state.vault && state.vault !== 'unlocked') || state.vaultError) {
+      c.body.appendChild(ui.callout({ tone: 'warn', title: state.vault === 'stale' ? '密钥库已失效' : '密钥库已锁定', text: '供应商 key 不能保存；' + (state.vaultError || '请输入恢复口令解锁，或显式重新读取密钥库。') }));
+      const reload = btn('重新读取密钥库', 'btn');
+      reload.onclick = async () => { try { await c.mutate('reload_secrets', {}); c.setMsg('已重新读取密钥库'); rebuild(); } catch (e) { c.setMsg('重新读取失败：' + e.message, true); } };
+      c.body.appendChild(reload);
       const unlock = btn('用恢复口令解锁', 'btn');
       unlock.onclick = async () => {
         const passphrase = await ui.promptBox('解锁密钥 vault', '恢复口令（不会回显）', '', '解锁');
@@ -81,6 +84,7 @@ function providersPage(c) {
     }
 
     save.onclick = async () => {
+      if ((state.vault && state.vault !== 'unlocked') || state.vaultError) { c.setMsg('密钥库已锁定 / 失效：请先显式重新加载或解锁，再保存供应商密钥', true); return; }
       const id = idIn.value.trim(), url = urlIn.value.trim(), key = keyIn.value;
       if (!id || !url || !key) { c.setMsg('id / base_url / api_key 均不能为空', true); return; }
       try {

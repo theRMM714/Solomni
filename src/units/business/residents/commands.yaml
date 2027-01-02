@@ -42,7 +42,7 @@ commands:
       expected_version:
         type: integer
         min: 0
-        desc: 可选（enable / disable）：CLI 适配层默认自动注入当前模块快照版本；显式传入时按该版本校验
+        desc: 可选（enable / disable 用模块快照版本，approve / keep_old 用常驻服务定义快照版本）：CLI 适配层默认自动注入；显式传入时按该版本校验
     cli:
     - resident
     human: true
@@ -61,7 +61,7 @@ commands:
       expected_version:
         type: integer
         min: 0
-        desc: enable / disable 必填：调用方读取模块快照时的版本；不一致时拒绝并要求刷新重试
+        desc: enable / disable 用模块快照版本；approve / keep_old 用常驻服务定义快照版本；不一致时拒绝并要求刷新重试
       module:
         type: string
         required: true
@@ -152,13 +152,17 @@ commands:
       enabled:
         type: boolean
         desc: 是否默认启用（省略 = 新建启用 / 更新保留）
+      expected_version:
+        type: integer
+        min: 0
+        desc: 可选：CLI 适配层默认自动注入当前常驻服务定义快照版本；显式传入时按该版本校验
     cli:
     - mcp
     human: true
     agent: false
   - name: upsert_mcp_connection
     brief: 新建或更新一条核心级 MCP 连接：传输 / 端点 / 鉴权 / 静态 API key / 超时 / 启停；密钥留空 = 保留原密钥。
-    desc: 新建或更新一条核心级 MCP 连接：传输（stdio/http）、端点或命令、鉴权（none/bearer/header，仅 http）、静态 API key（只进加密 vault，留空 = 保留原密钥，永不回显）、超时与启停。更新会停掉旧运行实例，下一次启动用新配置；连接 id 只允许 ASCII 字母数字、下划线与连字符，且不得与模块 id 冲突。
+    desc: 新建或更新一条核心级 MCP 连接：传输（stdio/http）、端点或命令、鉴权（none/bearer/header，仅 http）、静态 API key（只进加密 vault，留空 = 保留原密钥，永不回显）、超时与启停。更新只发布新定义快照、不自动停 / 重启运行实例，视图标记待显式重启；显式重连才应用新定义；连接 id 只允许 ASCII 字母数字、下划线与连字符，且不得与模块 id 冲突。
     group: mcp
     phase: core
     executor: core
@@ -200,6 +204,10 @@ commands:
       enabled:
         type: boolean
         desc: 是否默认启用（省略 = 新建启用 / 更新保留）
+      expected_version:
+        type: integer
+        min: 0
+        desc: 调用方读取常驻服务定义快照时的版本；不一致时拒绝并要求刷新重试（CLI 自动注入）
     visibility: user
     cli: []
   - name: remove_mcp_connection
@@ -218,6 +226,10 @@ commands:
         required: true
         non_empty: true
         desc: 连接 id
+      expected_version:
+        type: integer
+        min: 0
+        desc: 调用方读取常驻服务定义快照时的版本；不一致时拒绝并要求刷新重试（CLI 自动注入）
     visibility: user
     cli: []
   - name: control_mcp_connection
@@ -244,5 +256,9 @@ commands:
       lease:
         type: string
         desc: 本次实例的会话租约；省略 = 无会话（进程级）
+      expected_version:
+        type: integer
+        min: 0
+        desc: enable / disable / approve / keep_old 必填：调用方读取常驻服务定义快照时的版本；不一致时拒绝并要求刷新重试（CLI 自动注入）
     visibility: user
     cli: []

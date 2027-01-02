@@ -464,3 +464,93 @@ pub(crate) fn connection_store_from_root(
     let home = crate::entry::assembly::home_docs(root);
     Arc::new(crate::units::business::residents::detail::YamlConnections::new(home))
 }
+
+// ---------- S7 测试装配辅助：真实 YAML 定义存储 / 快速节拍 / 真实 vault 密钥源 ----------
+/// 目的：测试装配用的真实 YAML 信任存储。
+pub(crate) fn yaml_service_trust_store(
+    home: Arc<dyn crate::units::resource::home::api::Home>,
+) -> Arc<dyn crate::units::business::residents::ports::ServiceTrustStore + Send + Sync> {
+    Arc::new(crate::units::business::residents::detail::YamlServiceTrust::new(home))
+}
+
+/// 目的：测试装配用的真实 YAML 连接登记存储。
+pub(crate) fn yaml_connections_store(
+    home: Arc<dyn crate::units::resource::home::api::Home>,
+) -> Arc<dyn crate::units::business::residents::ports::ConnectionStore + Send + Sync> {
+    Arc::new(crate::units::business::residents::detail::YamlConnections::new(home))
+}
+
+/// 目的：测试用缩短常驻服务定义对账节拍。
+pub(crate) fn with_fast_residents_timing(
+    r: crate::units::business::residents::service::ResidentsService,
+) -> Result<crate::units::business::residents::service::ResidentsService, String> {
+    r.with_timing(
+        crate::units::business::residents::service::ResidentsTiming {
+            stable_window: std::time::Duration::from_millis(120),
+            debounce: std::time::Duration::from_millis(20),
+            max_debounce: std::time::Duration::from_millis(80),
+            healthy_interval: std::time::Duration::from_millis(80),
+            degraded_interval: std::time::Duration::from_millis(50),
+            retry_interval: std::time::Duration::from_millis(50),
+        },
+    )
+}
+
+/// 目的：真实 vault 测试的固定 KEK 来源。
+pub(crate) struct TestVaultKey {
+    key: Mutex<Option<[u8; 32]>>,
+}
+
+impl TestVaultKey {
+    pub(crate) fn new() -> Arc<TestVaultKey> {
+        Arc::new(TestVaultKey {
+            key: Mutex::new(None),
+        })
+    }
+}
+
+impl crate::units::business::catalog::secrets::detail::vault::VaultKeySource for TestVaultKey {
+    fn load(
+        &self,
+    ) -> Result<
+        Option<crate::kernel::api::crypto::Key>,
+        crate::units::business::catalog::secrets::api::VaultError,
+    > {
+        Ok(self
+            .key
+            .lock()
+            .expect("锁")
+            .map(crate::kernel::api::crypto::Key::from_bytes))
+    }
+    fn store(
+        &self,
+        key: &crate::kernel::api::crypto::Key,
+    ) -> Result<(), crate::units::business::catalog::secrets::api::VaultError> {
+        *self.key.lock().expect("锁") = Some(*key.as_bytes());
+        Ok(())
+    }
+}
+
+/// 目的：测试装配的真实 VaultStore 存储端口。
+pub(crate) fn vault_store_for(
+    root: &std::path::Path,
+    source: Arc<TestVaultKey>,
+) -> Arc<dyn crate::units::business::catalog::secrets::ports::SecretStore + Send + Sync> {
+    Arc::new(
+        crate::units::business::catalog::secrets::detail::vault::VaultStore::new(
+            crate::entry::assembly::home_docs(root),
+            source,
+        ),
+    )
+}
+
+/// 目的：测试装配的真实 vault 入站面。
+pub(crate) fn vault_secret_ops(
+    modules: Vec<crate::units::business::catalog::modules::api::Module>,
+    root: &std::path::Path,
+    source: Arc<TestVaultKey>,
+) -> Arc<dyn crate::units::business::catalog::secrets::api::SecretOps + Send + Sync> {
+    let modules = test_modules(Arc::new(VecSource(modules)));
+    crate::entry::assembly::secrets_with(modules, vault_store_for(root, source))
+        .expect("装真实 vault 入站面")
+}

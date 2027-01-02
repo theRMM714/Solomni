@@ -29,9 +29,14 @@ pub(super) fn resident_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, u
                 "action": action,
                 "lease": "",
             });
-            if matches!(action, "enable" | "disable") {
-                let expected =
-                    num(args, "expected_version").unwrap_or_else(|| ctx.module_ops().version());
+            if matches!(action, "enable" | "disable" | "approve" | "keep_old") {
+                let expected = num(args, "expected_version").unwrap_or_else(|| {
+                    if matches!(action, "enable" | "disable") {
+                        ctx.module_ops().version()
+                    } else {
+                        ctx.resident_ops().residents_version()
+                    }
+                });
                 call_args["expected_version"] = json!(expected);
             }
             let code = act_and_print(
@@ -341,6 +346,9 @@ pub(super) fn mcp_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage:
             if let Some(enabled) = args.get("enabled").and_then(Value::as_bool) {
                 payload["enabled"] = json!(enabled);
             }
+            let expected = num(args, "expected_version")
+                .unwrap_or_else(|| ctx.resident_ops().residents_version());
+            payload["expected_version"] = json!(expected);
             let code = act_and_print(
                 ctx,
                 CommandCall {
@@ -376,7 +384,10 @@ pub(super) fn mcp_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage:
                 ctx,
                 CommandCall {
                     id: "remove_mcp_connection".to_string(),
-                    args: json!({ "id": id }),
+                    args: json!({
+                        "id": id,
+                        "expected_version": num(args, "expected_version").unwrap_or_else(|| ctx.resident_ops().residents_version())
+                    }),
                     caller: Caller::User,
                     out: Output::Final,
                 },
@@ -425,15 +436,22 @@ pub(super) fn mcp_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage:
                 ctx.emit_line(&format!("[用法] {}", usage));
                 return 2;
             };
+            let mut call_args = json!({
+                "id": id,
+                "action": action,
+                "lease": "",
+            });
+            if matches!(action, "enable" | "disable" | "approve" | "keep_old") {
+                call_args["expected_version"] = json!(
+                    num(args, "expected_version")
+                        .unwrap_or_else(|| ctx.resident_ops().residents_version())
+                );
+            }
             let code = act_and_print(
                 ctx,
                 CommandCall {
                     id: "control_mcp_connection".to_string(),
-                    args: json!({
-                        "id": id,
-                        "action": action,
-                        "lease": "",
-                    }),
+                    args: call_args,
                     caller: Caller::User,
                     out: Output::Final,
                 },

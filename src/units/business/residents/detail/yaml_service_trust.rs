@@ -21,6 +21,10 @@ impl YamlServiceTrust {
 }
 
 impl ServiceTrustStore for YamlServiceTrust {
+    fn watch_roots(&self) -> Vec<std::path::PathBuf> {
+        self.home.watch_root().into_iter().collect()
+    }
+
     fn load(
         &self,
     ) -> Result<crate::units::business::residents::domain::trust::ServiceTrust, String> {

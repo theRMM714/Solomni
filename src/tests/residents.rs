@@ -231,7 +231,7 @@ pub(crate) fn call_injects_declared_secrets_and_redacts_the_receipt() {
         .expect("置值");
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("用户确认操作定义");
     let receipt = h
         .residents
@@ -275,7 +275,7 @@ pub(crate) fn dead_service_is_marked_failed_and_reports_the_reason() {
     let h = harness();
     h.residents.start("demo", "boom", "L2").expect("启动");
     h.residents
-        .approve_operations("demo", "boom")
+        .approve_operations(h.residents.residents_version(), "demo", "boom")
         .expect("用户确认操作定义");
     let receipt = h
         .residents
@@ -300,7 +300,7 @@ pub(crate) fn reap_stops_only_the_matching_lease_and_clears_its_failures() {
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents.start("demo", "boom", "L2").expect("启动");
     h.residents
-        .approve_operations("demo", "boom")
+        .approve_operations(h.residents.residents_version(), "demo", "boom")
         .expect("用户确认操作定义");
     h.residents
         .call("demo", "boom", "boom", &serde_json::json!({}), None)
@@ -482,7 +482,7 @@ pub(crate) fn fenced_service_releases_fence_on_stop_crash_and_reap() {
     let h2 = harness();
     h2.residents.start("demo", "boom", "L2").expect("启动");
     h2.residents
-        .approve_operations("demo", "boom")
+        .approve_operations(h2.residents.residents_version(), "demo", "boom")
         .expect("用户确认操作定义");
     let receipt = h2
         .residents
@@ -631,7 +631,7 @@ pub(crate) fn first_baseline_requires_explicit_approval_and_keeps_discovered_out
     assert!(detail.candidate_digest.is_some());
     let approved = h
         .residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     assert_eq!(approved.approval, ApprovalState::Confirmed);
     assert_eq!(approved.approved.len(), 2);
@@ -707,7 +707,7 @@ pub(crate) fn pending_change_blocks_only_affected_operations_and_keep_old_sticks
         .set_start_operations(vec![op("echo", "旧说明"), op("uuid", "生成 UUID")]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h.fake
         .change_operations(vec![op("echo", "新说明"), op("uuid", "生成 UUID")]);
@@ -751,7 +751,7 @@ pub(crate) fn pending_change_blocks_only_affected_operations_and_keep_old_sticks
     assert!(changed.description_changed);
     assert!(!changed.parameters_changed);
     h.residents
-        .keep_old_operations("demo", "echo")
+        .keep_old_operations(h.residents.residents_version(), "demo", "echo")
         .expect("保留旧清单");
     let detail = h.residents.service_detail("demo", "echo").expect("详情");
     assert_eq!(detail.approval, ApprovalState::KeptOld);
@@ -774,7 +774,7 @@ pub(crate) fn pending_change_blocks_only_affected_operations_and_keep_old_sticks
         .call("demo", "echo", "uuid", &serde_json::json!({}), None)
         .expect("保留旧清单后未受影响操作仍可用");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("手动确认新定义");
     let detail = h.residents.service_detail("demo", "echo").expect("详情");
     assert_eq!(detail.approval, ApprovalState::Confirmed);
@@ -790,7 +790,7 @@ pub(crate) fn card_accept_writes_new_baseline_and_call_succeeds() {
     h.fake.set_start_operations(vec![op("echo", "旧说明")]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h.fake.change_operations(vec![
         op_with_schema(
@@ -838,7 +838,7 @@ pub(crate) fn card_keep_old_persists_rejection_and_does_not_ask_again() {
     h.fake.set_start_operations(vec![op("echo", "旧说明")]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h.fake.change_operations(vec![op("echo", "新说明")]);
     let ask = ScriptedAsk::new(AskOutcome::Chosen("keep_old".to_string()));
@@ -866,7 +866,7 @@ pub(crate) fn card_keep_old_persists_rejection_and_does_not_ask_again() {
     assert!(e.contains("保留旧清单"), "{}", e);
     let detail = h
         .residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("手动确认新定义仍可用");
     assert_eq!(detail.approval, ApprovalState::Confirmed);
     assert_eq!(detail.approved[0].operation.description, "新说明");
@@ -884,7 +884,7 @@ pub(crate) fn unanswered_cards_keep_old_without_persisting() {
         h.fake.set_start_operations(vec![op("echo", "旧说明")]);
         h.residents.start("demo", "echo", "L1").expect("启动");
         h.residents
-            .approve_operations("demo", "echo")
+            .approve_operations(h.residents.residents_version(), "demo", "echo")
             .expect("确认基线");
         h.fake.change_operations(vec![op("echo", "新说明")]);
         let ask = ScriptedAsk::new(outcome.clone());
@@ -915,7 +915,7 @@ pub(crate) fn refresh_failure_freezes_service_until_verified() {
         .set_start_operations(vec![op("echo", "旧说明"), op("uuid", "生成 UUID")]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h.fake.fail_refresh("临时故障");
     let e = h
@@ -934,8 +934,16 @@ pub(crate) fn refresh_failure_freezes_service_until_verified() {
         "{:?}",
         detail.refresh_problem
     );
-    assert!(h.residents.approve_operations("demo", "echo").is_err());
-    assert!(h.residents.keep_old_operations("demo", "echo").is_err());
+    assert!(
+        h.residents
+            .approve_operations(h.residents.residents_version(), "demo", "echo")
+            .is_err()
+    );
+    assert!(
+        h.residents
+            .keep_old_operations(h.residents.residents_version(), "demo", "echo")
+            .is_err()
+    );
     h.fake
         .change_operations(vec![op("echo", "旧说明"), op("uuid", "生成 UUID")]);
     let receipt = h
@@ -954,7 +962,7 @@ pub(crate) fn refresh_is_checked_after_call() {
     h.fake.set_start_operations(vec![op("echo", "旧说明")]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h.fake
         .refresh_on_next_call(OperationsRefresh::Refreshed(vec![
@@ -983,7 +991,7 @@ pub(crate) fn refresh_failure_after_call_freezes_next_calls() {
     h.fake.set_start_operations(vec![op("echo", "旧说明")]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h.fake
         .refresh_on_next_call(OperationsRefresh::Failed("后置故障".to_string()));
@@ -1017,7 +1025,7 @@ pub(crate) fn duplicate_operation_names_are_illegal_candidates() {
     h2.fake.set_start_operations(vec![op("echo", "旧说明")]);
     h2.residents.start("demo", "echo", "L1").expect("启动");
     h2.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h2.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h2.fake
         .change_operations(vec![op("echo", "新说明"), op("echo", "重复")]);
@@ -1036,7 +1044,11 @@ pub(crate) fn duplicate_operation_names_are_illegal_candidates() {
         "{:?}",
         detail.refresh_problem
     );
-    assert!(h2.residents.approve_operations("demo", "echo").is_err());
+    assert!(
+        h.residents
+            .approve_operations(h.residents.residents_version(), "demo", "echo")
+            .is_err()
+    );
     let e = h2
         .residents
         .call("demo", "echo", "echo", &serde_json::json!({}), None)
@@ -1053,7 +1065,7 @@ pub(crate) fn restart_and_version_upgrade_compare_against_persisted_baseline() {
     h1.fake.set_start_operations(vec![op("echo", "旧说明")]);
     h1.residents.start("demo", "echo", "L1").expect("启动");
     h1.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h1.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     let h2 = harness_with_trust(mods.clone(), Arc::clone(&trust));
     h2.fake.set_start_operations(vec![op("echo", "旧说明")]);
@@ -1076,7 +1088,7 @@ pub(crate) fn restart_and_version_upgrade_compare_against_persisted_baseline() {
         .expect_err("定义变了要重新确认");
     assert!(e.contains("待用户确认"), "{}", e);
     h3.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h3.residents.residents_version(), "demo", "echo")
         .expect("确认新定义");
     let mut upgraded = mods.clone();
     upgraded[0].manifest.version = "0.2.0".to_string();
@@ -1098,11 +1110,11 @@ pub(crate) fn rejected_candidate_survives_restart_without_reasking() {
     h1.fake.set_start_operations(vec![op("echo", "旧说明")]);
     h1.residents.start("demo", "echo", "L1").expect("启动");
     h1.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h1.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h1.fake.change_operations(vec![op("echo", "新说明")]);
     h1.residents
-        .keep_old_operations("demo", "echo")
+        .keep_old_operations(h1.residents.residents_version(), "demo", "echo")
         .expect("保留旧清单");
     let h2 = harness_with_trust(mods, Arc::clone(&trust));
     h2.fake.set_start_operations(vec![op("echo", "新说明")]);
@@ -1117,7 +1129,7 @@ pub(crate) fn rejected_candidate_survives_restart_without_reasking() {
     assert!(ask.asks().is_empty());
     assert!(e.contains("保留旧清单"), "{}", e);
     h2.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h2.residents.residents_version(), "demo", "echo")
         .expect("手动确认仍可更新基线");
 }
 
@@ -1129,10 +1141,12 @@ pub(crate) fn forget_module_clears_service_baseline() {
     h.fake.set_start_operations(vec![op("echo", "旧说明")]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     assert_eq!(trust.saves(), 1);
-    h.residents.forget_module("demo").expect("清掉模块记录");
+    h.residents
+        .forget_module(h.residents.residents_version(), "demo")
+        .expect("清掉模块记录");
     assert_eq!(trust.saves(), 2);
     let detail = h.residents.service_detail("demo", "echo").expect("详情");
     assert_eq!(detail.approval, ApprovalState::Unconfirmed);
@@ -1152,14 +1166,14 @@ pub(crate) fn approval_errors_and_corrupt_trust_fail_closed() {
     h.fake.set_start_operations(vec![op("echo", "旧说明")]);
     let e = h
         .residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect_err("未运行不能确认");
     assert!(e.contains("未运行"), "{}", e);
     h.residents.start("demo", "echo", "L1").expect("启动");
     trust.fail_save("模拟落盘失败");
     let e = h
         .residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect_err("落盘失败要如实报");
     assert!(e.contains("模拟落盘失败"), "{}", e);
     let detail = h.residents.service_detail("demo", "echo").expect("详情");
@@ -1167,7 +1181,7 @@ pub(crate) fn approval_errors_and_corrupt_trust_fail_closed() {
     assert!(detail.approved.is_empty(), "落盘失败不改内存基线");
     trust.clear_fail_save();
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("恢复后可确认");
     let err = try_harness_with(demo_modules(), Arc::new(FailingServiceTrust))
         .err()
@@ -1183,7 +1197,7 @@ pub(crate) fn asking_does_not_hold_running_lock_and_single_flights() {
         .set_start_operations(vec![op("echo", "旧说明"), op("uuid", "生成 UUID")]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h.fake
         .change_operations(vec![op("echo", "新说明"), op("uuid", "生成 UUID")]);
@@ -1255,7 +1269,7 @@ pub(crate) fn stale_candidate_answer_is_not_written_back() {
     h.fake.set_start_operations(vec![op("echo", "旧说明")]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     h.fake.change_operations(vec![op("echo", "候选A")]);
     let ask = StaleAsk {
@@ -1301,7 +1315,7 @@ pub(crate) fn digest_canonicalizes_key_order_and_integral_numbers() {
     h.fake.set_start_operations(vec![first]);
     h.residents.start("demo", "echo", "L1").expect("启动");
     h.residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("确认基线");
     let reordered = op_with_schema(
         "echo",
@@ -1379,7 +1393,7 @@ pub(crate) fn first_confirmation_keep_old_keeps_static_face_until_manual_approve
     assert!(e.contains("保留旧清单"), "{}", e);
     let detail = h
         .residents
-        .approve_operations("demo", "echo")
+        .approve_operations(h.residents.residents_version(), "demo", "echo")
         .expect("手动确认建立基线");
     assert_eq!(detail.approval, ApprovalState::Confirmed);
     assert_eq!(detail.approved.len(), 2);

@@ -100,6 +100,10 @@ pub trait ConnectionAdapter: Send + Sync {
 
 /// 目的：核心级 MCP 连接登记处的落盘端口（`data/.home/mcp-connections.yaml`）。**只有 service 持有它**（R12）。
 pub trait ConnectionStore: Send + Sync {
+    /// 目的：登记处所在目录（窄 watch 用）；默认空。
+    fn watch_roots(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
     /// 目的：读一份连接登记处；文件不存在 = 空。
     fn load(&self) -> Result<ConnectionBook, String>;
     /// 目的：整份写回连接登记处（原子）。
@@ -114,6 +118,10 @@ pub trait ConnectionRefs: Send + Sync {
 
 /// 目的：常驻服务操作信任记录的落盘端口（`.home/services-trust.yaml`）。**只有 service.rs 持有它**（R12）。
 pub trait ServiceTrustStore: Send + Sync {
+    /// 目的：信任文件所在目录（窄 watch 用）；默认空。
+    fn watch_roots(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
     /// 目的：读一份信任记录；文件不存在 = 空。
     /// 错误：文件读不出来或内容损坏（解码 / 摘要校验失败）——调用方 fail-closed 并如实报错。
     fn load(&self) -> Result<ServiceTrust, String>;

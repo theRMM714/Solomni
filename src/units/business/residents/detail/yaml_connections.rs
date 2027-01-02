@@ -21,6 +21,10 @@ impl YamlConnections {
 }
 
 impl ConnectionStore for YamlConnections {
+    fn watch_roots(&self) -> Vec<std::path::PathBuf> {
+        self.home.watch_root().into_iter().collect()
+    }
+
     fn load(&self) -> Result<ConnectionBook, String> {
         match self.home.read(Doc::McpConnections)? {
             Some(text) => decode(&text),

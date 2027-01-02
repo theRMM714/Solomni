@@ -21,6 +21,13 @@ impl Handle {
         let module = s("module");
         let name = s("name");
         let lease = s("lease");
+        let expected = || {
+            args.get("expected_version")
+                .and_then(|v| v.as_u64())
+                .ok_or_else(|| {
+                    "缺少 expected_version：请先读取常驻服务定义当前版本后重试".to_string()
+                })
+        };
         match s("action").as_str() {
             "start" => {
                 let list = self.residents.start(&module, &name, &lease)?;
@@ -91,14 +98,18 @@ impl Handle {
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "approve" => {
-                let detail = self.residents.approve_operations(&module, &name)?;
+                let detail = self
+                    .residents
+                    .approve_operations(expected()?, &module, &name)?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true,
                     "service": detail.to_json(),
                 })))
             }
             "keep_old" => {
-                let detail = self.residents.keep_old_operations(&module, &name)?;
+                let detail = self
+                    .residents
+                    .keep_old_operations(expected()?, &module, &name)?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true,
                     "service": detail.to_json(),
@@ -137,7 +148,13 @@ impl Handle {
             enabled: args.get("enabled").and_then(|v| v.as_bool()),
             api_key: s("api_key"),
         };
-        self.residents.upsert_connection(draft)?;
+        let expected_version = args
+            .get("expected_version")
+            .and_then(|v| v.as_u64())
+            .ok_or_else(|| {
+                "缺少 expected_version：请先读取常驻服务定义当前版本后重试".to_string()
+            })?;
+        self.residents.upsert_connection(expected_version, draft)?;
         Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
     }
 
@@ -147,7 +164,13 @@ impl Handle {
         args: &serde_json::Value,
     ) -> Result<CommandResult, String> {
         let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
-        let removed = self.residents.remove_connection(id)?;
+        let expected_version = args
+            .get("expected_version")
+            .and_then(|v| v.as_u64())
+            .ok_or_else(|| {
+                "缺少 expected_version：请先读取常驻服务定义当前版本后重试".to_string()
+            })?;
+        let removed = self.residents.remove_connection(expected_version, id)?;
         Ok(CommandResult::Done(serde_json::json!({ "ok": removed })))
     }
 
@@ -164,6 +187,13 @@ impl Handle {
         };
         let id = s("id");
         let lease = s("lease");
+        let expected = || {
+            args.get("expected_version")
+                .and_then(|v| v.as_u64())
+                .ok_or_else(|| {
+                    "缺少 expected_version：请先读取常驻服务定义当前版本后重试".to_string()
+                })
+        };
         match s("action").as_str() {
             "start" => {
                 let list = self.residents.connection_start(&id, &lease)?;
@@ -177,7 +207,8 @@ impl Handle {
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "enable" => {
-                self.residents.set_connection_enabled(&id, true)?;
+                self.residents
+                    .set_connection_enabled(expected()?, &id, true)?;
                 let list = self.residents.connection_start(&id, &lease)?;
                 let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
                 Ok(CommandResult::Done(
@@ -185,18 +216,23 @@ impl Handle {
                 ))
             }
             "disable" => {
-                self.residents.set_connection_enabled(&id, false)?;
+                self.residents
+                    .set_connection_enabled(expected()?, &id, false)?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "approve" => {
-                let detail = self.residents.connection_approve_operations(&id)?;
+                let detail = self
+                    .residents
+                    .connection_approve_operations(expected()?, &id)?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true,
                     "connection": detail.to_json(),
                 })))
             }
             "keep_old" => {
-                let detail = self.residents.connection_keep_old_operations(&id)?;
+                let detail = self
+                    .residents
+                    .connection_keep_old_operations(expected()?, &id)?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true,
                     "connection": detail.to_json(),

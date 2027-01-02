@@ -12,6 +12,7 @@ const refreshState = (...a) => app.refreshState(...a);
 const refreshDomainState = (...a) => app.refreshDomainState(...a);
 const REGISTRY_ACTIONS = new Set(['upsert_provider', 'remove_provider', 'upsert_model', 'remove_model', 'set_core_model', 'probe_model_tools', 'upsert_agent', 'remove_agent', 'set_settings']);
 const MODULE_ACTIONS = new Set(['set_module_enabled', 'set_service_enabled', 'set_module_config', 'reset_module_config', 'trust_module', 'untrust_module']);
+const RESIDENTS_ACTIONS = new Set(['control_resident', 'upsert_mcp_connection', 'remove_mcp_connection', 'control_mcp_connection']);
 const $ = (sel) => doc.querySelector(sel);
 
 let modalLayers = [];
@@ -80,10 +81,12 @@ function openModalLayer(title, build, wide) {
     formDirty: false,
     registryBase: { version: state.registryVersion, error: state.registryError },
     modulesBase: { version: state.modulesVersion, error: state.modulesError },
+    residentsBase: { version: state.residentsVersion, error: state.residentsError },
     captureRegistryVersion: () => state.registryVersion,
     captureModulesVersion: () => state.modulesVersion,
     syncRegistryBaseline: () => { ctx.registryBase = { version: state.registryVersion, error: state.registryError }; return ctx.registryBase; },
     syncModulesBaseline: () => { ctx.modulesBase = { version: state.modulesVersion, error: state.modulesError }; return ctx.modulesBase; },
+    syncResidentsBaseline: () => { ctx.residentsBase = { version: state.residentsVersion, error: state.residentsError }; return ctx.residentsBase; },
     lastFailed: null,
     conflictReloads: [],
     registerConflictReload: (fn, actions) => { ctx.conflictReloads.push({ fn, actions: actions || null }); },
@@ -114,7 +117,11 @@ function openModalLayer(title, build, wide) {
     // 动作写入口：登记处 / 模块动作自动带视图基线 expected_version；成功后只按域刷新。
     mutate: async (action, rawBody) => {
       let body = rawBody;
-      const isModuleAction = MODULE_ACTIONS.has(action)
+      const residentAction = action === 'control_resident'
+        ? !!(body && (body.action === 'approve' || body.action === 'keep_old'))
+        : RESIDENTS_ACTIONS.has(action);
+      const moduleAction = (MODULE_ACTIONS.has(action)
+        && !(action === 'control_resident' && residentAction))
         || (action === 'control_resident' && body && (body.action === 'enable' || body.action === 'disable'));
       if (REGISTRY_ACTIONS.has(action)) {
         if (state.registryError) {
@@ -124,7 +131,15 @@ function openModalLayer(title, build, wide) {
         if (body && typeof body === 'object' && body.expected_version === undefined) {
           body = { ...body, expected_version: ctx.registryBase.version };
         }
-      } else if (isModuleAction) {
+      } else if (residentAction) {
+        if (state.residentsError) {
+          const err = new Error('常驻服务 / MCP 连接定义非法，写动作已停用：请先修复配置并刷新（' + state.residentsError + '）');
+          throw err;
+        }
+        if (body && typeof body === 'object' && body.expected_version === undefined) {
+          body = { ...body, expected_version: ctx.residentsBase.version };
+        }
+      } else if (moduleAction) {
         if (state.modulesError) {
           const err = new Error('模块清单 / 状态文件非法，写动作已停用：请先修复配置并刷新（' + state.modulesError + '）');
           throw err;

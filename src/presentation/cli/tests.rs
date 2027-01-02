@@ -846,3 +846,166 @@ fn cli_module_commands_inject_current_modules_version() {
     let _ = std::fs::remove_dir_all(&dir);
     drop(handle);
 }
+
+/// 目的：CLI 通用动作适配层按动作类型注入当前 domain 快照版本（control_resident / control_mcp_connection / MCP 增删）。
+#[test]
+fn cli_resident_and_mcp_actions_inject_current_residents_version() {
+    use crate::units::business::runtime::api::{
+        CliActionHost, CommandCall, CommandOps, CommandResult,
+    };
+    use solomni_cli::{CommandBook, OpBook};
+    struct Capture(std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>);
+    impl CommandOps for Capture {
+        fn list(
+            &self,
+            _caller: &crate::units::business::runtime::api::Caller,
+            _sid: Option<&str>,
+        ) -> Result<Vec<crate::units::business::runtime::api::CommandView>, String> {
+            Ok(Vec::new())
+        }
+        fn execute(&self, call: CommandCall) -> Result<CommandResult, String> {
+            self.0.lock().expect("锁").push(call.args);
+            Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
+        }
+    }
+    struct Host {
+        cmds: Capture,
+    }
+    impl CliActionHost for Host {
+        fn action_commands(&self) -> &dyn CommandOps {
+            &self.cmds
+        }
+        fn registry_version(&self) -> Option<u64> {
+            Some(11)
+        }
+        fn modules_version(&self) -> Option<u64> {
+            Some(22)
+        }
+        fn residents_version(&self) -> Option<u64> {
+            Some(33)
+        }
+        fn receipt_lang(&self) -> crate::units::business::i18n::api::Lang {
+            crate::units::business::i18n::api::Lang::source()
+        }
+        fn json_output(&self) -> bool {
+            true
+        }
+        fn emit_line(&self, _line: &str) {}
+    }
+    let yaml = "commands:
+- name: control_resident
+  group: resident
+  phase: core
+  executor: core
+  boundary: in_process
+  brief: x
+  human: true
+  agent: false
+  visibility: user
+  cli: []
+  params:
+    action:
+      type: string
+    expected_version:
+      type: integer
+      min: 0
+- name: control_mcp_connection
+  group: mcp
+  phase: core
+  executor: core
+  boundary: in_process
+  brief: x
+  human: true
+  agent: false
+  visibility: user
+  cli: []
+  params:
+    action:
+      type: string
+    expected_version:
+      type: integer
+      min: 0
+- name: upsert_mcp_connection
+  group: mcp
+  phase: core
+  executor: core
+  boundary: in_process
+  brief: x
+  human: true
+  agent: false
+  visibility: user
+  cli: []
+  params:
+    expected_version:
+      type: integer
+      min: 0
+- name: remove_mcp_connection
+  group: mcp
+  phase: core
+  executor: core
+  boundary: in_process
+  brief: x
+  human: true
+  agent: false
+  visibility: user
+  cli: []
+  params:
+    expected_version:
+      type: integer
+      min: 0
+- name: set_module_enabled
+  group: module
+  phase: core
+  executor: core
+  boundary: in_process
+  brief: x
+  human: true
+  agent: false
+  visibility: user
+  cli: []
+  params:
+    expected_version:
+      type: integer
+      min: 0
+";
+    let book = CommandBook::from_yaml(yaml).expect("夹具命令簿可解析");
+    let ops = OpBook::from_commands(&book);
+    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let host = Host {
+        cmds: Capture(std::sync::Arc::clone(&calls)),
+    };
+    let call = |id: &str, args: serde_json::Value| {
+        let op = ops.find(id).expect("命令存在").clone();
+        crate::units::business::runtime::api::cli_action_handler(&host, &op, &args);
+    };
+    call("control_resident", serde_json::json!({"action": "approve"}));
+    call("control_resident", serde_json::json!({"action": "enable"}));
+    call(
+        "control_mcp_connection",
+        serde_json::json!({"action": "disable"}),
+    );
+    call(
+        "control_mcp_connection",
+        serde_json::json!({"action": "start"}),
+    );
+    call("upsert_mcp_connection", serde_json::json!({}));
+    call("remove_mcp_connection", serde_json::json!({}));
+    call("set_module_enabled", serde_json::json!({}));
+    let recorded = calls.lock().expect("锁").clone();
+    let versions: Vec<Option<u64>> = recorded
+        .iter()
+        .map(|a| a.get("expected_version").and_then(|v| v.as_u64()))
+        .collect();
+    assert_eq!(
+        versions,
+        vec![
+            Some(33),
+            Some(22),
+            Some(33),
+            None,
+            Some(33),
+            Some(33),
+            Some(22)
+        ]
+    );
+}

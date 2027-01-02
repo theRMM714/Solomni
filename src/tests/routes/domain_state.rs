@@ -19,6 +19,9 @@ fn domain_state_omits_unchanged_sections_by_domain_version() {
         .as_u64()
         .expect("registry_version");
     let m = first["modules_version"].as_u64().expect("modules_version");
+    let sd = first["residents_version"]
+        .as_u64()
+        .expect("residents_version");
     assert!(first["workspaces"].is_array(), "{}", text);
     assert!(first["providers"].is_array(), "{}", text);
     assert!(first["models"].is_array(), "{}", text);
@@ -26,17 +29,46 @@ fn domain_state_omits_unchanged_sections_by_domain_version() {
     assert!(first["modules"].is_array(), "{}", text);
     assert!(first["pending"].is_array(), "{}", text);
     assert!(first["rejected"].is_array(), "{}", text);
+    assert!(first["services"].is_array(), "{}", text);
+    assert!(first["mcp_connections"].is_array(), "{}", text);
+    assert!(first.get("residents_error").is_some(), "{}", text);
+    assert!(first.get("vault").is_some(), "{}", text);
+    assert!(first.get("vault_version").is_some(), "{}", text);
+    assert!(first.get("vault_error").is_some(), "{}", text);
     assert!(first.get("registry_error").is_some(), "{}", text);
     assert!(first.get("modules_error").is_some(), "{}", text);
 
-    let url = format!("/api/domain-state?since_workspace={w}&since_registry={r}&since_modules={m}");
+    let url = format!(
+        "/api/domain-state?since_workspace={w}&since_registry={r}&since_modules={m}&since_residents={sd}"
+    );
     let (code, text) = call(&ops, "GET", &url, "");
     assert_eq!(code, 200, "{}", text);
     let same: serde_json::Value = serde_json::from_str(&text).expect("JSON");
     assert_eq!(same["workspace_version"], json!(w));
     assert_eq!(same["registry_version"], json!(r));
     assert_eq!(same["modules_version"], json!(m));
+    assert_eq!(same["residents_version"], json!(sd));
     assert!(same.get("workspaces").is_none(), "{}", text);
+    for key in ["services", "mcp_connections"] {
+        assert!(
+            same.get(key).is_none(),
+            "常驻服务 / 连接定义未变应省略 {}：{}",
+            key,
+            text
+        );
+    }
+    assert!(
+        same.get("residents_error").is_some(),
+        "常驻服务错误态始终下发：{}",
+        text
+    );
+    assert!(
+        same.get("vault").is_some()
+            && same.get("vault_version").is_some()
+            && same.get("vault_error").is_some(),
+        "vault 状态 / 版本 / 错误始终下发：{}",
+        text
+    );
     for key in [
         "providers",
         "models",
@@ -75,8 +107,14 @@ fn domain_state_omits_unchanged_sections_by_domain_version() {
     assert!(partial.get("workspaces").is_none(), "{}", text);
     assert!(partial["providers"].is_array(), "{}", text);
     assert!(partial["modules"].is_array(), "{}", text);
+    assert!(partial["services"].is_array(), "{}", text);
+    assert!(partial["mcp_connections"].is_array(), "{}", text);
 
     // 非法 since：400 并点名参数。
+    let (code, text) = call(&ops, "GET", "/api/domain-state?since_residents=oops", "");
+    assert_eq!(code, 400, "{}", text);
+    assert!(text.contains("since_residents"), "{}", text);
+
     let (code, text) = call(&ops, "GET", "/api/domain-state?since_registry=oops", "");
     assert_eq!(code, 400, "{}", text);
     assert!(text.contains("since_registry"), "{}", text);
@@ -91,6 +129,11 @@ fn domain_state_omits_unchanged_sections_by_domain_version() {
         "registry_error",
         "modules_version",
         "modules_error",
+        "residents_version",
+        "residents_error",
+        "vault",
+        "vault_version",
+        "vault_error",
     ] {
         assert_eq!(
             state[key], first[key],
@@ -102,6 +145,10 @@ fn domain_state_omits_unchanged_sections_by_domain_version() {
     assert_eq!(state["modules"], first["modules"]);
     assert_eq!(state["workspaces"], first["workspaces"]);
     assert_eq!(state["services"], first["services"]);
+    assert_eq!(
+        state["mcp_connections"], first["mcp_connections"],
+        "整份与域读取的连接清单同源"
+    );
     assert_eq!(state["rejected"], first["rejected"]);
 }
 
@@ -140,6 +187,10 @@ fn state_route_response_contract_matches_actual_keys() {
         "registry_error",
         "modules_version",
         "modules_error",
+        "residents_version",
+        "residents_error",
+        "vault_version",
+        "vault_error",
         "admission",
     ] {
         assert!(value.get(key).is_some(), "/api/state 缺 {key}：{text}");

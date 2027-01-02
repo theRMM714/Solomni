@@ -248,6 +248,7 @@ function mcpPage(c) {
   }
   function renderList() {
     listWrap.innerHTML = '';
+    renderVaultNotice();
     const list = state.mcp_connections || [];
     renderBanner(list);
     if (!list.length) { listWrap.appendChild(emptyHint('（还没有 MCP 连接：点「+ 新建 MCP 连接」添加）')); return; }
@@ -265,13 +266,15 @@ function mcpPage(c) {
       note.textContent = (item.target || '') +
         ' · 密钥' + (item.key_configured ? '已配置' : '未配置') +
         (item.operations && item.operations.length ? ' · 工具：' + item.operations.join('、') : '') +
-        (item.enabled ? '' : ' · 已禁用');
+        (item.enabled ? '' : ' · 已禁用') +
+        (item.definition_changed ? ' · 定义已变更（待显式重启）' : '');
       main.appendChild(note);
       if (pending) {
         const warn = doc.createElement('div'); warn.className = 'mcp-warn-line';
         warn.textContent = mcpApprovalCode(item) === 'pending' ? mcpCopy.listWarnPending : mcpCopy.listWarnUnconfirmed;
         main.appendChild(warn);
       }
+      if (item.definition_changed) { const warn = doc.createElement('div'); warn.className = 'mcp-warn-line'; warn.textContent = '连接定义已在外部变化：当前运行实例仍用启动时定义；需显式重启连接以应用新定义。'; main.appendChild(warn); }
       if (item.reason) { const why = doc.createElement('div'); why.className = 'wf-why'; why.textContent = item.reason; main.appendChild(why); }
       if (item.refresh_problem) { const why = doc.createElement('div'); why.className = 'wf-why'; why.textContent = '刷新验证失败（调用已冻结）：' + item.refresh_problem; main.appendChild(why); }
       const acts = doc.createElement('div'); acts.className = 'wf-inline';
@@ -314,7 +317,24 @@ function mcpPage(c) {
       listWrap.appendChild(row);
     }
   }
+  function renderVaultNotice() {
+    const old = bannerWrap.querySelector('.mcp-vault-notice');
+    if (old && old.remove) old.remove();
+    if ((!state.vault || state.vault === 'unlocked') && !state.vaultError) return;
+    const box = doc.createElement('div'); box.className = 'mcp-vault-notice';
+    const text = state.vaultError || '密钥库已锁定：涉密写入已停用，请显式解锁或重新读取后再继续。';
+    box.appendChild(ui.callout({ tone: 'warn', title: state.vault === 'stale' ? '密钥库已失效' : '密钥库不可用', text }));
+    const reload = btn('重新读取密钥库', 'btn');
+    reload.onclick = async () => { try { await c.mutate('reload_secrets', {}); c.setMsg('已重新读取密钥库'); renderList(); } catch (e) { c.setMsg(e.message, true); } };
+    box.appendChild(reload);
+    bannerWrap.appendChild(box);
+  }
   c.onRegistryChange(renderList);
+  if (c.onModulesChange) c.onModulesChange(renderList);
+  if (typeof c.registerConflictReload === 'function') {
+    c.registerConflictReload(() => { if (c.syncResidentsBaseline) c.syncResidentsBaseline(); renderList(); renderVaultNotice(); }, ['upsert_mcp_connection', 'remove_mcp_connection', 'control_mcp_connection']);
+  }
+  renderVaultNotice();
   renderList();
   c.body.appendChild(bannerWrap);
   c.body.appendChild(toolbar);
@@ -415,6 +435,7 @@ function openMcpEditor(existing, c) {
         enabled: enabledNow,
       };
       if (timeout !== undefined) payload.timeout_secs = timeout;
+      if ((payload.api_key || payload.auth !== 'none') && ((state.vault && state.vault !== 'unlocked') || state.vaultError)) { m.setMsg('密钥库已锁定 / 失效：请先显式重新加载或解锁，再保存连接密钥', true); return; }
       try {
         await m.mutate('upsert_mcp_connection', payload);
       } catch (e) { m.setMsg(e.message, true); return; }

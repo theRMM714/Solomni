@@ -112,6 +112,8 @@ struct PlainEntry {
 struct VaultState {
     key: Option<Key>,
     envelope: Option<Envelope>,
+    /// 目的：内存信封对应的磁盘内容摘要；写前核对，避免覆盖外部变化。
+    fingerprint: Option<String>,
 }
 
 /// 目的：加密 vault 的 `SecretStore` 实现。
@@ -130,13 +132,52 @@ impl VaultStore {
             state: Mutex::new(VaultState {
                 key: None,
                 envelope: None,
+                fingerprint: None,
             }),
         }
     }
 
+    fn raw_text(&self) -> Result<Option<String>, VaultError> {
+        self.home.read(Doc::Secrets).map_err(VaultError::Io)
+    }
+
+    fn fingerprint_of(text: &Option<String>) -> Option<String> {
+        text.as_deref()
+            .map(|s| crate::kernel::api::hash::content_hash(s.as_bytes()))
+    }
+
+    fn ensure_fresh(&self, state: &VaultState, raw: &Option<String>) -> Result<(), VaultError> {
+        let now = Self::fingerprint_of(raw);
+        if state.fingerprint.is_some() && state.fingerprint != now {
+            return Err(VaultError::Stale);
+        }
+        Ok(())
+    }
+
+    /// 目的：读已有信封并解密；文件不存在 = Missing（显式重载不隐式创建）。
+    fn load_existing(&self) -> Result<(Envelope, Key, VaultEntries, Option<String>), VaultError> {
+        if self
+            .home
+            .read(Doc::SecretsLegacy)
+            .map_err(VaultError::Io)?
+            .is_some()
+        {
+            return Err(VaultError::LegacyPlaintext);
+        }
+        let raw = self.home.read(Doc::Secrets).map_err(VaultError::Io)?;
+        let Some(text) = raw.as_deref() else {
+            return Err(VaultError::Missing);
+        };
+        let envelope = parse_envelope(text)?;
+        let kek = self.source.load()?.ok_or(VaultError::Locked)?;
+        let wrap = envelope.keyring.as_ref().ok_or(VaultError::Locked)?;
+        let dek = unwrap_key(&kek, AAD_KEYRING, wrap)?;
+        let entries = open_payload(&dek, &envelope.payload)?;
+        Ok((envelope, dek, entries, Self::fingerprint_of(&raw)))
+    }
+
     /// 目的：读信封；没有文件时初始化 DEK + keyring 包裹并写空 vault。
-    fn load_envelope(&self) -> Result<(Envelope, Key, VaultEntries), VaultError> {
-        // 旧明文文件还在 = 拒绝；不能因为新文件名不同就静默忽略旧密钥。
+    fn load_envelope(&self) -> Result<(Envelope, Key, VaultEntries, Option<String>), VaultError> {
         if self
             .home
             .read(Doc::SecretsLegacy)
@@ -148,18 +189,19 @@ impl VaultStore {
         match self.home.read(Doc::Secrets).map_err(VaultError::Io)? {
             None => self.initialize(),
             Some(text) => {
+                let raw = Some(text.clone());
                 let envelope = parse_envelope(&text)?;
                 let kek = self.source.load()?.ok_or(VaultError::Locked)?;
                 let wrap = envelope.keyring.as_ref().ok_or(VaultError::Locked)?;
                 let dek = unwrap_key(&kek, AAD_KEYRING, wrap)?;
                 let entries = open_payload(&dek, &envelope.payload)?;
-                Ok((envelope, dek, entries))
+                Ok((envelope, dek, entries, Self::fingerprint_of(&raw)))
             }
         }
     }
 
     /// 目的：首次初始化：生成 DEK，包进 keyring KEK，写空载荷。
-    fn initialize(&self) -> Result<(Envelope, Key, VaultEntries), VaultError> {
+    fn initialize(&self) -> Result<(Envelope, Key, VaultEntries, Option<String>), VaultError> {
         let kek = match self.source.load()? {
             Some(key) => key,
             None => {
@@ -176,34 +218,77 @@ impl VaultStore {
             passphrase: None,
             payload: seal_payload(&dek, &VaultEntries::new())?,
         };
-        self.write_envelope(&envelope)?;
-        Ok((envelope, dek, VaultEntries::new()))
+        let text = self.write_envelope(&envelope)?;
+        let fp = Self::fingerprint_of(&Some(text));
+        Ok((envelope, dek, VaultEntries::new(), fp))
     }
 
-    /// 目的：把信封写回登记处文档（Home 负责原子写与私密权限）。
-    fn write_envelope(&self, envelope: &Envelope) -> Result<(), VaultError> {
+    /// 目的：把信封写回登记处文档（Home 负责原子写与私密权限），返回写入文本供摘要绑定。
+    fn write_envelope(&self, envelope: &Envelope) -> Result<String, VaultError> {
         let text = serde_json::to_string_pretty(envelope).map_err(|_| VaultError::Corrupt)?;
-        self.home.write(Doc::Secrets, &text).map_err(VaultError::Io)
+        self.home
+            .write(Doc::Secrets, &text)
+            .map_err(VaultError::Io)?;
+        Ok(text)
     }
 }
 
 impl SecretStore for VaultStore {
+    fn fingerprint(&self) -> Result<Option<String>, VaultError> {
+        Ok(Self::fingerprint_of(&self.raw_text()?))
+    }
+
+    fn tracks_fingerprint(&self) -> bool {
+        true
+    }
+
+    fn invalidate(&self) {
+        let mut state = self.state.lock().expect("锁");
+        state.key = None;
+        state.envelope = None;
+        state.fingerprint = None;
+    }
+
     fn load(&self) -> Result<VaultEntries, VaultError> {
-        let (envelope, key, entries) = self.load_envelope()?;
+        let (envelope, key, entries, fingerprint) = self.load_envelope()?;
         let mut state = self.state.lock().expect("锁");
         state.key = Some(key);
         state.envelope = Some(envelope);
+        state.fingerprint = fingerprint;
+        Ok(entries)
+    }
+
+    fn reload(&self) -> Result<VaultEntries, VaultError> {
+        let (envelope, key, entries, fingerprint) = self.load_existing()?;
+        let mut state = self.state.lock().expect("锁");
+        state.key = Some(key);
+        state.envelope = Some(envelope);
+        state.fingerprint = fingerprint;
         Ok(entries)
     }
 
     fn save(&self, entries: &VaultEntries) -> Result<(), VaultError> {
+        let raw = self.raw_text()?;
         let mut state = self.state.lock().expect("锁");
-        let key = state.key.as_ref().ok_or(VaultError::Locked)?;
-        let payload = seal_payload(key, entries)?;
-        let envelope = state.envelope.as_mut().ok_or(VaultError::Locked)?;
+        if state.key.is_none() || state.envelope.is_none() {
+            return Err(VaultError::Stale);
+        }
+        if let Err(error) = self.ensure_fresh(&state, &raw) {
+            state.key = None;
+            state.envelope = None;
+            state.fingerprint = None;
+            return Err(error);
+        }
+        let payload = seal_payload(state.key.as_ref().expect("已判有 key"), entries)?;
+        let mut envelope = state.envelope.clone().ok_or(VaultError::Stale)?;
         envelope.payload = payload;
-        let text = serde_json::to_string_pretty(envelope).map_err(|_| VaultError::Corrupt)?;
-        self.home.write(Doc::Secrets, &text).map_err(VaultError::Io)
+        let text = serde_json::to_string_pretty(&envelope).map_err(|_| VaultError::Corrupt)?;
+        self.home
+            .write(Doc::Secrets, &text)
+            .map_err(VaultError::Io)?;
+        state.envelope = Some(envelope);
+        state.fingerprint = Self::fingerprint_of(&Some(text));
+        Ok(())
     }
 
     fn unlock(&self, passphrase: &str) -> Result<VaultEntries, VaultError> {
@@ -211,7 +296,8 @@ impl SecretStore for VaultStore {
             .home
             .read(Doc::Secrets)
             .map_err(VaultError::Io)?
-            .ok_or(VaultError::Corrupt)?;
+            .ok_or(VaultError::Missing)?;
+        let raw = Some(text.clone());
         let envelope = parse_envelope(&text)?;
         let wrap = envelope.passphrase.as_ref().ok_or(VaultError::Locked)?;
         let salt = decode_array::<SALT_LEN>(&wrap.salt)?;
@@ -234,6 +320,7 @@ impl SecretStore for VaultStore {
         let mut state = self.state.lock().expect("锁");
         state.key = Some(dek);
         state.envelope = Some(envelope);
+        state.fingerprint = Self::fingerprint_of(&raw);
         Ok(entries)
     }
 
@@ -277,16 +364,26 @@ impl SecretStore for VaultStore {
             }),
             payload: seal_payload(&dek, &VaultEntries::new())?,
         };
-        self.write_envelope(&envelope)?;
+        let text = self.write_envelope(&envelope)?;
         let mut state = self.state.lock().expect("锁");
         state.key = Some(dek);
         state.envelope = Some(envelope);
+        state.fingerprint = Self::fingerprint_of(&Some(text));
         Ok(VaultEntries::new())
     }
 
     fn set_recovery(&self, passphrase: &str) -> Result<(), VaultError> {
+        let raw = self.raw_text()?;
         let mut state = self.state.lock().expect("锁");
-        let key = state.key.as_ref().ok_or(VaultError::Locked)?;
+        if state.key.is_none() || state.envelope.is_none() {
+            return Err(VaultError::Stale);
+        }
+        if let Err(error) = self.ensure_fresh(&state, &raw) {
+            state.key = None;
+            state.envelope = None;
+            state.fingerprint = None;
+            return Err(error);
+        }
         let params = Argon2Params::default();
         let nonce = crate::kernel::api::crypto::random_nonce().map_err(|_| VaultError::Crypto)?;
         let salt: [u8; SALT_LEN] = nonce[..SALT_LEN]
@@ -294,8 +391,12 @@ impl SecretStore for VaultStore {
             .map_err(|_| VaultError::Crypto)?;
         let kek =
             argon2id(passphrase.as_bytes(), &salt, &params).map_err(|_| VaultError::Crypto)?;
-        let wrap = wrap_key(&kek, AAD_PASSPHRASE, key)?;
-        let envelope = state.envelope.as_mut().ok_or(VaultError::Locked)?;
+        let wrap = wrap_key(
+            &kek,
+            AAD_PASSPHRASE,
+            state.key.as_ref().expect("已判有 key"),
+        )?;
+        let mut envelope = state.envelope.clone().ok_or(VaultError::Stale)?;
         envelope.passphrase = Some(PassWrap {
             m_kib: params.m_kib,
             t: params.t,
@@ -304,16 +405,36 @@ impl SecretStore for VaultStore {
             nonce: wrap.nonce,
             ciphertext: wrap.ciphertext,
         });
-        let text = serde_json::to_string_pretty(envelope).map_err(|_| VaultError::Corrupt)?;
-        self.home.write(Doc::Secrets, &text).map_err(VaultError::Io)
+        let text = serde_json::to_string_pretty(&envelope).map_err(|_| VaultError::Corrupt)?;
+        self.home
+            .write(Doc::Secrets, &text)
+            .map_err(VaultError::Io)?;
+        state.envelope = Some(envelope);
+        state.fingerprint = Self::fingerprint_of(&Some(text));
+        Ok(())
     }
 
     fn clear_recovery(&self) -> Result<(), VaultError> {
+        let raw = self.raw_text()?;
         let mut state = self.state.lock().expect("锁");
-        let envelope = state.envelope.as_mut().ok_or(VaultError::Locked)?;
+        if state.envelope.is_none() {
+            return Err(VaultError::Stale);
+        }
+        if let Err(error) = self.ensure_fresh(&state, &raw) {
+            state.key = None;
+            state.envelope = None;
+            state.fingerprint = None;
+            return Err(error);
+        }
+        let mut envelope = state.envelope.clone().ok_or(VaultError::Stale)?;
         envelope.passphrase = None;
-        let text = serde_json::to_string_pretty(envelope).map_err(|_| VaultError::Corrupt)?;
-        self.home.write(Doc::Secrets, &text).map_err(VaultError::Io)
+        let text = serde_json::to_string_pretty(&envelope).map_err(|_| VaultError::Corrupt)?;
+        self.home
+            .write(Doc::Secrets, &text)
+            .map_err(VaultError::Io)?;
+        state.envelope = Some(envelope);
+        state.fingerprint = Self::fingerprint_of(&Some(text));
+        Ok(())
     }
 }
 

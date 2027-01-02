@@ -20,7 +20,7 @@ pub const OPT_KEEP_OLD: &str = "keep_old";
 pub const CARD_KIND: &str = "service_tools";
 
 /// 目的：全部常驻服务与核心级 MCP 连接的信任记录（模块服务键 = 模块 id → 服务名；连接键 = 连接 id）。
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ServiceTrust {
     #[serde(default)]
     services: BTreeMap<String, BTreeMap<String, ServiceApproval>>,
@@ -29,7 +29,7 @@ pub struct ServiceTrust {
 }
 
 /// 目的：一个服务的信任记录：已批准基线（操作名 → 完整定义 + 摘要）与已拒绝的候选摘要。
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ServiceApproval {
     /// 目的：用户是否已经显式确认过一份基线（包括确认一份空清单）；只有拒绝记录时仍为 false。
     #[serde(default)]
