@@ -228,6 +228,23 @@ pub(crate) fn test_modules_store_with_trust(
     )
 }
 
+/// 目的：测试可缩短对账节拍的模块入站面（来源戳 / 外部状态最终收敛用例）。
+pub(crate) fn test_modules_with_timing(
+    source: Arc<dyn ModuleSource + Send + Sync>,
+    timing: crate::units::business::catalog::modules::service::ModulesTiming,
+) -> Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync> {
+    Arc::new(
+        crate::units::business::catalog::modules::service::ModulesService::with_timing(
+            source,
+            Arc::new(InMemoryModuleState::new()),
+            Arc::new(InMemoryModuleTrust::new()),
+            Arc::new(crate::units::business::catalog::modules::detail::FsConfigStore),
+            timing,
+        )
+        .expect("装模块"),
+    )
+}
+
 /// 目的：登记一个 agent（测试装配用）：**校验用的模块清单由调用方取一份**交给登记处——清单归 modules，登记处只认事实（见 rules/architecture/boundaries.md 的「三分法」）。
 pub(crate) fn agent_upsert(
     core: &mut Core,

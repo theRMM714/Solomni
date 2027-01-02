@@ -89,7 +89,8 @@ fn defaults_and_overrides_merge_and_only_differences_are_stored() {
     let mut patch = BTreeMap::new();
     patch.insert("provider".to_string(), json!("brave"));
     patch.insert("retries".to_string(), json!(5));
-    mods.save_config("demo", &patch).expect("保存");
+    mods.save_config(mods.version(), "demo", &patch)
+        .expect("保存");
 
     let text = std::fs::read_to_string(dir.join("config.json")).expect("落盘");
     let file: Value = serde_json::from_str(&text).expect("JSON");
@@ -116,7 +117,7 @@ fn rejects_unknown_secret_and_invalid_values() {
     let mut unknown = BTreeMap::new();
     unknown.insert("nope".to_string(), json!("x"));
     assert!(
-        mods.save_config("demo", &unknown)
+        mods.save_config(mods.version(), "demo", &unknown)
             .unwrap_err()
             .contains("没有声明字段")
     );
@@ -124,7 +125,7 @@ fn rejects_unknown_secret_and_invalid_values() {
     let mut secret = BTreeMap::new();
     secret.insert("token".to_string(), json!("s3cret"));
     assert!(
-        mods.save_config("demo", &secret)
+        mods.save_config(mods.version(), "demo", &secret)
             .unwrap_err()
             .contains("秘密字段")
     );
@@ -132,7 +133,7 @@ fn rejects_unknown_secret_and_invalid_values() {
     let mut bad_enum = BTreeMap::new();
     bad_enum.insert("provider".to_string(), json!("google"));
     assert!(
-        mods.save_config("demo", &bad_enum)
+        mods.save_config(mods.version(), "demo", &bad_enum)
             .unwrap_err()
             .contains("枚举")
     );
@@ -140,14 +141,16 @@ fn rejects_unknown_secret_and_invalid_values() {
     let mut bad_range = BTreeMap::new();
     bad_range.insert("retries".to_string(), json!(9));
     assert!(
-        mods.save_config("demo", &bad_range)
+        mods.save_config(mods.version(), "demo", &bad_range)
             .unwrap_err()
             .contains("上界")
     );
 
     let mut bad_url = BTreeMap::new();
     bad_url.insert("base_url".to_string(), json!("ftp://x"));
-    let err = mods.save_config("demo", &bad_url).unwrap_err();
+    let err = mods
+        .save_config(mods.version(), "demo", &bad_url)
+        .unwrap_err();
     assert!(err.contains("http"), "{}", err);
 }
 
@@ -156,9 +159,10 @@ fn reset_removes_the_file_and_returns_defaults() {
     let (mods, dir) = demo("reset");
     let mut patch = BTreeMap::new();
     patch.insert("provider".to_string(), json!("brave"));
-    mods.save_config("demo", &patch).expect("保存");
+    mods.save_config(mods.version(), "demo", &patch)
+        .expect("保存");
     assert!(dir.join("config.json").is_file());
-    mods.reset_config("demo").expect("重置");
+    mods.reset_config(mods.version(), "demo").expect("重置");
     assert!(!dir.join("config.json").exists());
     assert_eq!(
         mods.config_values("demo").expect("缺省值").get("provider"),
@@ -205,7 +209,8 @@ fn empty_optional_values_clear_overrides_and_fall_back() {
     let (mods, dir) = demo("empty");
     let mut set = BTreeMap::new();
     set.insert("endpoint".to_string(), json!("https://search.example/v1"));
-    mods.save_config("demo", &set).expect("先写入覆盖");
+    mods.save_config(mods.version(), "demo", &set)
+        .expect("先写入覆盖");
     let file: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("config.json")).expect("落盘"))
             .expect("JSON");
@@ -217,7 +222,8 @@ fn empty_optional_values_clear_overrides_and_fall_back() {
     // 空串 = 清除覆盖；没有缺省就回到未设置。
     let mut clear = BTreeMap::new();
     clear.insert("endpoint".to_string(), json!("  "));
-    mods.save_config("demo", &clear).expect("空值可保存");
+    mods.save_config(mods.version(), "demo", &clear)
+        .expect("空值可保存");
     assert_eq!(
         mods.config_values("demo").expect("合并").get("endpoint"),
         None
@@ -228,10 +234,12 @@ fn empty_optional_values_clear_overrides_and_fall_back() {
     // 有缺省：清掉覆盖后回落缺省，而不是存一个空串。
     let mut set_base = BTreeMap::new();
     set_base.insert("base_url".to_string(), json!("https://mirror.example"));
-    mods.save_config("demo", &set_base).expect("写入地址覆盖");
+    mods.save_config(mods.version(), "demo", &set_base)
+        .expect("写入地址覆盖");
     let mut clear_base = BTreeMap::new();
     clear_base.insert("base_url".to_string(), json!(""));
-    mods.save_config("demo", &clear_base).expect("空地址可保存");
+    mods.save_config(mods.version(), "demo", &clear_base)
+        .expect("空地址可保存");
     assert_eq!(
         mods.config_values("demo").expect("合并").get("base_url"),
         Some(&json!("https://api.deepseek.com"))
@@ -241,7 +249,7 @@ fn empty_optional_values_clear_overrides_and_fall_back() {
     let mut unknown = BTreeMap::new();
     unknown.insert("nope".to_string(), json!(""));
     assert!(
-        mods.save_config("demo", &unknown)
+        mods.save_config(mods.version(), "demo", &unknown)
             .unwrap_err()
             .contains("没有声明字段")
     );

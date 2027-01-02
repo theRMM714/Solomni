@@ -54,6 +54,10 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        min: 0
+        desc: enable / disable 必填：调用方读取模块快照时的版本；不一致时拒绝并要求刷新重试
       module:
         type: string
         required: true

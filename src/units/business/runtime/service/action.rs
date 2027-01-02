@@ -306,7 +306,13 @@ impl Handle {
                     .get("enabled")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
-                self.modules.set_module_enabled(&id, on)?;
+                let expected = args
+                    .get("expected_version")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| {
+                        "缺少 expected_version：请先读取模块当前版本后重试".to_string()
+                    })?;
+                self.modules.set_module_enabled(expected, &id, on)?;
                 // 模块下线 → 它的常驻服务全部停掉（服务不能再跑在一个已下线的模块上）。
                 if !on {
                     let roster = self.modules.roster();
@@ -319,11 +325,23 @@ impl Handle {
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "trust_module" => {
-                self.modules.trust_module(&s("module"))?;
+                let expected = args
+                    .get("expected_version")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| {
+                        "缺少 expected_version：请先读取模块当前版本后重试".to_string()
+                    })?;
+                self.modules.trust_module(expected, &s("module"))?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "untrust_module" => {
                 let id = s("module");
+                let expected = args
+                    .get("expected_version")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| {
+                        "缺少 expected_version：请先读取模块当前版本后重试".to_string()
+                    })?;
                 // 先收集它的常驻服务：撤销之后清单里就看不到这个模块了。
                 let roster = self.modules.roster();
                 let services: Vec<String> = roster
@@ -332,7 +350,7 @@ impl Handle {
                     .find(|m| m.manifest.id == id)
                     .map(|m| m.manifest.services.keys().cloned().collect())
                     .unwrap_or_default();
-                self.modules.untrust_module(&id)?;
+                self.modules.untrust_module(expected, &id)?;
                 for name in services {
                     let _ = self.residents.stop(&id, &name);
                 }
@@ -741,7 +759,13 @@ impl Handle {
                         }
                     }
                 }
-                self.modules.save_config(&module, &values)?;
+                let expected = args
+                    .get("expected_version")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| {
+                        "缺少 expected_version：请先读取模块当前版本后重试".to_string()
+                    })?;
+                self.modules.save_config(expected, &module, &values)?;
                 let owner = SecretOwner::Module(module.clone());
                 for name in clears {
                     self.secrets.clear(&owner, &name)?;
@@ -757,6 +781,12 @@ impl Handle {
             }
             "reset_module_config" => {
                 let module = s("module");
+                let expected = args
+                    .get("expected_version")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| {
+                        "缺少 expected_version：请先读取模块当前版本后重试".to_string()
+                    })?;
                 let roster = self.modules.roster();
                 let m = roster
                     .modules
@@ -767,7 +797,7 @@ impl Handle {
                     return Err(format!("模块 {} 没有声明配置", module));
                 };
                 let names: Vec<String> = decl.secret_fields().map(|f| f.key.clone()).collect();
-                self.modules.reset_config(&module)?;
+                self.modules.reset_config(expected, &module)?;
                 let owner = SecretOwner::Module(module.clone());
                 for name in names {
                     self.secrets.clear(&owner, &name)?;

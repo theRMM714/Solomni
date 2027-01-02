@@ -26,4 +26,8 @@ impl Home for HomeService {
     fn write(&self, doc: Doc, text: &str) -> Result<(), String> {
         self.files.write(doc.file_name(), text, doc.is_private())
     }
+
+    fn watch_root(&self) -> Option<std::path::PathBuf> {
+        self.files.watch_root()
+    }
 }

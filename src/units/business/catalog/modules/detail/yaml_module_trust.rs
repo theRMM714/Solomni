@@ -32,4 +32,8 @@ impl ModuleTrustStore for YamlModuleTrust {
         let text = crate::units::business::catalog::modules::domain::trust::encode(state)?;
         self.home.write(Doc::ModuleTrust, &text)
     }
+
+    fn watch_roots(&self) -> Vec<std::path::PathBuf> {
+        self.home.watch_root().into_iter().collect()
+    }
 }

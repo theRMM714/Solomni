@@ -33,4 +33,8 @@ impl ModuleStateStore for YamlModuleState {
         let text = yaml_serde::to_string(state).map_err(|e| e.to_string())?;
         self.home.write(Doc::Modules, &text)
     }
+
+    fn watch_roots(&self) -> Vec<std::path::PathBuf> {
+        self.home.watch_root().into_iter().collect()
+    }
 }
