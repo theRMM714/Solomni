@@ -29,6 +29,16 @@ impl InMemoryWorkspace {
             .insert(seed_key(name, area, rel), Vec::new());
     }
 
+    /// 目的：本替身被 snapshot() 调用的次数。
+    pub(crate) fn snapshot_calls(&self) -> usize {
+        self.snapshots.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 目的：清零 snapshot() 调用计数（每请求计数断言前）。
+    pub(crate) fn reset_snapshot_calls(&self) {
+        self.snapshots.store(0, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// 目的：在共享区放一份**有正文**的文件（约定文档注入要断言正文与整份指纹）。
     pub(crate) fn seed_text(&self, name: &str, rel: &str, text: &str) {
         self.files
@@ -117,6 +127,8 @@ impl WorkspaceStore for InMemoryWorkspace {
     fn snapshot(
         &self,
     ) -> Result<Arc<crate::units::business::workspace::api::WorkspaceSnapshot>, String> {
+        self.snapshots
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }

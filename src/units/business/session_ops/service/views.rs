@@ -196,6 +196,12 @@ impl SessionOpsService {
             .chain(running)
             .filter(|(sid, _)| only.is_none_or(|want| want == sid))
             .collect();
+        // 每请求只取一次工作区共享快照：会话只按 id 查已解析表，避免每会话重复 root_missing stat 整个工作区集合。
+        let workspace_snapshot = if listed.is_empty() {
+            None
+        } else {
+            self.workspace.snapshot().ok()
+        };
         // 思考视图按**工作根**算一次、整棵子树复用（同一条工作里所有会话共享一个档位）。
         let mut thinking_cache: BTreeMap<String, ThinkingView> = BTreeMap::new();
         listed
@@ -289,8 +295,10 @@ impl SessionOpsService {
                     .map(|m| m.workspace.id.clone())
                     .or_else(|| entry.and_then(|h| h.workspace.clone()))
                     .unwrap_or_default();
-                // 工作区的名字 / 外部根都来自**工作区记录**（一次取全，条目里不重复问）。
-                let top = self.workspace.top(&workspace_id).ok();
+                // 工作区的名字 / 外部根都来自**本请求同一份工作区快照**（按 id 查表，不再每会话重取）。
+                let top = workspace_snapshot
+                    .as_ref()
+                    .and_then(|snap| snap.read(&workspace_id).ok());
                 let workspace_name = top
                     .as_ref()
                     .map(|t| t.name.clone())

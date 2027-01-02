@@ -109,4 +109,6 @@ pub(crate) struct InMemoryWorkspace {
     pub(crate) fail: Option<String>,
     /// 目的：工作区读模型版本：内存写路径成功后提升，供快照与领域同步用例观察。
     pub(crate) version: std::sync::atomic::AtomicU64,
+    /// 目的：snapshot() 被调用次数（证明每请求工作区快照次数不随会话数放大）。
+    pub(crate) snapshots: std::sync::atomic::AtomicUsize,
 }

@@ -67,7 +67,7 @@ impl WorkspaceModel {
                 retry_interval: timing.retry_interval,
             },
             move |path| relevant_event(&filter_root, path),
-            move || {
+            move |_hint| {
                 epoch.fetch_add(1, Ordering::AcqRel);
             },
         );

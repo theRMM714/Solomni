@@ -74,10 +74,30 @@ fn hints_counter() -> Arc<AtomicUsize> {
     Arc::new(AtomicUsize::new(0))
 }
 
-fn counter_hint(counter: &Arc<AtomicUsize>) -> Arc<dyn Fn() + Send + Sync> {
+fn counter_hint(counter: &Arc<AtomicUsize>) -> Arc<dyn Fn(&WatchHint) + Send + Sync> {
     let inner = Arc::clone(counter);
-    Arc::new(move || {
+    Arc::new(move |_hint| {
         inner.fetch_add(1, Ordering::SeqCst);
+    })
+}
+
+fn recording_hint(records: &Arc<Mutex<Vec<WatchHint>>>) -> Arc<dyn Fn(&WatchHint) + Send + Sync> {
+    let inner = Arc::clone(records);
+    Arc::new(move |hint| {
+        inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(hint.clone());
+    })
+}
+
+fn wait_hint<F: Fn(&WatchHint) -> bool>(records: &Arc<Mutex<Vec<WatchHint>>>, cond: F) -> bool {
+    wait_until(Duration::from_secs(2), || {
+        records
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(&cond)
     })
 }
 
@@ -287,7 +307,7 @@ fn native_watch_emits_hint_after_a_real_write() {
         },
         {
             let counter = Arc::clone(&hints);
-            move || {
+            move |_hint| {
                 counter.fetch_add(1, Ordering::SeqCst);
             }
         },
@@ -305,4 +325,163 @@ fn native_watch_emits_hint_after_a_real_write() {
     );
     watch.cancel();
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn coalesces_accepted_paths_and_structurally_full_events() {
+    let options = WatchOptions {
+        recursive: true,
+        debounce: Duration::from_millis(20),
+        max_debounce: Duration::from_millis(80),
+        healthy_interval: Duration::from_secs(5),
+        degraded_interval: Duration::from_millis(20),
+        retry_interval: Duration::from_millis(30),
+    };
+    let (backend, sink, _attempts) = FakeBackend::new(0);
+    let records: Arc<Mutex<Vec<WatchHint>>> = Arc::new(Mutex::new(Vec::new()));
+    let root = PathBuf::from("/tmp/solomni-path-watch");
+    let watch = spawn_watch_filtered(
+        root.clone(),
+        options.clone(),
+        Some(Arc::new(|p: &Path| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n != "unrelated.txt")
+        })),
+        recording_hint(&records),
+        backend,
+    );
+    assert!(
+        wait_hint(&records, |h| h.full) && wait_until(Duration::from_secs(2), || sink_ready(&sink)),
+        "订阅建立后先发全量提示"
+    );
+    records.lock().expect("锁").clear();
+    send(
+        &sink,
+        Signal::Event(
+            Event::new(notify::EventKind::Modify(notify::event::ModifyKind::Data(
+                notify::event::DataChange::Any,
+            )))
+            .add_path(root.join("a").join("meta.yaml")),
+        ),
+    );
+    send(
+        &sink,
+        Signal::Event(
+            Event::new(notify::EventKind::Modify(notify::event::ModifyKind::Data(
+                notify::event::DataChange::Any,
+            )))
+            .add_path(root.join("a").join("transcript.jsonl")),
+        ),
+    );
+    send(
+        &sink,
+        Signal::Event(
+            Event::new(notify::EventKind::Modify(notify::event::ModifyKind::Data(
+                notify::event::DataChange::Any,
+            )))
+            .add_path(root.join("a").join("meta.yaml")),
+        ),
+    );
+    assert!(
+        wait_hint(&records, |h| {
+            !h.full
+                && h.paths
+                    == vec![
+                        root.join("a").join("meta.yaml"),
+                        root.join("a").join("transcript.jsonl"),
+                    ]
+        }),
+        "路径提示防抖合并、去重并稳定排序"
+    );
+    records.lock().expect("锁").clear();
+    send(
+        &sink,
+        Signal::Event(
+            Event::new(notify::EventKind::Create(notify::event::CreateKind::Folder))
+                .add_path(root.join("new-session")),
+        ),
+    );
+    assert!(
+        wait_hint(&records, |h| h.full),
+        "通过过滤的结构目录变化必须发全量信号"
+    );
+    records.lock().expect("锁").clear();
+    send(
+        &sink,
+        Signal::Event(Event::new(notify::EventKind::Modify(
+            notify::event::ModifyKind::Data(notify::event::DataChange::Any),
+        ))),
+    );
+    assert!(wait_hint(&records, |h| h.full), "无路径事件必须发全量信号");
+    records.lock().expect("锁").clear();
+    send(
+        &sink,
+        Signal::Event(
+            Event::new(notify::EventKind::Modify(notify::event::ModifyKind::Data(
+                notify::event::DataChange::Any,
+            )))
+            .add_path(root.join("unrelated.txt")),
+        ),
+    );
+    thread::sleep(Duration::from_millis(70));
+    assert!(
+        records.lock().expect("锁").is_empty(),
+        "被过滤路径不进入合并提示"
+    );
+    records.lock().expect("锁").clear();
+    send(
+        &sink,
+        Signal::Event(Event::new(notify::EventKind::Any).set_flag(notify::event::Flag::Rescan)),
+    );
+    assert!(
+        wait_hint(&records, |h| h.full)
+            && wait_until(Duration::from_secs(2), || watch.is_degraded()),
+        "溢出 / rescan 立即发全量信号并降级"
+    );
+    records.lock().expect("锁").clear();
+    send(&sink, Signal::Error);
+    assert!(
+        wait_hint(&records, |h| h.full)
+            && wait_until(Duration::from_secs(2), || watch.is_degraded()),
+        "后端错误立即发全量信号并降级"
+    );
+    watch.cancel();
+    let count = records.lock().expect("锁").len();
+    thread::sleep(Duration::from_millis(80));
+    assert_eq!(
+        records.lock().expect("锁").len(),
+        count,
+        "取消后不再发出提示"
+    );
+}
+
+#[test]
+fn periodic_ticks_emit_full_hints() {
+    let options = WatchOptions {
+        recursive: false,
+        debounce: Duration::from_millis(5),
+        max_debounce: Duration::from_millis(20),
+        healthy_interval: Duration::from_millis(25),
+        degraded_interval: Duration::from_millis(10),
+        retry_interval: Duration::from_millis(20),
+    };
+    let (backend, sink, _attempts) = FakeBackend::new(0);
+    let records: Arc<Mutex<Vec<WatchHint>>> = Arc::new(Mutex::new(Vec::new()));
+    let watch = spawn_watch(
+        PathBuf::from("/tmp/solomni-periodic-watch"),
+        options,
+        recording_hint(&records),
+        backend,
+    );
+    assert!(
+        wait_hint(&records, |h| h.full) && wait_until(Duration::from_secs(2), || sink_ready(&sink)),
+        "建立订阅后全量提示"
+    );
+    records.lock().expect("锁").clear();
+    assert!(
+        wait_hint(&records, |h| h.full),
+        "健康周期节拍也必须发全量提示"
+    );
+    watch.cancel();
 }

@@ -4,7 +4,9 @@
 //! 联动：`FsHistory` / `HistoryStore` 与 `kernel::api::watch`；短时序由 `detail.rs` 的 `fast_history_timing` 提供。
 
 use super::*;
-use crate::units::business::conversation::session::detail::fs_history::{FsHistory, HistoryTiming};
+use crate::units::business::conversation::session::detail::fs_history::{
+    FsHistory, HistoryIo, HistoryTiming, fs_history_io,
+};
 use crate::units::business::conversation::session::ports::HistoryStore;
 use crate::units::business::session_model::api::{RunState, ServiceSpec};
 use crate::units::business::transcript::api::Content;
@@ -568,4 +570,414 @@ fn degraded_watcher_falls_back_to_periodic_reconciliation() {
         "降级周期对账最终吸收删除"
     );
     let _ = std::fs::remove_dir_all(&base);
+}
+
+// ---------- D1：路径感知局部更新与可计数加载证明 ----------
+struct CountingHistoryIo {
+    inner: Arc<dyn HistoryIo>,
+    meta: std::sync::Mutex<std::collections::BTreeMap<String, usize>>,
+    transcript: std::sync::Mutex<std::collections::BTreeMap<String, usize>>,
+}
+
+impl CountingHistoryIo {
+    fn new() -> Arc<CountingHistoryIo> {
+        Arc::new(CountingHistoryIo {
+            inner: fs_history_io(),
+            meta: std::sync::Mutex::new(std::collections::BTreeMap::new()),
+            transcript: std::sync::Mutex::new(std::collections::BTreeMap::new()),
+        })
+    }
+    fn bump(
+        map: &std::sync::Mutex<std::collections::BTreeMap<String, usize>>,
+        dir: &std::path::Path,
+    ) {
+        let name = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        *map.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(name)
+            .or_insert(0) += 1;
+    }
+    fn reset(&self) {
+        self.meta.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.transcript
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+    fn meta_reads(&self, name: &str) -> usize {
+        self.meta
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(name)
+            .copied()
+            .unwrap_or(0)
+    }
+    fn transcript_reads(&self, name: &str) -> usize {
+        self.transcript
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(name)
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+impl HistoryIo for CountingHistoryIo {
+    fn read_meta(&self, dir: &std::path::Path) -> std::io::Result<Vec<u8>> {
+        Self::bump(&self.meta, dir);
+        self.inner.read_meta(dir)
+    }
+    fn transcript_status(&self, dir: &std::path::Path) -> (bool, String, u64) {
+        Self::bump(&self.transcript, dir);
+        self.inner.transcript_status(dir)
+    }
+}
+
+fn seed_three_sessions(root: &std::path::Path) {
+    let setup = FsHistory::with_timing(root.to_path_buf(), fast_history_timing());
+    for name in ["s1", "s2", "s3"] {
+        setup.create(&meta(name)).expect("建会话");
+        setup
+            .append(
+                name,
+                &Content::of_events(&[serde_json::json!({"type": "say", "text": "hi"})]),
+            )
+            .expect("写非结束流水");
+    }
+}
+
+fn counted_history(
+    root: &std::path::Path,
+    mut timing: HistoryTiming,
+) -> (FsHistory, Arc<CountingHistoryIo>) {
+    timing.healthy_interval = Duration::from_secs(60);
+    timing.degraded_interval = Duration::from_secs(60);
+    let io = CountingHistoryIo::new();
+    let h = FsHistory::with_timing_and_io(root.to_path_buf(), timing, io.clone());
+    // 等原生订阅建立并吸收启动时的全量提示，避免把启动对账算进后续局部更新计数。
+    std::thread::sleep(Duration::from_millis(100));
+    h.snapshot().expect("初始快照");
+    std::thread::sleep(Duration::from_millis(30));
+    h.snapshot().expect("吸收启动提示");
+    io.reset();
+    (h, io)
+}
+
+/// 目的：单个会话 meta 外部变化只重读并解析该会话，其他会话不读 meta/转录。
+#[test]
+fn incremental_meta_reload_only_touches_the_changed_session() {
+    let root = scratch("fs-history-local-meta");
+    seed_three_sessions(&root);
+    let (h, io) = counted_history(&root, long_interval_timing());
+    let mut changed = meta("s2");
+    changed.ts = 321;
+    changed.task = Some("external-meta".to_string());
+    std::fs::write(
+        root.join("s2").join("meta.yaml"),
+        yaml_serde::to_string(&changed).expect("序列化"),
+    )
+    .expect("外部改 meta");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| s.records.get("s2").is_some_and(|r| r.view.ts == 321))
+                .unwrap_or(false)
+        }),
+        "外部 meta 变化收敛"
+    );
+    assert!(io.meta_reads("s2") >= 1, "目标会话必须重读 meta");
+    assert_eq!(io.meta_reads("s1"), 0, "未变会话不得重读 meta");
+    assert_eq!(io.meta_reads("s3"), 0, "未变会话不得重读 meta");
+    assert_eq!(io.transcript_reads("s1"), 0);
+    assert_eq!(io.transcript_reads("s2"), 0, "仅 meta 提示不读目标转录");
+    assert_eq!(io.transcript_reads("s3"), 0);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：单个会话 transcript 追加只读该会话尾部更新 done，其他会话不重读且不解析 meta。
+#[test]
+fn incremental_transcript_reload_only_reads_changed_session_tail() {
+    let root = scratch("fs-history-local-transcript");
+    seed_three_sessions(&root);
+    let (h, io) = counted_history(&root, long_interval_timing());
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("s2").join("transcript.jsonl"))
+        .expect("打开转录");
+    std::io::Write::write_all(&mut file, b"{\"type\":\"ended\"}\n").expect("追加 ended");
+    drop(file);
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| s.list.iter().any(|v| v.name == "s2" && v.done))
+                .unwrap_or(false)
+        }),
+        "转录尾部更新收敛"
+    );
+    assert!(io.transcript_reads("s2") >= 1, "目标会话只读尾部状态");
+    assert_eq!(io.transcript_reads("s1"), 0, "未变会话不得重读转录");
+    assert_eq!(io.transcript_reads("s3"), 0, "未变会话不得重读转录");
+    assert_eq!(io.meta_reads("s1"), 0, "transcript 提示不重读其他 meta");
+    assert_eq!(io.meta_reads("s2"), 0, "transcript 提示不重读目标 meta");
+    assert_eq!(io.meta_reads("s3"), 0);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：结构目录新增走全量兜底，未变会话与新增会话一起被重新扫入。
+#[test]
+fn structural_directory_addition_still_rebuilds_all_sessions() {
+    let root = scratch("fs-history-structural-full");
+    seed_three_sessions(&root);
+    let (h, io) = counted_history(&root, long_interval_timing());
+    write_meta(&root.join("s4"), &meta("s4"));
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| s.list.iter().any(|v| v.name == "s4"))
+                .unwrap_or(false)
+        }),
+        "新增目录最终可见"
+    );
+    for name in ["s1", "s2", "s3", "s4"] {
+        assert!(
+            io.meta_reads(name) >= 1,
+            "结构变化走全量兜底必须重扫 {}",
+            name
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：路径提示缺失时周期对账仍全量重扫全部会话并收敛。
+#[test]
+fn periodic_reconcile_reads_all_sessions_without_hints() {
+    let root = scratch("fs-history-periodic-full");
+    seed_three_sessions(&root);
+    let mut timing = fast_history_timing();
+    timing.healthy_interval = Duration::from_millis(80);
+    timing.degraded_interval = Duration::from_secs(60);
+    let io = CountingHistoryIo::new();
+    let h = FsHistory::with_timing_and_io(root.clone(), timing, io.clone());
+    std::thread::sleep(Duration::from_millis(100));
+    h.snapshot().expect("初始快照");
+    std::thread::sleep(Duration::from_millis(20));
+    h.snapshot().expect("吸收启动提示");
+    io.reset();
+    std::thread::sleep(Duration::from_millis(120));
+    let _ = h.snapshot().expect("周期对账");
+    for name in ["s1", "s2", "s3"] {
+        assert!(io.meta_reads(name) >= 1, "周期对账必须全量重扫 {}", name);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：坏 meta 稳定窗口内仍只局部处理该会话；其他会话不重读，稳定后只报一条损坏。
+#[test]
+fn bad_meta_stable_window_stays_local_and_reports_once() {
+    let root = scratch("fs-history-local-bad-meta");
+    seed_three_sessions(&root);
+    let mut timing = long_interval_timing();
+    timing.stable_window = Duration::from_millis(100);
+    let (h, io) = counted_history(&root, timing);
+    let meta_path = root.join("s2").join("meta.yaml");
+    std::fs::write(&meta_path, "spec: [不是字符串").expect("写坏 meta");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| s.damaged.iter().any(|d| d.name == "s2"))
+                .unwrap_or(false)
+        }),
+        "坏 meta 稳定后进入损坏列表"
+    );
+    assert!(io.meta_reads("s2") >= 2, "稳定窗口到期重读目标 meta");
+    assert_eq!(io.meta_reads("s1"), 0, "坏 meta 局部路径不重读其他会话");
+    assert_eq!(io.meta_reads("s3"), 0, "坏 meta 局部路径不重读其他会话");
+    assert_eq!(io.transcript_reads("s1"), 0);
+    assert_eq!(io.transcript_reads("s3"), 0);
+    let version = h.snapshot().expect("快照").version;
+    for _ in 0..4 {
+        let snap = h.snapshot().expect("重复查询");
+        assert_eq!(snap.damaged.len(), 1, "损坏只报一次");
+        assert_eq!(snap.version, version, "重复查询不推进版本");
+    }
+    assert_eq!(io.meta_reads("s1"), 0);
+    assert_eq!(io.meta_reads("s3"), 0);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+struct HistoryReadGate {
+    state: std::sync::Mutex<(bool, bool)>,
+    cv: std::sync::Condvar,
+}
+
+struct GatedHistoryIo {
+    inner: Arc<dyn HistoryIo>,
+    gate: Arc<HistoryReadGate>,
+    target: std::sync::Mutex<Option<String>>,
+}
+
+impl GatedHistoryIo {
+    fn new() -> Arc<GatedHistoryIo> {
+        Arc::new(GatedHistoryIo {
+            inner: fs_history_io(),
+            gate: Arc::new(HistoryReadGate {
+                state: std::sync::Mutex::new((false, false)),
+                cv: std::sync::Condvar::new(),
+            }),
+            target: std::sync::Mutex::new(None),
+        })
+    }
+    fn arm(&self, dir_name: &str) {
+        *self.target.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir_name.to_string());
+    }
+    fn wait_entered(&self) {
+        let mut s = self.gate.state.lock().unwrap_or_else(|e| e.into_inner());
+        while !s.0 {
+            s = self.gate.cv.wait(s).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+    fn release(&self) {
+        let mut s = self.gate.state.lock().unwrap_or_else(|e| e.into_inner());
+        s.1 = true;
+        self.gate.cv.notify_all();
+    }
+}
+
+impl HistoryIo for GatedHistoryIo {
+    fn read_meta(&self, dir: &std::path::Path) -> std::io::Result<Vec<u8>> {
+        let bytes = self.inner.read_meta(dir);
+        let name = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let hit = {
+            let mut target = self.target.lock().unwrap_or_else(|e| e.into_inner());
+            if target.as_deref() == Some(name.as_str()) {
+                target.take();
+                true
+            } else {
+                false
+            }
+        };
+        if hit {
+            let mut s = self.gate.state.lock().unwrap_or_else(|e| e.into_inner());
+            s.0 = true;
+            self.gate.cv.notify_all();
+            while !s.1 {
+                s = self.gate.cv.wait(s).unwrap_or_else(|e| e.into_inner());
+            }
+        }
+        bytes
+    }
+    fn transcript_status(&self, dir: &std::path::Path) -> (bool, String, u64) {
+        self.inner.transcript_status(dir)
+    }
+}
+
+/// 目的：构建期间到达的新 hint 不丢失：旧构建发布后下一次读取立即按新 hint 局部收敛。
+#[test]
+fn hint_during_build_is_not_lost() {
+    let root = scratch("fs-history-hint-during-build");
+    seed_three_sessions(&root);
+    let io = GatedHistoryIo::new();
+    let h = Arc::new(FsHistory::with_timing_and_io(
+        root.clone(),
+        long_interval_timing(),
+        io.clone(),
+    ));
+    std::thread::sleep(Duration::from_millis(100));
+    h.snapshot().expect("初始快照");
+    std::thread::sleep(Duration::from_millis(30));
+    h.snapshot().expect("吸收启动提示");
+
+    let mut first = meta("s1");
+    first.ts = 111;
+    std::fs::write(
+        root.join("s1").join("meta.yaml"),
+        yaml_serde::to_string(&first).expect("序列化"),
+    )
+    .expect("第一次外部改 meta");
+    std::thread::sleep(Duration::from_millis(30));
+    io.arm("s1");
+    let reader = Arc::clone(&h);
+    let join = std::thread::spawn(move || reader.snapshot().expect("构建快照"));
+    io.wait_entered();
+
+    let mut second = meta("s1");
+    second.ts = 222;
+    std::fs::write(
+        root.join("s1").join("meta.yaml"),
+        yaml_serde::to_string(&second).expect("序列化"),
+    )
+    .expect("构建期间再次外部改 meta");
+    std::thread::sleep(Duration::from_millis(35));
+    io.release();
+    let built = join.join().expect("线程");
+    assert!(
+        built.records.get("s1").is_some_and(|r| r.view.ts == 111),
+        "旧构建读取的是第一次内容"
+    );
+    let next = h.snapshot().expect("新 hint 应立刻收敛");
+    assert!(
+        next.records.get("s1").is_some_and(|r| r.view.ts == 222),
+        "构建期间到达的 hint 不得丢失"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：并发构建期间写路径 apply 已发布新版本；旧构建必须丢弃重试，不回退也不覆盖写后状态。
+#[test]
+fn write_apply_during_build_is_not_overwritten() {
+    let root = scratch("fs-history-write-during-build");
+    seed_three_sessions(&root);
+    let io = GatedHistoryIo::new();
+    let h = Arc::new(FsHistory::with_timing_and_io(
+        root.clone(),
+        long_interval_timing(),
+        io.clone(),
+    ));
+    std::thread::sleep(Duration::from_millis(100));
+    h.snapshot().expect("初始快照");
+    std::thread::sleep(Duration::from_millis(30));
+    h.snapshot().expect("吸收启动提示");
+    let before = h.snapshot().expect("构建前快照").version;
+
+    let mut changed = meta("s1");
+    changed.ts = 333;
+    std::fs::write(
+        root.join("s1").join("meta.yaml"),
+        yaml_serde::to_string(&changed).expect("序列化"),
+    )
+    .expect("外部改 meta");
+    std::thread::sleep(Duration::from_millis(30));
+    io.arm("s1");
+    let reader = Arc::clone(&h);
+    let join = std::thread::spawn(move || reader.snapshot().expect("并发构建"));
+    io.wait_entered();
+    h.append(
+        "s2",
+        &Content::of_events(&[serde_json::json!({"type": "ended"})]),
+    )
+    .expect("构建期间写路径提交");
+    io.release();
+    let after = join.join().expect("线程");
+    assert!(after.version > before, "旧构建不得回退写后版本");
+    assert!(
+        after.records.get("s2").is_some_and(|r| r.view.done),
+        "旧构建不得覆盖写路径发布的 done"
+    );
+    let current = h.snapshot().expect("最终快照");
+    assert!(current.version >= after.version);
+    assert!(
+        current.records.get("s1").is_some_and(|r| r.view.ts == 333),
+        "局部 meta 变化仍收敛"
+    );
+    assert!(
+        current.records.get("s2").is_some_and(|r| r.view.done),
+        "写后 done 保留"
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }

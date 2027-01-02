@@ -205,7 +205,7 @@ impl ModulesService {
                     retry_interval: self.timing.retry_interval,
                 },
                 move |path| relevant_path(role, &root_for_filter, path),
-                move || {
+                move |_hint| {
                     epoch.fetch_add(1, Ordering::AcqRel);
                 },
             );

@@ -1,17 +1,17 @@
-//! 目的：会话域的不可变读模型——按目录扫描一次同时产出有效记录与损坏条目，供 list / damaged / snapshot 共享。
-//! 管：`HistoryModel` 的版本化快照、并发未命中合并（singleflight）、变更提示标脏与周期对账、坏 meta 稳定窗口、写后增量更新/失效。
+//! 目的：会话域的不可变读模型——全量按目录扫描一次同时产出有效记录与损坏条目，或按路径明确的单会话 meta / transcript 局部重载，供 list / damaged / snapshot 共享。
+//! 管：`HistoryModel` 的版本化快照、并发未命中合并（singleflight）、路径感知变更提示（局部重载与全量兜底）与周期对账、坏 meta 稳定窗口、写后增量更新/失效、构建期间 hint 保留与写发布 generation 复核、可注入的只读 IO 面。
 //! 不管：文件写入与路径定位（在 `fs_history.rs` 与 `HistoryStore`）；权威动作读取（`meta()` / `load()` 直接读盘）；会话领域派生（在 `session_model`）。
 //! 联动：`fs_history.rs` 持有它；对外经 `HistoryStore::snapshot` / `list`（损坏条目在快照里）；变更提示来自 `kernel::api::watch`。
 
 use crate::kernel::api::hash::content_hash;
-use crate::kernel::api::watch::{Watch, WatchOptions};
+use crate::kernel::api::watch::{Watch, WatchHint, WatchOptions};
 use crate::units::business::session_model::api::{
     DamagedHistoryView, HistorySnapshot, HistoryView, SessionMeta, SessionRecord,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::{Component, Path, PathBuf};
+
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -64,12 +64,44 @@ pub(crate) enum WriteEffect {
     RemoveSubtree { dir: PathBuf },
 }
 
+/// 目的：历史目录读模型的最小只读 IO 面；生产接真实文件，测试可注入可计数加载。
+pub(crate) trait HistoryIo: Send + Sync {
+    /// 目的：读取单个会话目录的 meta.yaml 原始字节。
+    fn read_meta(&self, dir: &Path) -> std::io::Result<Vec<u8>>;
+    /// 目的：读取单个会话 transcript.jsonl 的有界尾部状态（done、尾指纹、长度）。
+    fn transcript_status(&self, dir: &Path) -> (bool, String, u64);
+}
+
+struct FsHistoryIo;
+
+impl HistoryIo for FsHistoryIo {
+    fn read_meta(&self, dir: &Path) -> std::io::Result<Vec<u8>> {
+        std::fs::read(dir.join("meta.yaml"))
+    }
+    fn transcript_status(&self, dir: &Path) -> (bool, String, u64) {
+        transcript_status(dir)
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn fs_history_io() -> Arc<dyn HistoryIo> {
+    Arc::new(FsHistoryIo)
+}
+
+#[derive(Default)]
+struct HintQueue {
+    epoch: u64,
+    full: bool,
+    paths: BTreeSet<PathBuf>,
+}
+
 pub(crate) struct HistoryModel {
     dir: PathBuf,
     timing: HistoryTiming,
+    io: Arc<dyn HistoryIo>,
     state: Mutex<ModelState>,
     wake: Condvar,
-    hint_epoch: Arc<AtomicU64>,
+    hints: Arc<Mutex<HintQueue>>,
     watch: Watch,
 }
 
@@ -122,8 +154,17 @@ struct Built {
 impl HistoryModel {
     /// 目的：为 `dir` 建读模型并启动变更提示订阅。
     pub(crate) fn new(dir: PathBuf, timing: HistoryTiming) -> HistoryModel {
-        let hint_epoch = Arc::new(AtomicU64::new(0));
-        let epoch = Arc::clone(&hint_epoch);
+        Self::with_io(dir, timing, Arc::new(FsHistoryIo))
+    }
+
+    /// 目的：指定只读 IO 面构造读模型（测试注入可计数加载；生产走真实文件）。
+    pub(crate) fn with_io(
+        dir: PathBuf,
+        timing: HistoryTiming,
+        io: Arc<dyn HistoryIo>,
+    ) -> HistoryModel {
+        let hints = Arc::new(Mutex::new(HintQueue::default()));
+        let queue = Arc::clone(&hints);
         let watch = Watch::start(
             dir.clone(),
             WatchOptions {
@@ -134,13 +175,27 @@ impl HistoryModel {
                 degraded_interval: timing.degraded_interval,
                 retry_interval: timing.retry_interval,
             },
-            move || {
-                epoch.fetch_add(1, Ordering::AcqRel);
+            move |hint: &WatchHint| {
+                let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
+                q.epoch = q.epoch.wrapping_add(1);
+                if hint.full || hint.paths.is_empty() {
+                    q.full = true;
+                    q.paths.clear();
+                } else {
+                    for path in &hint.paths {
+                        q.paths.insert(path.clone());
+                    }
+                    if q.paths.len() > 256 {
+                        q.full = true;
+                        q.paths.clear();
+                    }
+                }
             },
         );
         HistoryModel {
             dir,
             timing,
+            io,
             state: Mutex::new(ModelState {
                 snapshot: None,
                 generation: 0,
@@ -150,7 +205,7 @@ impl HistoryModel {
                 last_reconcile: Instant::now(),
             }),
             wake: Condvar::new(),
-            hint_epoch,
+            hints,
             watch,
         }
     }
@@ -168,24 +223,23 @@ impl HistoryModel {
         base.max(Duration::from_millis(1))
     }
 
-    /// 目的：取当前版本的共享不可变快照；必要时合并并发未命中，只让一个线程扫描目录。
+    /// 目的：取当前版本的共享不可变快照；必要时合并并发未命中，只让一个线程构建。
+    /// 约束：路径明确的单会话 meta/transcript 文件事件做局部重载；周期、全量信号、结构/未知路径与错误走全量构建。
     pub(crate) fn snapshot(&self) -> Result<Arc<HistorySnapshot>, String> {
         loop {
             let now = Instant::now();
-            let epoch = self.hint_epoch.load(Ordering::Acquire);
             let mut state = self.lock();
-            let due = match &state.snapshot {
-                None => true,
-                Some(snap) => {
-                    let dirty = epoch != state.reconciled_epoch;
-                    let periodic = now.duration_since(state.last_reconcile) >= self.interval();
-                    let pending_due = snap
-                        .pending
-                        .values()
-                        .any(|p| now.duration_since(p.first_seen) >= self.timing.stable_window);
-                    dirty || periodic || pending_due
-                }
-            };
+            let hint_epoch = self.hints.lock().unwrap_or_else(|e| e.into_inner()).epoch;
+            let snapshot_present = state.snapshot.is_some();
+            let pending_due = state.snapshot.as_ref().is_some_and(|snap| {
+                snap.pending
+                    .values()
+                    .any(|p| now.duration_since(p.first_seen) >= self.timing.stable_window)
+            });
+            let periodic =
+                snapshot_present && now.duration_since(state.last_reconcile) >= self.interval();
+            let dirty = hint_epoch != state.reconciled_epoch;
+            let due = !snapshot_present || dirty || periodic || pending_due;
             if !due {
                 let public = Arc::clone(&state.snapshot.as_ref().expect("已判有快照").public);
                 return Ok(public);
@@ -198,13 +252,38 @@ impl HistoryModel {
                 state = waited.0;
                 continue;
             }
+            let (captured_epoch, captured_full, captured_paths) = {
+                let mut q = self.hints.lock().unwrap_or_else(|e| e.into_inner());
+                let epoch = q.epoch;
+                let full = q.full;
+                let paths = std::mem::take(&mut q.paths);
+                q.full = false;
+                (epoch, full, paths)
+            };
+            let local = snapshot_present
+                && !periodic
+                && !captured_full
+                && (!captured_paths.is_empty() || pending_due);
             state.loading = true;
             let mut base = state.snapshot.clone();
             let mut generation = state.generation;
-            let captured_epoch = epoch;
             drop(state);
             loop {
-                let built = match self.build(base.as_deref(), Instant::now()) {
+                let build_now = Instant::now();
+                let built_result = if local {
+                    match self.build_incremental(
+                        base.as_deref(),
+                        &captured_paths,
+                        pending_due,
+                        build_now,
+                    ) {
+                        Some(built) => Ok(built),
+                        None => self.build(base.as_deref(), build_now),
+                    }
+                } else {
+                    self.build(base.as_deref(), build_now)
+                };
+                let built = match built_result {
                     Ok(built) => built,
                     Err(e) => {
                         let mut st = self.lock();
@@ -271,7 +350,7 @@ impl HistoryModel {
     pub(crate) fn apply(&self, effect: WriteEffect) {
         let status = match &effect {
             WriteEffect::Upsert { dir, .. } | WriteEffect::Replace { dir, .. } => {
-                Some(transcript_status(dir))
+                Some(self.io.transcript_status(dir))
             }
             _ => None,
         };
@@ -396,110 +475,301 @@ impl HistoryModel {
             log_damaged: Vec::new(),
         };
         for dir in dirs {
-            let key = dir_name(&dir);
-            let meta_read = std::fs::read(dir.join("meta.yaml"));
-            let parsed = match &meta_read {
-                Ok(bytes) => {
-                    let hash = content_hash(bytes);
-                    match std::str::from_utf8(bytes) {
-                        Ok(text) => match yaml_serde::from_str::<SessionMeta>(text) {
-                            Ok(meta) => Ok((meta, hash)),
-                            Err(e) => Err((e.to_string(), hash)),
-                        },
-                        Err(e) => Err((e.to_string(), hash)),
-                    }
-                }
-                Err(e) => Err((e.to_string(), String::new())),
-            };
-            match parsed {
+            match parse_meta_bytes(self.io.read_meta(&dir)) {
                 Ok((meta, meta_hash)) => {
-                    let status = transcript_status(&dir);
-                    let prev = base
-                        .and_then(|b| b.records.get(&key))
-                        .filter(|r| r.dir == dir);
-                    let (meta_arc, mut view, done) = match prev {
-                        Some(prev) => {
-                            let done = if status.1 == prev.tail_hash {
-                                prev.view.done
-                            } else if status.0 {
-                                true
-                            } else {
-                                status.2 > prev.tail_len && prev.view.done
-                            };
-                            if prev.meta_hash == meta_hash {
-                                (Arc::clone(&prev.meta), prev.view.clone(), done)
-                            } else {
-                                let view = view_of(&meta, done);
-                                (Arc::new(meta), view, done)
-                            }
-                        }
-                        None => {
-                            let view = view_of(&meta, status.0);
-                            (Arc::new(meta), view, status.0)
-                        }
-                    };
-                    view.done = done;
-                    out.records.insert(
-                        key,
-                        InternalRecord {
-                            dir,
-                            meta_hash,
-                            tail_hash: status.1,
-                            tail_len: status.2,
-                            meta: meta_arc,
-                            view,
-                        },
-                    );
+                    let status = self.io.transcript_status(&dir);
+                    insert_valid_record(&mut out, base, dir, meta, meta_hash, status);
                 }
-                Err((error, content_hash)) => {
-                    if let Some(prev) = base.and_then(|b| b.damaged.get(&dir))
-                        && prev.view.error == error
-                        && prev.content_hash == content_hash
-                    {
-                        out.damaged.insert(dir, prev.clone());
-                        continue;
-                    }
-                    let first_seen = match base.and_then(|b| b.pending.get(&dir)) {
-                        Some(p) if p.error == error && p.content_hash == content_hash => {
-                            p.first_seen
-                        }
-                        _ => now,
-                    };
-                    if now.duration_since(first_seen) >= self.timing.stable_window {
-                        let view = damaged_entry(&self.dir, &dir, error);
-                        let changed = base
-                            .and_then(|b| b.damaged.get(&dir))
-                            .map(|d| {
-                                d.view.error != view.error
-                                    || d.view.path != view.path
-                                    || d.view.name != view.name
-                            })
-                            .unwrap_or(true);
-                        if changed {
-                            out.log_damaged.push(view.clone());
-                        }
-                        out.damaged.insert(dir, DamagedState { view, content_hash });
-                    } else {
-                        out.pending.insert(
-                            dir.clone(),
-                            PendingState {
-                                error,
-                                content_hash,
-                                first_seen,
-                            },
-                        );
-                        if let Some(prev) = base.and_then(|b| b.records.get(&key)) {
-                            out.records.insert(key, prev.clone());
-                        }
-                        if let Some(prev) = base.and_then(|b| b.damaged.get(&dir)) {
-                            out.damaged.insert(dir, prev.clone());
-                        }
-                    }
-                }
+                Err((error, content_hash)) => apply_invalid_meta(
+                    &mut out,
+                    base,
+                    dir,
+                    error,
+                    content_hash,
+                    &MetaRules {
+                        root: &self.dir,
+                        now,
+                        stable_window: self.timing.stable_window,
+                    },
+                ),
             }
         }
         Ok(out)
     }
+
+    /// 目的：按明确文件路径只重载目标会话的 meta / transcript；无法安全局部化时返回 None 由调用方全量兜底。
+    fn build_incremental(
+        &self,
+        base: Option<&InternalSnapshot>,
+        paths: &BTreeSet<PathBuf>,
+        pending_due: bool,
+        now: Instant,
+    ) -> Option<Built> {
+        let base = base?;
+        let mut known_dirs = BTreeSet::new();
+        for rec in base.records.values() {
+            known_dirs.insert(rec.dir.clone());
+        }
+        for dir in base.damaged.keys().chain(base.pending.keys()) {
+            known_dirs.insert(dir.clone());
+        }
+        let mut changes: BTreeMap<PathBuf, LocalChanges> = BTreeMap::new();
+        for path in paths {
+            let (dir, kind) = classify_local_path(&self.dir, path, &known_dirs)?;
+            let change = changes.entry(dir).or_default();
+            match kind {
+                LocalKind::Meta => change.meta = true,
+                LocalKind::Transcript => change.transcript = true,
+            }
+        }
+        if pending_due {
+            for dir in base.pending.keys() {
+                changes.entry(dir.clone()).or_default().meta = true;
+            }
+        }
+        if changes.is_empty() {
+            return None;
+        }
+        let mut out = Built {
+            records: base.records.clone(),
+            damaged: base.damaged.clone(),
+            pending: base.pending.clone(),
+            log_damaged: Vec::new(),
+        };
+        for (dir, change) in changes {
+            if change.meta {
+                match parse_meta_bytes(self.io.read_meta(&dir)) {
+                    Ok((meta, meta_hash)) => {
+                        let key = dir_name(&dir);
+                        let prev = base.records.get(&key).filter(|r| r.dir == dir);
+                        let same_meta = prev.is_some_and(|p| p.meta_hash == meta_hash);
+                        if same_meta && !change.transcript {
+                            let prev = prev.expect("已判存在");
+                            out.records.insert(key, prev.clone());
+                            out.damaged.remove(&dir);
+                            out.pending.remove(&dir);
+                        } else {
+                            let status = if change.transcript {
+                                self.io.transcript_status(&dir)
+                            } else if let Some(p) = prev {
+                                (p.view.done, p.tail_hash.clone(), p.tail_len)
+                            } else {
+                                self.io.transcript_status(&dir)
+                            };
+                            insert_valid_record(&mut out, Some(base), dir, meta, meta_hash, status);
+                        }
+                    }
+                    Err((error, content_hash)) => apply_invalid_meta(
+                        &mut out,
+                        Some(base),
+                        dir,
+                        error,
+                        content_hash,
+                        &MetaRules {
+                            root: &self.dir,
+                            now,
+                            stable_window: self.timing.stable_window,
+                        },
+                    ),
+                }
+            } else if change.transcript {
+                let key = dir_name(&dir);
+                let prev = base.records.get(&key).filter(|r| r.dir == dir)?;
+                if base.pending.contains_key(&dir) || base.damaged.contains_key(&dir) {
+                    out.records.insert(key, prev.clone());
+                    continue;
+                }
+                let status = self.io.transcript_status(&dir);
+                let done = resolve_done(Some(prev), &status);
+                let mut rec = prev.clone();
+                rec.view.done = done;
+                rec.tail_hash = status.1;
+                rec.tail_len = status.2;
+                out.records.insert(key, rec);
+            }
+        }
+        Some(out)
+    }
+}
+
+enum LocalKind {
+    Meta,
+    Transcript,
+}
+
+#[derive(Default)]
+struct LocalChanges {
+    meta: bool,
+    transcript: bool,
+}
+
+fn parse_meta_bytes(
+    bytes: std::io::Result<Vec<u8>>,
+) -> Result<(SessionMeta, String), (String, String)> {
+    match bytes {
+        Ok(bytes) => {
+            let hash = content_hash(&bytes);
+            match std::str::from_utf8(&bytes) {
+                Ok(text) => match yaml_serde::from_str::<SessionMeta>(text) {
+                    Ok(meta) => Ok((meta, hash)),
+                    Err(e) => Err((e.to_string(), hash)),
+                },
+                Err(e) => Err((e.to_string(), hash)),
+            }
+        }
+        Err(e) => Err((e.to_string(), String::new())),
+    }
+}
+
+fn resolve_done(prev: Option<&InternalRecord>, status: &(bool, String, u64)) -> bool {
+    match prev {
+        Some(prev) => {
+            if status.1 == prev.tail_hash {
+                prev.view.done
+            } else if status.0 {
+                true
+            } else {
+                status.2 > prev.tail_len && prev.view.done
+            }
+        }
+        None => status.0,
+    }
+}
+
+fn insert_valid_record(
+    out: &mut Built,
+    base: Option<&InternalSnapshot>,
+    dir: PathBuf,
+    meta: SessionMeta,
+    meta_hash: String,
+    status: (bool, String, u64),
+) {
+    let key = dir_name(&dir);
+    let prev = base
+        .and_then(|b| b.records.get(&key))
+        .filter(|r| r.dir == dir);
+    let done = resolve_done(prev, &status);
+    let (meta_arc, view) = match prev {
+        Some(prev) if prev.meta_hash == meta_hash => {
+            let mut view = prev.view.clone();
+            view.done = done;
+            (Arc::clone(&prev.meta), view)
+        }
+        _ => {
+            let view = view_of(&meta, done);
+            (Arc::new(meta), view)
+        }
+    };
+    out.records.insert(
+        key,
+        InternalRecord {
+            dir: dir.clone(),
+            meta_hash,
+            tail_hash: status.1,
+            tail_len: status.2,
+            meta: meta_arc,
+            view,
+        },
+    );
+    out.damaged.remove(&dir);
+    out.pending.remove(&dir);
+}
+
+struct MetaRules<'a> {
+    root: &'a Path,
+    now: Instant,
+    stable_window: Duration,
+}
+
+fn apply_invalid_meta(
+    out: &mut Built,
+    base: Option<&InternalSnapshot>,
+    dir: PathBuf,
+    error: String,
+    content_hash: String,
+    rules: &MetaRules,
+) {
+    let root = rules.root;
+    let now = rules.now;
+    let stable_window = rules.stable_window;
+    let key = dir_name(&dir);
+    if let Some(prev) = base.and_then(|b| b.damaged.get(&dir))
+        && prev.view.error == error
+        && prev.content_hash == content_hash
+    {
+        out.damaged.insert(dir.clone(), prev.clone());
+        out.records.remove(&key);
+        out.pending.remove(&dir);
+        return;
+    }
+    let first_seen = match base.and_then(|b| b.pending.get(&dir)) {
+        Some(p) if p.error == error && p.content_hash == content_hash => p.first_seen,
+        _ => now,
+    };
+    if now.duration_since(first_seen) >= stable_window {
+        let view = damaged_entry(root, &dir, error);
+        let changed = base
+            .and_then(|b| b.damaged.get(&dir))
+            .map(|d| {
+                d.view.error != view.error || d.view.path != view.path || d.view.name != view.name
+            })
+            .unwrap_or(true);
+        if changed {
+            out.log_damaged.push(view.clone());
+        }
+        out.records.remove(&key);
+        out.damaged
+            .insert(dir.clone(), DamagedState { view, content_hash });
+        out.pending.remove(&dir);
+    } else {
+        out.pending.insert(
+            dir.clone(),
+            PendingState {
+                error,
+                content_hash,
+                first_seen,
+            },
+        );
+        if let Some(prev) = base.and_then(|b| b.records.get(&key)) {
+            out.records.insert(key, prev.clone());
+        }
+        if let Some(prev) = base.and_then(|b| b.damaged.get(&dir)) {
+            out.damaged.insert(dir, prev.clone());
+        }
+    }
+}
+
+fn classify_local_path(
+    root: &Path,
+    path: &Path,
+    known_dirs: &BTreeSet<PathBuf>,
+) -> Option<(PathBuf, LocalKind)> {
+    let kind = match path.file_name()?.to_str()? {
+        "meta.yaml" => LocalKind::Meta,
+        "transcript.jsonl" => LocalKind::Transcript,
+        _ => return None,
+    };
+    let rel = path.strip_prefix(root).ok()?;
+    let mut normal = 0usize;
+    for comp in rel.components() {
+        match comp {
+            Component::Normal(part) => {
+                if part == ".trash" {
+                    return None;
+                }
+                normal += 1;
+            }
+            _ => return None,
+        }
+    }
+    if normal < 2 {
+        return None;
+    }
+    let dir = path.parent()?.to_path_buf();
+    if !known_dirs.contains(&dir) {
+        return None;
+    }
+    Some((dir, kind))
 }
 
 impl InternalSnapshot {

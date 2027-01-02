@@ -7,6 +7,10 @@
 use crate::kernel::api::fs;
 use crate::kernel::api::hash::content_hash;
 pub use crate::units::business::conversation::session::detail::history_model::HistoryTiming;
+#[cfg(test)]
+pub(crate) use crate::units::business::conversation::session::detail::history_model::{
+    HistoryIo, fs_history_io,
+};
 use crate::units::business::conversation::session::detail::history_model::{
     HistoryModel, WriteEffect, content_ended,
 };
@@ -37,6 +41,21 @@ impl FsHistory {
     pub fn with_timing(dir: PathBuf, timing: HistoryTiming) -> FsHistory {
         FsHistory {
             model: HistoryModel::new(dir.clone(), timing),
+            dir,
+            index: Mutex::new(HashMap::new()),
+            write_lock: Mutex::new(()),
+        }
+    }
+
+    /// 目的：测试注入可计数只读 IO 面（生产走真实文件）。
+    #[cfg(test)]
+    pub(crate) fn with_timing_and_io(
+        dir: PathBuf,
+        timing: HistoryTiming,
+        io: Arc<dyn HistoryIo>,
+    ) -> FsHistory {
+        FsHistory {
+            model: HistoryModel::with_io(dir.clone(), timing, io),
             dir,
             index: Mutex::new(HashMap::new()),
             write_lock: Mutex::new(()),
