@@ -16,6 +16,7 @@ const { rel } = require("../../lib/fsutil.js");
 const plan = require("../../lib/plan.js");
 const { splitCaseId } = require("../../lib/spec.js");
 const journeys = require("../../journeys/index.js");
+const { versionedMappingProblems } = require("../../cross-platform/e2e/versioned.js");
 
 const HAS_TEST = /#\[(?:tokio::)?test\]/;
 
@@ -125,6 +126,7 @@ function specsGate(root) {
   for (const id of inDriver) {
     if (!journeys.BY_ID.has(id)) problems.push("测试声明：驱动里的段 " + id + " 没登记进 tests/journeys/index.js");
   }
+  problems.push(...versionedMappingProblems(root));
   return problems;
 }
 

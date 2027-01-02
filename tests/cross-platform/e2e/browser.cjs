@@ -39,7 +39,9 @@ async function api(method, p, body) {
   try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text };
 }
-const reg = (id, body) => api("POST", "/api/commands/" + id, body || {});
+const { createVersionedWriter } = require("./versioned.js");
+/* 登记处 / 模块 / 常驻服务等版本化写动作统一经 helper 注入每次新鲜的 expected_version。 */
+const reg = createVersionedWriter(api);
 const act = (sid, id, body) => api("POST", "/api/commands/" + id, Object.assign({ session_id: sid }, body || {}));
 
 async function waitFor(fn, ms, label) {
