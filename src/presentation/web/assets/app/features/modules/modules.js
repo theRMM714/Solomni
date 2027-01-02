@@ -21,39 +21,42 @@ function modulesPage(c) {
   const load = async () => {
     c.body.innerHTML = '';
     c.setMsg('加载中…');
-    let mods = [];
-    let services = [];
-    let pending = [];
     try {
-      const st = await api('GET', '/api/state');
-      mods = st.modules || [];
-      services = st.services || [];
-      pending = st.pending || [];
+      if (app.refreshDomainState) await app.refreshDomainState();
     } catch (e) {
       c.setMsg('加载失败：' + e.message, true);
       return;
     }
     c.setMsg('');
-    renderModulesPanel(c, mods, services, load, pending);
+    renderModulesPanel(c, state.modules || [], state.services || [], load, state.pending || [], state.modulesError, state.modulesVersion);
   };
+  if (c.onModulesChange) c.onModulesChange(() => { load(); });
   load();
 }
 
 /** 纯渲染（数据注入）：待信任卡片 → 模块卡片；没有模块时一行空态。 */
-function renderModulesPanel(ctx, mods, services, reload, pending = []) {
+function renderModulesPanel(ctx, mods, services, reload, pending = [], error = null, baseVersion = state.modulesVersion) {
   mods = mods || [];
   services = services || [];
   pending = pending || [];
+  if (error) {
+    ctx.body.appendChild(ui.callout({
+      tone: 'error',
+      title: '模块清单 / 状态文件错误',
+      text: error + '（已保留最后一次可用数据；模块写动作已停用，请修复文件后重新读取）',
+      actions: [{ label: '重新读取', cls: 'btn btn-primary', onClick: () => { reload(); } }],
+    }));
+  }
   if (!mods.length && !pending.length) {
     ctx.body.appendChild(emptyHint('（modules/ 下没有模块）'));
     return;
   }
-  for (const m of pending) ctx.body.appendChild(pendingCard(ctx, m, reload));
-  for (const m of mods) ctx.body.appendChild(moduleCard(ctx, m, services, reload));
+  for (const m of pending) ctx.body.appendChild(pendingCard(ctx, m, reload, baseVersion, !!error));
+  for (const m of mods) ctx.body.appendChild(moduleCard(ctx, m, services, reload, baseVersion, !!error));
 }
 
 /** 一张模块卡片：头行（名字 / 一句话 / 开关 / 配置）+ 弱化说明 + 服务子行。 */
-function moduleCard(ctx, m, services, reload) {
+function moduleCard(ctx, m, services, reload, baseVersion, errorBlocked) {
   const card = doc.createElement('div');
   card.className = 'mod-card';
   const { head, acts } = cardHead(m.id + (m.version ? ' ' + m.version : ''), m.brief);
@@ -61,7 +64,8 @@ function moduleCard(ctx, m, services, reload) {
   acts.appendChild(switchButton({
     on: !!m.enabled,
     aria: (m.enabled ? '停用模块 ' : '启用模块 ') + m.id,
-    onToggle: () => fire(ctx, 'set_module_enabled', { module: m.id, enabled: !m.enabled }, reload),
+    disabled: !!errorBlocked,
+    onToggle: () => { if (errorBlocked) return; fire(ctx, 'set_module_enabled', { module: m.id, enabled: !m.enabled, expected_version: baseVersion }, reload); },
   }));
   if (m.has_config) {
     // 有配置声明才出现；带文字的按钮比一个齿轮更容易发现。
@@ -72,7 +76,8 @@ function moduleCard(ctx, m, services, reload) {
     cfg.appendChild(ui.icon('gear'));
     const cfgText = doc.createElement('span'); cfgText.textContent = '配置';
     cfg.appendChild(cfgText);
-    cfg.onclick = () => openModuleConfig(m, { doc, api, ui, app });
+    cfg.disabled = !!errorBlocked;
+    cfg.onclick = () => openModuleConfig(m, { doc, api, ui, app, state });
     acts.appendChild(cfg);
   }
   card.appendChild(head);
@@ -85,7 +90,8 @@ function moduleCard(ctx, m, services, reload) {
     const note = noteLine('第三方模块（modules/' + m.id + '）· 你确认了这一版；版本变化后需重新确认');
     // 撤销信任是这条说明的唯一动作，挂在同一行尾。
     const revoke = btn('撤销信任', 'link-btn');
-    revoke.onclick = () => fire(ctx, 'untrust_module', { module: m.id }, reload);
+    revoke.disabled = !!errorBlocked;
+    revoke.onclick = () => { if (!errorBlocked) fire(ctx, 'untrust_module', { module: m.id, expected_version: baseVersion }, reload); };
     note.appendChild(revoke);
     meta.appendChild(note);
   }
@@ -127,8 +133,12 @@ function moduleCard(ctx, m, services, reload) {
       on: !!s.enabled,
       small: true,
       aria: (s.enabled ? '停用服务 ' : '启用服务 ') + s.name,
-      onToggle: () => fire(ctx, 'control_resident',
-        { module: m.id, name: s.name, action: s.enabled ? 'disable' : 'enable' }, reload),
+      disabled: !!errorBlocked,
+      onToggle: () => {
+        if (errorBlocked) return;
+        fire(ctx, 'control_resident',
+          { module: m.id, name: s.name, action: s.enabled ? 'disable' : 'enable', expected_version: baseVersion }, reload);
+      },
     }));
     list.appendChild(row);
   }
@@ -252,12 +262,13 @@ function openServiceDetail(svc, deps) {
 }
 
 /** 一张待信任卡片：同一卡片外形 + 警示描边；说明来源、版本与能力，确认只绑这一版。 */
-function pendingCard(ctx, m, reload) {
+function pendingCard(ctx, m, reload, baseVersion, errorBlocked) {
   const card = doc.createElement('div');
   card.className = 'mod-card is-warn';
   const { head, acts } = cardHead('待信任 · ' + m.id + (m.version ? ' ' + m.version : ''), m.brief);
   const trust = btn('信任此版本', 'btn btn-primary');
-  trust.onclick = () => fire(ctx, 'trust_module', { module: m.id }, reload);
+  trust.disabled = !!errorBlocked;
+  trust.onclick = () => { if (!errorBlocked) fire(ctx, 'trust_module', { module: m.id, expected_version: baseVersion }, reload); };
   acts.appendChild(trust);
   card.appendChild(head);
 
@@ -324,6 +335,7 @@ function switchButton(o) {
   knob.className = 'mod-switch-knob';
   track.appendChild(knob);
   b.appendChild(track);
+  b.disabled = !!o.disabled;
   b.onclick = o.onToggle;
   return b;
 }
@@ -331,7 +343,8 @@ function switchButton(o) {
 /** 跑一条动作后再重绘面板：失败如实显示，成功按新状态重绘。 */
 async function fire(ctx, id, args, reload) {
   try {
-    await api('POST', app.commandUrl(id), args);
+    if (ctx.mutate) await ctx.mutate(id, args);
+    else await api('POST', app.commandUrl(id), args);
   } catch (e) {
     ctx.setMsg('操作失败：' + e.message, true);
     return;

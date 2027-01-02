@@ -7,6 +7,7 @@ import { shellCopy } from './copy.js';
 
 let g, doc, state, stores, api, ui, app;
 let registry;
+let modules;
 let eventStream;
 const loadWork = (...a) => app.loadWork(...a);
 const $ = (sel) => doc.querySelector(sel);
@@ -31,6 +32,7 @@ function modelOptions(current, needEmpty) {
 }
 
 function onRegistryChange(fn) { return registry.on(fn); }
+function onModulesChange(fn) { return modules.on(fn); }
 
 /** 状态刷新等多久：超过就当这次失败，让调用方如实报错、下一次照常重来。 */
 const STATE_TIMEOUT_MS = 10000;
@@ -41,9 +43,14 @@ const SESSION_FALLBACK_MS = 30000;
 /** 刷新队列的尾巴：每次都接在上一次后面，慢一次压不出成片并发。 */
 let stateQueue = Promise.resolve();
 let sessionReqSeq = 0;
-let sessionAppliedSeq = 0;
+// 会话域按作用域/实体合并：scoped 与无 sid 列表各有自己的已应用序号，列表不会被某条会话的较新响应整体作废。
 let sessionEpoch = 0;
+const sessionScopeSeq = new Map();
+const sessionEntitySeq = new Map();
 const sessionInflight = new Map();
+let domainEpoch = 0;
+let domainReqSeq = 0;
+const domainInflight = new Map();
 let sessionFallbackTimer = null;
 let sessionFallbackStarted = false;
 const setTimer = (fn, ms) => (g && typeof g.setTimeout === 'function' ? g.setTimeout(fn, ms) : setTimeout(fn, ms));
@@ -75,15 +82,21 @@ async function refreshSnapshot() {
     throw err;
   }
   const opened = stores.projectSnapshot(state, s);
-  // 整份快照重新对齐后，在途的旧会话域响应一律作废，避免把旧盘面/旧运行态盖回来。
+  // 整份快照重新对齐后，在途的旧会话域 / 非会话域响应一律作废，避免把旧盘面/旧运行态盖回来。
   sessionEpoch += 1;
   sessionInflight.clear();
+  sessionScopeSeq.clear();
+  sessionEntitySeq.clear();
+  domainEpoch += 1;
+  domainInflight.clear();
   // 盘上转录是新会话的前缀：补上它，之后的实时事件按 seq 接上。
   for (const cur of opened) app.hydrateHistory(cur);
-  // 登记处真变了才通知：轮询每 3 秒都会进来，每次重画会让用户填到一半的表单被冲掉。
+  // 登记处 / 模块域真变了才通知：每次重画会让用户填到一半的表单被冲掉。
   const registryChanged = registry.check();
+  const modulesChanged = modules ? modules.check() : false;
   renderFenceBanner();
   renderToolchainBanner();
+  renderDomainErrorBanner();
   app.renderSidebar();
   app.renderHistory();
   if (opened.length) app.renderTabs();
@@ -94,6 +107,7 @@ async function refreshSnapshot() {
     if (!cur.workAt || Date.now() - cur.workAt > 15000) loadWork(cur.sid);
   }
   if (registryChanged) registry.notify();
+  if (modulesChanged && modules) modules.notify();
 }
 
 /// 让在途的会话域读取全部作废（断线重置 / 关闭页面视图时用）：旧响应回来也不再写状态。
@@ -140,12 +154,33 @@ function refreshSessionState(sid) {
   const url = '/api/session-state' + (params.length ? '?' + params.join('&') : '');
   const promise = (async () => {
     const data = await api('GET', url, null, { timeoutMs: SESSION_STATE_TIMEOUT_MS });
-    if (epoch !== sessionEpoch || seq < sessionAppliedSeq) return null;
+    if (epoch !== sessionEpoch) return null;
+    const scopeKey = only ? 'sid:' + only : 'all';
+    if (seq < (sessionScopeSeq.get(scopeKey) || 0)) return null;
+    if (only && seq < (sessionEntitySeq.get(only) || 0)) return null;
     if (data && typeof data.history_version === 'number'
       && typeof state.historyVersion === 'number' && data.history_version < state.historyVersion) return null;
-    sessionAppliedSeq = seq;
-    const res = stores.projectSessionState(state, data, { scopedSid: only });
+    let payload = data;
+    if (!only && data && Array.isArray(data.sessions)) {
+      // 较新的 scoped 实体优先：旧的无 sid 列表响应仍合并其它会话 / 历史，只保护较新的实体视图。
+      const bySid = new Map(data.sessions.filter((v) => v && v.sid).map((v) => [v.sid, v]));
+      const prevViews = state.views instanceof Map ? state.views : new Map();
+      for (const [sid, old] of prevViews) {
+        const scopedSeq = sessionScopeSeq.get('sid:' + sid) || 0;
+        if (old && scopedSeq > seq) bySid.set(sid, old);
+      }
+      payload = { ...data, sessions: Array.from(bySid.values()) };
+    }
+    const res = stores.projectSessionState(state, payload, { scopedSid: only });
     if (!res || res.staleHistory) return null;
+    sessionScopeSeq.set(scopeKey, seq);
+    if (only) {
+      sessionEntitySeq.set(only, Math.max(sessionEntitySeq.get(only) || 0, seq));
+    } else {
+      const sids = new Set(sessionEntitySeq.keys());
+      for (const v of (payload.sessions || [])) if (v && v.sid) sids.add(v.sid);
+      for (const sid of sids) sessionEntitySeq.set(sid, Math.max(sessionEntitySeq.get(sid) || 0, seq));
+    }
     applySessionState(res);
     // 带 sid 的响应发现会话既不在画面里也不在历史里：该刷新无 sid 的会话域列表（仍不拉整份 state）。
     if (only && res.found === false && res.known === false && epoch === sessionEpoch) {
@@ -160,6 +195,51 @@ function refreshSessionState(sid) {
   return promise;
 }
 
+/** 非会话域轻量读取：按版本合并工作区 / 登记处 / 模块；响应按各域版本丢弃旧段，错误态同快照更新。 */
+function refreshDomainState() {
+  if (!state.loaded) return Promise.resolve(null);
+  const epoch = domainEpoch;
+  const sw = Number.isInteger(state.workspaceVersion) ? state.workspaceVersion : null;
+  const sr = Number.isInteger(state.registryVersion) ? state.registryVersion : null;
+  const sm = Number.isInteger(state.modulesVersion) ? state.modulesVersion : null;
+  const key = 'domain|' + sw + '|' + sr + '|' + sm + '|' + epoch;
+  if (domainInflight.has(key)) return domainInflight.get(key).promise;
+  const seq = ++domainReqSeq;
+  const params = [];
+  if (sw != null) params.push('since_workspace=' + sw);
+  if (sr != null) params.push('since_registry=' + sr);
+  if (sm != null) params.push('since_modules=' + sm);
+  const url = '/api/domain-state' + (params.length ? '?' + params.join('&') : '');
+  const promise = (async () => {
+    const data = await api('GET', url, null, { timeoutMs: SESSION_STATE_TIMEOUT_MS });
+    if (epoch !== domainEpoch) return null;
+    const res = stores.projectDomainState(state, data);
+    applyDomainState(res);
+    return res;
+  })();
+  const entry = { seq, epoch, promise };
+  domainInflight.set(key, entry);
+  const cleanup = () => { if (domainInflight.get(key) === entry) domainInflight.delete(key); };
+  promise.then(cleanup, cleanup);
+  return promise;
+}
+
+/// 非会话域更新只重画受影响区域；模块 / 登记处通知用于更新列表、错误横幅与表单基线。
+function applyDomainState(res) {
+  if (!res) return;
+  if (res.workspace) {
+    app.renderSidebar();
+    app.renderHistory();
+  }
+  if (res.registry || res.errors) {
+    const registryChanged = registry.check();
+    if (registryChanged) registry.notify();
+  }
+  const modulesChanged = modules ? modules.check() : false;
+  if ((res.modules || res.errors || res.services) && modules && modulesChanged) modules.notify();
+  renderDomainErrorBanner();
+}
+
 function sessionFallbackDue() {
   if (!state.loaded) return false;
   if (doc && doc.hidden) return false;
@@ -172,6 +252,7 @@ function sessionFallbackTick() {
   if (!sessionFallbackStarted) return;
   if (sessionFallbackDue()) {
     refreshSessionState(null).catch((e) => eventError(e));
+    refreshDomainState().catch((e) => eventError(e));
   }
   sessionFallbackTimer = setTimer(sessionFallbackTick, SESSION_FALLBACK_MS);
 }
@@ -263,6 +344,19 @@ function paintCallout(selector, spec) {
 }
 
 /// 围栏横幅：本机机制缺项时提示——创建会话选用不了带围栏的执行环境，无沙箱不受影响。
+/// 登记处 / 模块共享快照错误横幅：外部修好文件并刷新后自动收起。
+function renderDomainErrorBanner() {
+  const lines = [];
+  if (state.registryError) lines.push('登记处：' + state.registryError);
+  if (state.modulesError) lines.push('模块：' + state.modulesError);
+  if (!lines.length) { paintCallout('#domain-error-banner', null); return; }
+  paintCallout('#domain-error-banner', {
+    tone: 'error', title: shellCopy.domainErrorTitle,
+    text: lines.join('；') + '（已保留最后一次可用数据；对应写动作已停用。修复配置文件后重新读取。）',
+    actions: [{ label: shellCopy.domainErrorAction, onClick: () => { if (state.loaded) refreshDomainState().catch((e) => eventError(e)); } }],
+  });
+}
+
 function renderFenceBanner() {
   const f = state.fence || {};
   const off = [];
@@ -398,6 +492,7 @@ export function mount(root, deps) {
   ({ g, doc, state, stores, api, ui, app } = deps);
   // 登记处一变，所有已打开的分页都跟着同步列表与下拉选项（stores.createRegistryWatch）。
   registry = stores.createRegistryWatch(state, (e) => console.error("登记处视图刷新失败：", e));
+  modules = stores.createModulesWatch(state, (e) => console.error("模块视图刷新失败：", e));
   // 传输（取批次、游标、发现、退避、代次握手）在 core/ws.js；这里只接状态、裁剪、批次与出错四条回调。
   eventStream = deps.createWsStream({
     onStatus: setConn,
@@ -416,14 +511,17 @@ export function mount(root, deps) {
         return;
       }
       eventStream.retryNow('visible');
-      if (state.loaded) refreshSessionState(null).catch((e) => eventError(e));
+      if (state.loaded) {
+        refreshSessionState(null).catch((e) => eventError(e));
+        refreshDomainState().catch((e) => eventError(e));
+      }
       if (sessionFallbackStarted && sessionFallbackTimer == null) {
         sessionFallbackTimer = setTimer(sessionFallbackTick, SESSION_FALLBACK_MS);
       }
     });
   }
   setConn('connecting', { reason: '正在连接事件流' });
-  Object.assign(root, { modelOptions, registry, onRegistryChange, refreshState, refreshSessionState, invalidateSessionReads, renderMain, renderFenceBanner, renderToolchainBanner, eventStream, pollLoop, setConn, eventError, resyncConnection, openConnPanel });
+  Object.assign(root, { modelOptions, registry, modules, onRegistryChange, onModulesChange, refreshState, refreshSessionState, refreshDomainState, invalidateSessionReads, renderMain, renderFenceBanner, renderToolchainBanner, eventStream, pollLoop, setConn, eventError, resyncConnection, openConnPanel });
 }
 
 /* 启动接线：输入区、抽屉遮罩、首次刷新；由 main.js 在所有功能挂好之后调用。 */

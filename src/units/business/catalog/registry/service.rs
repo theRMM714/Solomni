@@ -132,7 +132,7 @@ impl RegistryService {
         let settings = store.load()?;
         validate_loaded(&settings)?;
         presets.validate()?;
-        let validator: Arc<dyn Fn(&Settings) -> Result<(), String> + Send + Sync> =
+        let validator: crate::units::business::catalog::registry::service::registry_model::SettingsValidator =
             Arc::new(validate_loaded);
         let model = RegistryModel::new(
             Arc::clone(&store),

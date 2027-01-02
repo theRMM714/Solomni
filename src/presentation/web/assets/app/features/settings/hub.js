@@ -30,6 +30,11 @@ function openSettingsHub(page, layered = false) {
     const foot = doc.createElement('div');
     foot.className = 'settings-foot';
     const form = app.settingsForm();
+    c.onRegistryChange(() => {
+      const current = state.registryVersion;
+      if (!form.dirty) { form.baselineVersion = current; if (c.syncRegistryBaseline) c.syncRegistryBaseline(); }
+      else if (form.baselineVersion !== current) c.setMsg('登记处已在外部修改：设置表单有未保存输入，未自动覆盖；请保存后按提示刷新基线并重试', true);
+    });
     const save = btn('保存', 'btn btn-primary');
     save.onclick = () => app.saveSettings(c, form, save);
     const hint = doc.createElement('span');
@@ -37,8 +42,25 @@ function openSettingsHub(page, layered = false) {
     hint.textContent = '设置页共用同一份保存（全量写入）';
     foot.appendChild(hint);
     foot.appendChild(save);
+    const registryErrorHost = doc.createElement('div');
+    registryErrorHost.className = 'settings-error-host';
+    const renderRegistryError = () => {
+      registryErrorHost.innerHTML = '';
+      if (state.registryError) {
+        registryErrorHost.appendChild(ui.callout({
+          tone: 'error',
+          title: '登记处配置错误',
+          text: state.registryError + '（已保留最后一次可用数据；写动作已停用，请修复配置后重新读取）',
+          actions: [{ label: '重新读取', cls: 'btn btn-primary', onClick: () => { if (app.refreshDomainState) app.refreshDomainState().catch(() => {}); } }],
+        }));
+      }
+      save.disabled = !!state.registryError;
+    };
+    c.onRegistryChange(renderRegistryError);
+    renderRegistryError();
     const main = doc.createElement('div');
     main.className = 'settings-main';
+    main.appendChild(registryErrorHost);
     main.appendChild(panes);
     main.appendChild(foot);
     hub.appendChild(nav);
@@ -50,7 +72,14 @@ function openSettingsHub(page, layered = false) {
       body: pane,
       setMsg: c.setMsg,
       onRegistryChange: c.onRegistryChange,
+      onModulesChange: c.onModulesChange,
       mutate: c.mutate,
+      captureRegistryVersion: c.captureRegistryVersion,
+      captureModulesVersion: c.captureModulesVersion,
+      syncRegistryBaseline: c.syncRegistryBaseline,
+      syncModulesBaseline: c.syncModulesBaseline,
+      lastFailed: null,
+      retryConflict: c.retryConflict,
     });
     const builders = {
       generate: (pane, ctx) => app.buildGeneratePage(ctx, form),
@@ -130,6 +159,7 @@ function agentsPage(c) {
     add.onclick = () => app.openAgentEditor({ onSaved: (name, pending) => c.setMsg(savedMsg(name, pending)) });
     toolbar.appendChild(add);
     function renderList() {
+      const listVersion = state.registryVersion;
       listWrap.innerHTML = '';
       if (!state.agents.length) { listWrap.appendChild(emptyHint('（还没有 agent：点「+ 新建 agent」）')); return; }
       for (const a of state.agents) {
@@ -140,7 +170,7 @@ function agentsPage(c) {
           }),
           onRemove: async () => {
             try {
-              await c.mutate('remove_agent', { name: a.name });
+              await c.mutate('remove_agent', { name: a.name, expected_version: listVersion });
               c.setMsg('已删除 ' + a.name);
             } catch (e) { c.setMsg(e.message, true); }
           },

@@ -15,7 +15,7 @@ function sessionConnectionPending(c) {
 let areaInput, btn, checkbox, chipList, emptyHint, field, hint, numberInput, selectInput, syncSelect, textInput;
 const commandUrl = (...a) => app.commandUrl(...a);
 const modelOptions = (...a) => app.modelOptions(...a);
-const refreshState = (...a) => app.refreshState(...a);
+const refreshSessionState = (...a) => app.refreshSessionState(...a);
 
 /// 从会话列表的「编辑」进入：面板自己拉配置、自己重绘（保存 / 重新扫描都走这里）。
 function openConfig(sid) {
@@ -344,7 +344,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
     const level = picked === think.default_level ? '' : picked;
     try {
       await api('POST', commandUrl('set_thinking'), { session_id: sid, level });
-      await refreshState();
+      try { await refreshSessionState(sid); } catch { /* 动作已成功；后面对账 / 重读配置兜底 */ }
       c.setMsg(level ? '思考强度：' + thinkingLabel(level) : '思考强度：跟随模型默认');
       loadConfig(sid, c, box, setSync);
     } catch (e) { c.setMsg(e.message, true); }
@@ -360,7 +360,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   const applyDocs = async (list) => {
     try {
       await api('POST', commandUrl('set_context_docs'), { session_id: sid, docs: list });
-      await refreshState();
+      try { await refreshSessionState(sid); } catch { /* 动作已成功；后面对账 / 重读配置兜底 */ }
       c.setMsg('约定文档名单已更新');
       loadConfig(sid, c, box, setSync);
     } catch (e) { c.setMsg(e.message, true); }
@@ -403,7 +403,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
     c.setMsg('保存中…');
     try {
       await api('POST', commandUrl('edit_session'), Object.assign({ session_id: sid }, body));
-      await refreshState();
+      try { await refreshSessionState(sid); } catch { /* 动作已成功；后面对账 / 重读配置兜底 */ }
       c.setMsg('已保存：下一次发言按新配置生效');
       loadConfig(sid, c, box, setSync); // 重读一遍：把落盘后的样子如实显示出来
     } catch (e) {

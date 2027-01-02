@@ -323,14 +323,7 @@ pub(crate) fn roster_rescans_only_when_the_source_stamp_changes() {
     });
     let modules = test_modules_with_timing(
         Arc::clone(&source) as Arc<dyn ModuleSource + Send + Sync>,
-        crate::units::business::catalog::modules::service::ModulesTiming {
-            stable_window: std::time::Duration::from_millis(20),
-            debounce: std::time::Duration::from_millis(5),
-            max_debounce: std::time::Duration::from_millis(10),
-            healthy_interval: std::time::Duration::from_millis(20),
-            degraded_interval: std::time::Duration::from_millis(5),
-            retry_interval: std::time::Duration::from_millis(10),
-        },
+        crate::tests::doubles::read_models::test_modules_timing_fast(),
     );
     assert_eq!(modules.roster().modules.len(), 1);
     // 清单、逐个启停、清单视图、信任用例都走同一份扫描结果：目录戳未变就不重扫。
@@ -350,7 +343,7 @@ pub(crate) fn roster_rescans_only_when_the_source_stamp_changes() {
     );
 
     source.stamp.store(1, Ordering::SeqCst);
-    std::thread::sleep(std::time::Duration::from_millis(40));
+    std::thread::sleep(std::time::Duration::from_millis(80));
     modules.roster();
     assert_eq!(
         source.scans.load(Ordering::SeqCst),

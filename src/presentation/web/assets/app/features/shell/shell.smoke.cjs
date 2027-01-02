@@ -134,7 +134,26 @@ settle(listReq, {
   sessions: ["a", "b"].map((sid) => ({ sid, running: sid === "a", run: "active", usage_totals: { calls: 1 }, pending: null })),
 });
 await oldList;
-check("乱序旧列表响应丢弃，不盖掉新 scoped 结果", state.views.get("a").usage_totals.calls === 3, state.views.get("a"));
+check("乱序旧列表响应只保护较新 scoped 实体，不整体丢弃列表", state.views.get("a").usage_totals.calls === 3 && state.views.get("b").usage_totals.calls === 1, state.views);
+
+// 2b) 旧 scoped 响应不能覆盖较新的无 sid 列表实体（按作用域 / 实体合并）。
+const oldScoped = root.refreshSessionState("b");
+await ticks();
+const oldScopedReq = pending.find((p) => p.url.indexOf("sid=b") > 0);
+const freshList = root.refreshSessionState(null);
+await ticks();
+const freshListReq = pending.find((p) => p.url === "/api/session-state?since=10");
+settle(freshListReq, {
+  history_version: 10,
+  sessions: [
+    { sid: "a", running: true, run: "active", usage_totals: { calls: 4 }, pending: null },
+    { sid: "b", running: false, run: "active", usage_totals: { calls: 7 }, pending: null },
+  ],
+});
+await freshList;
+settle(oldScopedReq, { history_version: 10, sid: "b", found: true, known: true, sessions: [{ sid: "b", running: false, run: "active", usage_totals: { calls: 1 }, pending: null }] });
+await oldScoped;
+check("旧 scoped 响应不能覆盖较新的列表实体", state.views.get("b").usage_totals.calls === 7, state.views.get("b"));
 
 // 3) 切换到别的会话后，迟到的旧请求不改活动会话、不抢状态栏；关闭的会话不被 scoped 响应重开。
 state.sessions.set("b", { sid: "b", running: false, running_known: true, lines: [] });
@@ -160,7 +179,7 @@ const staleReq = pending.find((p) => p.url.indexOf("sid=b") > 0);
 state.historyVersion = 11;
 settle(staleReq, { history_version: 10, sid: "b", found: false, known: true, sessions: [] });
 await stale;
-check("低于当前水位的响应被丢弃", state.views.get("b").usage_totals.calls === 1, state.views.get("b"));
+check("低于当前水位的响应被丢弃", state.views.get("b").usage_totals.calls === 7, state.views.get("b"));
 state.historyVersion = 10; // 回到 10 供后续兜底 URL 断言
 const invalidated = root.refreshSessionState("a");
 await ticks();
@@ -220,6 +239,11 @@ if (timerRead) settle(timerRead, {
   sessions: [],
 });
 await ticks(8);
+const domainRead = pending.find((p) => p.url.indexOf("/api/domain-state") === 0);
+check("兜底定时器也调用 /api/domain-state", !!domainRead, urls);
+if (domainRead) settle(domainRead, { workspace_version: 2, registry_version: 2, registry_error: "登记处坏了", modules_version: 2, modules_error: "模块坏了", workspaces: [{ id: "ext-ws" }], providers: [{ id: "ext-p" }], modules: [], services: [], mcp_connections: [], vault: "unlocked" });
+await ticks(8);
+check("域读取合并工作区 / 登记处 / 模块版本与错误态且不拉整份 state", state.workspaceVersion === 2 && state.registryVersion === 2 && state.registryError === "登记处坏了" && state.modulesVersion === 2 && state.modulesError === "模块坏了" && state.workspaces[0].id === "ext-ws" && urls.filter((u) => u === "GET /api/state").length === beforeStateCalls, { state: { w: state.workspaceVersion, r: state.registryVersion, m: state.modulesVersion, re: state.registryError }, urls });
 check("兜底读取能把外部新增/损坏会话带进侧栏历史并推进水位",
   state.historyVersion === 12 && state.history[0].name === "external"
   && state.historyDamaged[0].name === "broken" && rendered.history > historyRendersBefore);

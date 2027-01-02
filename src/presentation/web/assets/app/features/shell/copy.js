@@ -4,6 +4,8 @@ export const shellCopy = {
   fenceAction: '去设置',
   toolchainTitle: '基础工具链未安装',
   updateTitle: '发现可用更新',
+  domainErrorTitle: '登记处 / 模块配置错误',
+  domainErrorAction: '重新读取',
   updateAction: '安装与更新',
   missingPrefix: '基础工具链未安装：',
   provision: '补全：node start.js --provision --ensure=toolchain --yes',

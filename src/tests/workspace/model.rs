@@ -4,32 +4,9 @@
 //! 联动：`workspace::detail::fs_workspace`、`workspace_model`、`service::facade`。
 
 use crate::units::business::workspace::api::{Workspace, WorkspaceTop};
-use crate::units::business::workspace::detail::fs_workspace::FsWorkspace;
-use crate::units::business::workspace::detail::workspace_model::WorkspaceTiming;
-use crate::units::business::workspace::service::WorkspaceService;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-fn fast() -> WorkspaceTiming {
-    WorkspaceTiming {
-        debounce: Duration::from_millis(10),
-        max_debounce: Duration::from_millis(40),
-        healthy_interval: Duration::from_millis(30),
-        degraded_interval: Duration::from_millis(10),
-        retry_interval: Duration::from_millis(20),
-    }
-}
-
-fn slow() -> WorkspaceTiming {
-    WorkspaceTiming {
-        debounce: Duration::from_secs(60),
-        max_debounce: Duration::from_secs(60),
-        healthy_interval: Duration::from_secs(60),
-        degraded_interval: Duration::from_secs(60),
-        retry_interval: Duration::from_secs(60),
-    }
-}
 
 fn wait_until<F: Fn() -> bool>(timeout: Duration, cond: F) -> bool {
     let deadline = Instant::now() + timeout;
@@ -61,27 +38,17 @@ fn write_raw(root: &Path, top: &WorkspaceTop) {
     std::fs::write(dir.join("workspace.yaml"), text).expect("写记录");
 }
 
-fn service(tag: &str, timing: WorkspaceTiming) -> (PathBuf, Arc<WorkspaceService>) {
-    let root = crate::tests::scratch(&format!("ws-model-{tag}"));
-    std::fs::create_dir_all(&root).expect("建工作区根");
-    let store = FsWorkspace::with_timing(root.clone(), timing);
-    (
-        root.clone(),
-        Arc::new(WorkspaceService::new(Arc::new(store))),
-    )
+fn service(tag: &str, fast: bool) -> (PathBuf, Arc<dyn Workspace + Send + Sync>) {
+    crate::tests::doubles::read_models::workspace_model_service(tag, fast)
 }
 
 /// 目的：首次与并发读共享同一份不可变快照（singleflight），同版本重复读不再重建。
 #[test]
 fn concurrent_first_reads_share_one_snapshot_and_reuse_it() {
-    let root = crate::tests::scratch("ws-model-singleflight");
-    std::fs::create_dir_all(&root).expect("建根");
+    let (root, svc) =
+        crate::tests::doubles::read_models::workspace_model_service("singleflight", true);
     write_raw(&root, &top("a", "甲", None));
     write_raw(&root, &top("b", "乙", None));
-    let svc = Arc::new(WorkspaceService::new(Arc::new(FsWorkspace::with_timing(
-        root.clone(),
-        fast(),
-    ))));
     let barrier = Arc::new(std::sync::Barrier::new(8));
     let mut handles = Vec::new();
     for _ in 0..8 {
@@ -114,7 +81,7 @@ fn concurrent_first_reads_share_one_snapshot_and_reuse_it() {
 /// 目的：外部新建 / 改 meta / 删除 / 改名与损坏记录最终收敛到快照；普通工作树文件变化不推进版本。
 #[test]
 fn external_record_and_tree_changes_converge_without_worktree_churn() {
-    let (root, svc) = service("external", fast());
+    let (root, svc) = service("external", true);
     write_raw(&root, &top("a", "甲", None));
     write_raw(&root, &top("b", "乙", None));
     std::fs::create_dir_all(root.join("a/trees/t1/agent")).expect("建树目录");
@@ -193,7 +160,7 @@ fn external_record_and_tree_changes_converge_without_worktree_churn() {
 /// 目的：树名目录索引外部变化与写入变化均推进版本；根失联在周期对账中收敛。
 #[test]
 fn tree_index_and_root_missing_converge() {
-    let (root, svc) = service("tree-root", fast());
+    let (root, svc) = service("tree-root", true);
     let external = crate::tests::scratch("ws-model-external-root");
     std::fs::create_dir_all(&external).expect("建外部根");
     write_raw(&root, &top("a", "甲", Some(external.clone())));
@@ -223,7 +190,7 @@ fn tree_index_and_root_missing_converge() {
 /// 目的：读侧共享快照可滞后但动作前 fresh 读取权威盘面；写成功推进版本，写失败版本不动。
 #[test]
 fn reads_use_snapshot_actions_read_fresh_and_failed_writes_keep_version() {
-    let (root, svc) = service("fresh", slow());
+    let (root, svc) = service("fresh", false);
     write_raw(&root, &top("a", "甲", None));
     let _ = svc.snapshot().expect("首份快照");
     std::thread::sleep(Duration::from_millis(80));

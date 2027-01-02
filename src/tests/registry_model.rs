@@ -6,56 +6,18 @@
 
 use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::catalog::registry::api::Settings;
-use crate::units::business::catalog::registry::detail::yaml_settings::YamlSettingsStore;
 use crate::units::business::catalog::registry::ports::SettingsStore;
-use crate::units::business::catalog::registry::service::RegistryService;
-use crate::units::business::catalog::registry::service::registry_model::RegistryTiming;
-use crate::units::pure::registry_model::api::{
-    Agent, AgentPreset, AgentPresets, ModelEntry, Provider,
-};
-use crate::units::resource::home::api::Home;
-use crate::units::resource::home::detail::FsHome;
-use crate::units::resource::home::service::HomeService;
+use crate::units::pure::registry_model::api::{Agent, ModelEntry, Provider};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-fn fast() -> RegistryTiming {
-    RegistryTiming {
-        stable_window: Duration::from_millis(60),
-        debounce: Duration::from_millis(10),
-        max_debounce: Duration::from_millis(40),
-        healthy_interval: Duration::from_millis(40),
-        degraded_interval: Duration::from_millis(10),
-        retry_interval: Duration::from_millis(20),
-    }
+fn fast() -> bool {
+    true
 }
-
-fn slow() -> RegistryTiming {
-    RegistryTiming {
-        stable_window: Duration::from_secs(60),
-        debounce: Duration::from_secs(60),
-        max_debounce: Duration::from_secs(60),
-        healthy_interval: Duration::from_secs(60),
-        degraded_interval: Duration::from_secs(60),
-        retry_interval: Duration::from_secs(60),
-    }
-}
-
-fn presets() -> AgentPresets {
-    AgentPresets {
-        base: "standard".to_string(),
-        presets: vec![AgentPreset {
-            id: "standard".to_string(),
-            name: "标准".to_string(),
-            note: String::new(),
-            chara: String::new(),
-            modules: Vec::new(),
-            model: None,
-            tools: vec!["shell".to_string()],
-        }],
-    }
+fn slow() -> bool {
+    false
 }
 
 fn wait_until<F: Fn() -> bool>(timeout: Duration, cond: F) -> bool {
@@ -74,32 +36,17 @@ fn wait_until<F: Fn() -> bool>(timeout: Duration, cond: F) -> bool {
 struct Fixture {
     home: PathBuf,
     store: Arc<dyn SettingsStore + Send + Sync>,
-    service: RegistryService,
+    service: Box<dyn Registry>,
 }
 
-fn fixture(tag: &str, timing: RegistryTiming) -> Fixture {
-    let root = crate::tests::scratch(&format!("registry-model-{tag}"));
-    let home = root.join("data/.home");
-    let _ = std::fs::create_dir_all(&home);
-    let home_port: Arc<dyn Home> = Arc::new(HomeService::new(Box::new(FsHome::new(home.clone()))));
-    let store: Arc<dyn SettingsStore + Send + Sync> =
-        Arc::new(YamlSettingsStore::new(Arc::clone(&home_port)));
-    let mut service = RegistryService::with_timing(
-        Arc::clone(&store),
-        crate::tests::doubles::test_llm_demo(),
-        Arc::new(crate::kernel::ports::NoopLog),
-        presets(),
-        timing,
-    )
-    .expect("装配登记处");
-    service.watch_home(home.clone());
+fn fixture(tag: &str, fast: bool) -> Fixture {
+    let f = crate::tests::doubles::read_models::registry_model_fixture(tag, fast);
     Fixture {
-        home,
-        store,
-        service,
+        home: f.home,
+        store: f.store,
+        service: f.service,
     }
 }
-
 fn external(store: &dyn SettingsStore, change: impl FnOnce(&mut Settings)) {
     let mut s = store.load().expect("外部读");
     change(&mut s);
@@ -352,23 +299,14 @@ fn failed_save_keeps_snapshot_and_version_and_next_write_still_works() {
     let root = crate::tests::scratch("registry-model-save-fail");
     let home = root.join("data/.home");
     let _ = std::fs::create_dir_all(&home);
-    let home_port: Arc<dyn Home> = Arc::new(HomeService::new(Box::new(FsHome::new(home.clone()))));
-    let inner: Arc<dyn SettingsStore + Send + Sync> =
-        Arc::new(YamlSettingsStore::new(Arc::clone(&home_port)));
+    let inner = crate::tests::doubles::read_models::registry_model_store(&home);
     let fail_save = Arc::new(AtomicBool::new(false));
     let store: Arc<dyn SettingsStore + Send + Sync> = Arc::new(ToggleFailStore {
         inner: Arc::clone(&inner),
         fail_save: Arc::clone(&fail_save),
     });
-    let mut service = RegistryService::with_timing(
-        store,
-        crate::tests::doubles::test_llm_demo(),
-        Arc::new(crate::kernel::ports::NoopLog),
-        presets(),
-        fast(),
-    )
-    .expect("装配");
-    service.watch_home(home.clone());
+    let mut service =
+        crate::tests::doubles::read_models::registry_model_service(home.clone(), store, true);
     let v = service.version();
     service
         .provider_upsert(v, "p1", "http://x", "k")

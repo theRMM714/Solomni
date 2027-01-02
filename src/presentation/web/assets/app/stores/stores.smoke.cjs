@@ -116,6 +116,32 @@ const late = s.projectSessionState(st2, {
 }, { scopedSid: "a" });
 check(late && late.opened.length === 0 && !st2.sessions.has("a"), "带 sid 响应不得重开已关闭的会话");
 
+
+/* ---------- 非会话域共享快照投影：按域版本合并、错误态同快照、低版本不回退 ---------- */
+const st3 = s.createState();
+s.projectSnapshot(st3, { workspace_version: 3, registry_version: 5, registry_error: null, modules_version: 2, modules_error: null, workspaces: [{ id: "w1" }], providers: [{ id: "p1" }], modules: [{ id: "m1" }], history_version: 1, history: [], history_damaged: [], sessions: [] });
+check(st3.workspaceVersion === 3 && st3.registryVersion === 5 && st3.modulesVersion === 2, "整份快照种下非会话域版本");
+check(s.isVersionConflict(new Error("登记处版本已变化（当前 6，调用方 5）：请刷新后重试")) && !s.isVersionConflict(new Error("api_key 不能为空")), "版本冲突与校验错误可区分");
+const changed1 = s.projectDomainState(st3, { workspace_version: 4, registry_version: 6, registry_error: "登记处坏了", modules_version: 3, modules_error: "模块坏了", workspaces: [{ id: "w2" }], providers: [{ id: "p2" }], settings: { streaming: false }, modules: [{ id: "m2" }], pending: [], rejected: ["bad"], services: [], mcp_connections: [], vault: "unlocked" });
+check(changed1.workspace && changed1.registry && changed1.modules && changed1.errors, "域读取高版本区段标记变化");
+check(st3.workspaceVersion === 4 && st3.workspaces[0].id === "w2" && st3.registryVersion === 6 && st3.registryError === "登记处坏了" && st3.providers[0].id === "p2" && st3.modulesVersion === 3 && st3.modulesError === "模块坏了" && st3.modules[0].id === "m2" && st3.rejected[0] === "bad", "域读取按版本合并数据与错误态");
+const oldDomain = s.projectDomainState(st3, { workspace_version: 3, registry_version: 5, registry_error: null, modules_version: 2, modules_error: null, workspaces: [{ id: "old" }], providers: [{ id: "old" }], modules: [{ id: "old" }] });
+check(!oldDomain.workspace && !oldDomain.registry && !oldDomain.modules && st3.workspaces[0].id === "w2" && st3.providers[0].id === "p2" && st3.modules[0].id === "m2" && st3.registryError === "登记处坏了", "低版本域区段不能覆盖当前状态与错误态");
+// 同版本但错误态字段存在（修复后错误清空伴随版本推进；同版本重放幂等）
+const sameDomain = s.projectDomainState(st3, { workspace_version: 4, registry_version: 6, registry_error: "登记处坏了", modules_version: 3, modules_error: "模块坏了" });
+check(!sameDomain.workspace && !sameDomain.registry && !sameDomain.modules && st3.registryError === "登记处坏了", "同版本无变化不误报变化");
+// 模块监视：模块域版本 / 错误 / 服务变化触发通知，且一个订阅者出错不影响其它。
+const mwatch = s.createModulesWatch(st3, () => {});
+let moduleHits = 0;
+mwatch.on(() => { moduleHits += 1; });
+check(mwatch.check() === true, "模块监视首次检查算变化");
+check(mwatch.check() === false, "模块域未变不通知");
+st3.modulesError = "新的模块错误";
+check(mwatch.check() === true, "模块错误态变化触发通知");
+mwatch.notify();
+check(moduleHits === 1, "模块监视通知订阅者");
+
+
 if (fails.length) {
   for (const f of fails) console.log("FAIL " + f);
   console.log("STORES-SMOKE-FAIL");

@@ -52,6 +52,8 @@ enum Signal {
 
 type Sink = Arc<dyn Fn(Signal) + Send + Sync>;
 
+type WatchFilter = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
 /// 目的：可替换的订阅后端：生产用 `notify`，用例注入内存事件源。
 trait Backend: Send + 'static {
     fn arm(
@@ -169,7 +171,7 @@ fn spawn_watch<B: Backend>(
 fn spawn_watch_filtered<B: Backend>(
     root: PathBuf,
     options: WatchOptions,
-    filter: Option<Arc<dyn Fn(&Path) -> bool + Send + Sync>>,
+    filter: Option<WatchFilter>,
     on_hint: Arc<dyn Fn() + Send + Sync>,
     mut backend: B,
 ) -> Watch {

@@ -37,6 +37,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod domain_state;
 mod session_state;
 
 // ---------- 假入站面 ----------
@@ -1714,6 +1715,7 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/dirs?path=.", "", 200, "\"path\""),
         ("GET", "/api/state", "", 200, "\"modules\""),
         ("GET", "/api/session-state", "", 200, "\"history_version\""),
+        ("GET", "/api/domain-state", "", 200, "\"modules_version\""),
         ("GET", "/api/modules/demo/config", "", 200, "\"groups\""),
         ("GET", "/api/residents/demo/svc", "", 200, "\"service\""),
         (

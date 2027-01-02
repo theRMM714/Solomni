@@ -42,6 +42,7 @@ mod host;
 mod io;
 mod probe;
 mod proxy;
+pub(crate) mod read_models;
 mod registry;
 mod residents;
 mod vm;

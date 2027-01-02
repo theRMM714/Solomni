@@ -4,6 +4,7 @@
  * 联动：由 runtime.js / pages.js / storage.js 引用，经 ui.detail 渲染。 */
 
 export const settingsCopy = {
+  registryConflictDirty: '登记处已在外部修改：当前表单有未保存输入，未自动覆盖；保存提交后可按提示刷新基线并重试',
   thinkingLevels: {
     detail: '默认 off / low / high / max；可追加任意标签（如 xhigh、高）。标签就是档位，模型登记按它写「标签 → 映射值」；会话状态栏切档时只列这组模型都登记了的标签。',
   },

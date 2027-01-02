@@ -56,6 +56,7 @@ pub trait RegistryOps: Send + Sync {
     fn agent_tools(&self) -> Result<Vec<AgentToolView>, String>;
     /// 点名：按名字取 agent 视图；**不猜、不代选**——名字不在登记处就如实报错。
     fn pick_agents(&self, names: &[String]) -> Result<Vec<AgentView>, String>;
+    #[allow(clippy::too_many_arguments)]
     fn upsert_agent(
         &self,
         expected_version: u64,

@@ -1708,6 +1708,22 @@ setTimeout(async () => {
           perm = body.profile || "offline";
           return { ok: true, json: async () => ({ ok: true }) };
         }
+        if (u.indexOf("/api/session-state") === 0) {
+          const view = {
+            sid: "sb", agent: "single", flows: false, running: false, run: "active",
+            permission_profile: perm, permission_label: perm === "online" ? "联网" : "离线",
+            permission_narrowed: false, permission_parent: null,
+            sandbox_capabilities: ["net_off", "net_public"], sandbox: "host",
+            workspace_id: "ws-v", workspace_name: "ws-v", worktree: true, capabilities: [],
+          };
+          return { ok: true, json: async () => ({
+            history_version: 0,
+            history: [{ name: "sb", agent: "single", done: false, run: "active", sandbox: { policy: "host" }, parent: null, workspace: "ws-v" }],
+            history_damaged: [],
+            sid: "sb", found: true, known: true,
+            sessions: [view],
+          }) };
+        }
         if (u.indexOf("/api/state") === 0) {
           const snap = JSON.parse(JSON.stringify(baseSnap));
           snap.sessions = [{

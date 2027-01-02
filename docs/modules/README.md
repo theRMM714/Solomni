@@ -17,6 +17,7 @@
 - 信任语义：模块分两类——`bundled`（随包，编译期由 `build.rs` 扫 `modules/*/module.yaml` 生成名单，`domain/trust.rs::is_bundled` 判定）与第三方。随包模块直接可信；第三方模块默认只进 `Roster.pending`，只有 `ModuleTrust` 里记着**同一个 id + 同一个 version** 时才进 `Roster.modules`。信任绑版本，模块升级 / 改版本后自动回到 `pending`；`untrust_module` 撤销信任，随包模块不允许撤销。agent、工具面与常驻服务只看 `Roster.modules`，构建入口是例外（用户点名的显式动作，可编 `pending` 模块）。
 - 启停语义：有效值 = 用户覆盖（`data/.home/` 的 `modules.yaml`）?? 作者默认（`module.yaml` 顶层 `enabled` 与 `services.<名>.enabled`）；**模块停用 ⇒ 它的服务一律有效地停用**（`src/units/business/catalog/modules/domain/state.rs`）。
 - 契约类型：`Module` / `ModuleManifest` / `Roster` / `ToolDecl` / `ServiceDecl` / `SecretDecl` / `Param` / `ParamType` 由本单元拥有，其它单元只经 `api` 引用。
+- **读模型与写冲突**：`ModulesService` 持有版本化不可变快照（`roster` / `switches` / `state` / `trust` / `error`）；`FsModules` 目录、`Home` 的 `modules.yaml` / `modules-trust.yaml`、模块私有区配置目录经 `Watch` 窄过滤变化提示加周期对账兜底。状态 / 信任非法内容在稳定窗口内保留 last-good 静默，超窗发布 `modules_error` 并升版本，修复后自动清错并再升版本；错误期间写动作拒绝。所有写方法（启停 / 服务启停 / 信任 / 配置 / `control_resident` 的 enable·disable）带调用方读取时的 `expected_version`：写前直接读盘 + source stamp 校验，外部已变或 watcher 已吸收修改后旧视图保存都拒绝；写 / 配置成功才升版本，失败不动。`/api/state` 与 `/api/domain-state` 暴露同一快照的 `modules_version` / `modules_error` 与清单区段。
 - 状态归属：模块清单、启停状态与安装信任由本单元持有；启停的用户覆盖在 `data/.home/` 的 `modules.yaml`，安装信任在 `data/.home/` 的 `modules-trust.yaml`，作者默认在 `module.yaml`。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
@@ -27,7 +28,7 @@
 ## 改动本单元时必须同步
 
 - `module.yaml` 契约 → [rules/specs/module.md](../../rules/specs/module.md)；`Param` / `ParamType` 被 `tools` 的 `ToolSchema` 消费。
-- 清单扫描 / 校验与信任用例：`src/tests/modules.rs`；扫描适配器的契约在 `src/tests/detail/modules.rs`。
+- 清单扫描 / 校验与信任用例：`src/tests/modules.rs`；读模型与冲突用例：`src/tests/modules_model.rs`；扫描适配器的契约在 `src/tests/detail/modules.rs`。
 - 信任契约（随包 / 第三方、版本绑定、撤销）→ [rules/specs/module.md](../../rules/specs/module.md)。
 - 端口矩阵（`ModuleSource` / `ModuleStateStore` / `ModuleTrustStore`）→ [rules/testing/doubles.md](../../rules/testing/doubles.md) 三。
 
