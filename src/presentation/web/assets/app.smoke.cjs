@@ -873,13 +873,12 @@ setTimeout(async () => {
       if (!onlyLastStreams) loadErrors.push("流式光标检查：块数=" + r.n + "、首块=" + r.first + "、末块=" + r.last);
     } catch (e) { loadErrors.push("流式光标检查失败：" + e.message); }
   }
-  // **流式 Markdown**：第二片到达时仍要重渲染，不能退回 textContent。
-  // 这里曾因 updateLiveGroup 的参数 g 遮蔽了注入上下文 g，`g.markdownToHtml` 恒为 undefined：
-  // 首片有 Markdown，之后每一片都被纯文本覆盖，直到定稿才恢复。
+  // **流式 Markdown**：第二片到达时仍要走块级 Markdown 路径，不能退回 textContent。
+  // 流式正文按块落到 .md 的子节点里（尾块就地重填），所以看首块的 innerHTML，而不是 .md 自身的 innerHTML。
   let liveMarkdown = false;
   if (!loadErrors.length) {
     try {
-      sandbox.markdownToHtml = (t) => '<b>' + String(t) + '</b>';
+      sandbox.createBlockStream = () => ({ update: (t) => ({ blocks: [], tail: { tag: 'b', html: String(t) } }) });
       const r = vm.runInNewContext(
         "(function () {" +
           "const s = { sid: 'mdl', lines: [], live: [], sending: true, done: false, readonly: false, fold: {}, scroll: {} };" +
@@ -891,13 +890,13 @@ setTimeout(async () => {
           "renderStream();" +
           "const box = document.querySelector('#stream');" +
           "let md = null; (function walk(n) { for (const c of (n.children || [])) { if (String(c.className).indexOf('md') >= 0) md = md || c; walk(c); } })(box);" +
-          "return { html: md && md.innerHTML, text: md && md.textContent }; })()",
+          "return { html: md && md.children[0] && md.children[0].innerHTML, text: md && md.textContent }; })()",
         sandbox
       );
-      liveMarkdown = !!r && r.html === '<b>**甲**乙</b>' && r.text === '';
+      liveMarkdown = !!r && r.html === '**甲**乙' && r.text === '';
       if (!liveMarkdown) loadErrors.push("流式 Markdown 检查：" + JSON.stringify(r));
     } catch (e) { loadErrors.push("流式 Markdown 检查失败：" + e.message); }
-    finally { delete sandbox.markdownToHtml; }
+    finally { delete sandbox.createBlockStream; }
   }
   // **运行态归一**：事件是唯一真相，/api/state 的 running 只是**对账副本**。
   //  ① 有实时知识的会话：快照说在跑也不能覆盖（收尾事件到了就是收尾）；

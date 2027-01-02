@@ -1,6 +1,6 @@
 /* 目的：转录的行级渲染部件——Markdown 容器、折叠 store、工具卡片、长路径胶囊、单行/说明行。
- * 管：mdNode / appendBody / fold* / flushScroll / toolDetail / toolCard / buildRootList / shortPath /
- *   reasoningBlock / lineBlock / sessionNote。
+ * 管：mdNode / mdBox / mdBlockNode / mdBlockFill / appendBody / fold* / flushScroll / toolDetail / toolCard /
+ *   buildRootList / shortPath / reasoningBlock / lineBlock / sessionNote。
  * 不管：不决定渲染哪些行、不管整帧与增量策略（见 ./stream.js 与 ./page.js）。
  * 联动：折叠与滚动位置存在会话上（fold / scroll）；长路径根来自 state.pathRoots（由向导写入）；
  *   回执说明按码从 `../../core/i18n.js` 取文本。 */
@@ -25,14 +25,34 @@ function toolTone(t) {
   return SEVERITY[info.severity] || (info.ok ? SEVERITY.info : SEVERITY.error);
 }
 
-/// 思维链块：永远默认折叠，点击（原生 details）才展开。
-/// Markdown 容器：有渲染器就渲染，没有就退回纯文本（安全）。
 function mdNode(text) {
-  const d = doc.createElement('div');
-  d.className = 'md';
+  const d = mdBox();
   if (typeof g.markdownToHtml === 'function') d.innerHTML = shortPath(g.markdownToHtml(text));
   else d.textContent = text;
   return d;
+}
+
+/// Markdown 容器（.md）：定稿行走 mdNode 整段 innerHTML；流式期间由 ./stream.js 按块往里落节点。
+function mdBox() {
+  const d = doc.createElement('div');
+  d.className = 'md';
+  return d;
+}
+
+/// 一个顶层块（md.js 的块描述）的节点：标签、class、start 与内部 HTML 同一块数据，
+/// 所以按块拼出的容器与 mdNode 整段渲染的 HTML 同形。
+function mdBlockNode(b) {
+  const el = doc.createElement(b.tag);
+  if (b.cls) el.className = b.cls;
+  mdBlockFill(el, b);
+  return el;
+}
+
+/// 就地重填一个块节点（标签不变时用）：只改这一块自己的属性与内部 HTML。
+function mdBlockFill(el, b) {
+  if (b.cls) el.className = b.cls;
+  if (b.tag === 'ol' && b.start && b.start !== 1) el.setAttribute('start', String(b.start));
+  el.innerHTML = shortPath(b.html);
 }
 
 /// 正文：**所有行同一条渲染路径**（Markdown）。
@@ -150,13 +170,22 @@ function buildRootList(roots) {
   return out.length ? out : null;
 }
 
+/// 匹配正则按 state.pathRoots 的引用缓存：根列表是整体替换的，换了一份才重建，缩写本身只做一次替换。
+let rootMatcher = { list: null, re: null };
+function rootRegex(list) {
+  if (rootMatcher.list !== list) {
+    const alt = list.map((it) => app.escapeRe(it.root)).join('|');
+    rootMatcher = { list: list, re: new RegExp('(?:' + alt + ')/([^\\s<>\\x22\\x27&]*)', 'g') };
+  }
+  return rootMatcher.re;
+}
+
 /// 把正文 HTML 里的长路径替换成短式胶囊（完整路径进 title）。
 function shortPath(html) {
   const src = String(html == null ? '' : html);
   const list = state.pathRoots;
   if (!list || !list.length) return src;
-  const alt = list.map((it) => app.escapeRe(it.root)).join('|');
-  const re = new RegExp('(?:' + alt + ')/([^\\s<>\\x22\\x27&]*)', 'g');
+  const re = rootRegex(list);
   return src.replace(re, (m, rel, offset, whole) => {
     // 前面还是路径字符 → 只是一个更长路径的中间段，不动它
     const before = offset > 0 ? whole[offset - 1] : '';
@@ -249,10 +278,10 @@ function sessionNote(s) {
   return d;
 }
 
-export { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, toolTone, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll };
+export { mdNode, mdBox, mdBlockNode, mdBlockFill, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, toolTone, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll };
 
 /// 挂载：装配依赖并把本模块的入口交给组装点。
 export function mount(root, deps) {
   ({ g, doc, state, ui, app } = deps);
-  Object.assign(root, { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, toolTone, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll });
+  Object.assign(root, { mdNode, mdBox, mdBlockNode, mdBlockFill, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, toolTone, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll });
 }

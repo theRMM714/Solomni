@@ -1,18 +1,19 @@
-/* 目的：流式区（打字指示、实时块、增量重画）、整帧重建入口 renderStream，以及双滚动的跟随锁存与浮标。
+/* 目的：流式区（打字指示、实时块、按块增量重画）、整帧重建入口 renderStream，以及双滚动的跟随锁存与浮标。
  * 管：buildStreamBoxes / updateLiveGroup / renderLive / renderStream / 合并渲染节拍（scheduleLiveTick）/
  *   双滚动跟随锁存（boxes.follow = 外层 #stream 在底 && 最新回合 .loop-body 在底）与全局唯一的「回到底部」浮标（boxes.jump）。
  * 不管：不定义行的长相（./parts.js）、不定义气泡与回合（./turn.js）、不决定整帧时机（./page.js）、
- *   跟随判定的边界（./scroll.js 的纯函数）。
+ *   跟随判定的边界（./scroll.js 的纯函数）、Markdown 块的切分（md.js 的 createBlockStream）。
  * 联动：裁决门要整帧重画时经 app.renderGate 晚绑定，避免与本模块互相 import；
  *   外层 #stream 滚回合；展开回合的 .loop-body 限高内滚（到顶/底后由原生链式滚动交给 #stream）。
  *   滚动监听挂在 #stream 上，以 capture 委托接收外层与子滚动盒的 scroll（scroll 不冒泡），只挂一次；
- *   浮标挂容器末尾，整帧重建时随容器一起重建。 */
+ *   浮标挂容器末尾，整帧重建时随容器一起重建；
+ *   流式正文按块落位：只重算最后一个可能未闭合的块，已闭合块的节点不再动。 */
 
-import { mdNode, toolCard, reasoningBlock, shortPath, flushScroll } from './parts.js';
+import { mdBox, mdBlockNode, mdBlockFill, toolCard, reasoningBlock, flushScroll } from './parts.js';
 import { renderDone, syncLoops } from './turn.js';
 import { boxes } from './dom.js';
 import { transcriptCopy } from './copy.js';
-import { followAfterScroll, contentHeight, scrollTopFrom } from './scroll.js';
+import { followAfterScroll, scrollTopFrom } from './scroll.js';
 
 let g, doc, state, ui, app;
 
@@ -20,13 +21,18 @@ let g, doc, state, ui, app;
 const $ = (sel) => doc.querySelector(sel);
 
 /// 打字指示器只有一个，靠 class 显隐；不参与流的 append 顺序。
+/// 返回这一帧显隐是否变了（变了才算有新内容要跟随）。
 function syncTyping(s) {
   if (!boxes.typing) return;
   const live = s.live || [];
   const hasLive = live.some((b) => b.kind === 'tool' || (b.segments && b.segments.length));
   const busy = app.isBusy(s);
-  boxes.typing.textContent = s.working ? '正在工作：' + s.working : '正在工作…';
-  boxes.typing.className = busy && !hasLive ? 'typing' : 'typing hidden';
+  const label = s.working ? '正在工作：' + s.working : '正在工作…';
+  if (boxes.typing.textContent !== label) boxes.typing.textContent = label;
+  const cls = busy && !hasLive ? 'typing' : 'typing hidden';
+  if (boxes.typing.className === cls) return false;
+  boxes.typing.className = cls;
+  return true;
 }
 
 /* 双滚动跟随锁存：外层 #stream 在底 && 最新回合 .loop-body 在底才算跟随。
@@ -40,17 +46,12 @@ function newestLoop() { return boxes.loops.length ? boxes.loops[boxes.loops.leng
 /// 最新回合的内层滚动盒；空会话 / 还没有回合时为 null。
 function newestBody() { const lp = newestLoop(); return lp && lp.body ? lp.body : null; }
 
-/// 内容高度：外层 + 最新回合内层（内层限高后，增长只反映在内层 scrollHeight 上）。
-/// 桩 DOM 没有布局时按 0 算——只用来判断"这一帧有没有新内容"。
-function streamHeight() {
-  return contentHeight($('#stream'), newestBody());
-}
-
 /// 贴底：跟随态下的增量与整帧重建都只经这里写滚动位置——外层与最新回合内层一起到底。
 function scrollToBottom() {
   const box = $('#stream');
   if (!box) return;
-  if (typeof box.scrollHeight === 'number') box.scrollTop = box.scrollHeight;
+  const h = box.scrollHeight;
+  if (typeof h === 'number') box.scrollTop = h;
   const inner = newestBody();
   if (inner && typeof inner.scrollHeight === 'number') inner.scrollTop = inner.scrollHeight;
 }
@@ -136,12 +137,47 @@ function liveTurnNode(owner) {
   const body = doc.createElement('div');
   body.className = 'turn-body';
   el.appendChild(body);
-  return { node: el, body, cot: null, textWrap: null, text: null, textValue: '', tools: null, toolList: null };
+  return { node: el, body, cot: null, textWrap: null, text: null, textValue: '', stream: null, textDone: 0, tail: null, tailTag: '', tailKey: '', tools: null, toolList: null, toolSummary: '' };
 }
 
+/// 流式正文按块落位：游标只重算最后一个可能未闭合的块，已闭合的块追加进 .md 后不再动。
+/// 上一帧的尾块从它的起始行重算：块型不变时就地重填（只改它自己的属性与内部 HTML），这一帧闭合了就留在原位、
+/// 尾块另建；块型变了（如段落行后补上表格分隔行）才换节点。
+function renderLiveText(ui, txt) {
+  const r = ui.stream.update(txt);
+  const keyOf = (b) => b.tag + ':' + (b.start || 0) + ':' + b.html;
+  if (r.blocks.length < ui.textDone) { ui.text.innerHTML = ''; ui.textDone = 0; ui.tail = null; ui.tailTag = ''; ui.tailKey = ''; }
+  let i = ui.textDone;
+  if (ui.tail) {
+    const closed = i < r.blocks.length;
+    const again = closed ? r.blocks[i] : r.tail;
+    if (again && again.tag === ui.tailTag) {
+      if (ui.tailKey !== keyOf(again)) { mdBlockFill(ui.tail, again); ui.tailKey = keyOf(again); }
+      if (!closed) return;
+      ui.tail = null; ui.tailTag = ''; ui.tailKey = '';
+      i += 1;
+    } else {
+      ui.text.removeChild(ui.tail);
+      ui.tail = null; ui.tailTag = ''; ui.tailKey = '';
+    }
+  }
+  for (; i < r.blocks.length; i += 1) ui.text.appendChild(mdBlockNode(r.blocks[i]));
+  ui.textDone = r.blocks.length;
+  const tail = r.tail;
+  if (!tail) return;
+  ui.tail = mdBlockNode(tail);
+  ui.tailTag = tail.tag;
+  ui.tailKey = keyOf(tail);
+  ui.text.appendChild(ui.tail);
+}
+
+/// 返回 { content, shape }：content = 这一帧往节点里写了新内容（要跟随贴底）；
+/// shape = 流式容器的形状变了（新建块节点或空块显隐翻转），./turn.js 的 syncLoops 据此才需要重算折叠态的留白。
 function updateLiveGroup(grp, gi, s, showCot, streaming) {
   const ui = grp.ui;
   const segs = (grp.msg && grp.msg.segments) || [];
+  let content = false;
+  let shape = false;
   let cot = '';
   let txt = '';
   for (const seg of segs) {
@@ -156,10 +192,12 @@ function updateLiveGroup(grp, gi, s, showCot, streaming) {
       if (ui.textWrap) ui.body.insertBefore(node, ui.textWrap);
       else ui.body.appendChild(node);
       ui.cot = { node, text: cot };
+      content = true;
     } else if (ui.cot.text !== cot) {
       const body = ui.cot.node.children && ui.cot.node.children[1];
       if (body) body.textContent = cot;
       ui.cot.text = cot;
+      content = true;
     }
   }
   if (txt) {
@@ -167,13 +205,17 @@ function updateLiveGroup(grp, gi, s, showCot, streaming) {
       ui.textWrap = doc.createElement('div');
       ui.textWrap.className = 'turn-text';
       ui.body.appendChild(ui.textWrap);
-      ui.text = mdNode(txt);
+      ui.text = mdBox();
       ui.textWrap.appendChild(ui.text);
-      ui.textValue = txt;
-    } else if (ui.textValue !== txt) {
-      if (typeof g.markdownToHtml === 'function') ui.text.innerHTML = shortPath(g.markdownToHtml(txt));
+      if (typeof g.createBlockStream === 'function') ui.stream = g.createBlockStream();
+      ui.textValue = '';
+    }
+    // 正文变了才重填（尾块就地、闭合块追加）并算作新内容；没变的帧不碰正文节点。
+    if (ui.textValue !== txt) {
+      if (ui.stream) renderLiveText(ui, txt);
       else ui.text.textContent = txt;
       ui.textValue = txt;
+      content = true;
     }
   }
   if (grp.tools.length) {
@@ -186,17 +228,26 @@ function updateLiveGroup(grp, gi, s, showCot, streaming) {
       ui.toolList.className = 'tool-list';
       ui.tools.appendChild(ui.toolList);
       ui.body.appendChild(ui.tools);
+      content = true;
     }
     const failed = grp.tools.filter((tb) => tb.tool && !tb.tool.ok).length;
-    ui.tools.children[0].textContent = '工具调用 · ' + grp.tools.length + (failed ? '（' + failed + ' 失败）' : '');
+    const summary = '工具调用 · ' + grp.tools.length + (failed ? '（' + failed + ' 失败）' : '');
+    if (ui.toolSummary !== summary) { ui.tools.children[0].textContent = summary; ui.toolSummary = summary; }
     for (const tb of grp.tools) {
       if (tb._node) continue;
       tb._node = toolCard(tb.tool, s, 'LT' + gi + '-' + grp.tools.indexOf(tb), '');
       ui.toolList.appendChild(tb._node);
+      content = true;
     }
   }
   const visible = (showCot && !!cot) || !!txt || grp.tools.length > 0;
-  ui.node.className = 'turn live' + (visible ? '' : ' empty') + (streaming && visible ? ' streaming' : '');
+  const cls = 'turn live' + (visible ? '' : ' empty') + (streaming && visible ? ' streaming' : '');
+  if (ui.node.className !== cls) {
+    const wasVisible = ui.node.className.indexOf('empty') < 0;
+    ui.node.className = cls;
+    if (wasVisible !== visible) shape = true;
+  }
+  return { content: content, shape: shape };
 }
 
 /// 流式块按"一次回复"分组：消息 + 随后的工具调用合成同一个临时轮，定稿后形状不变。
@@ -218,18 +269,24 @@ function renderLive(s, full) {
   const showCot = !!state.settings.show_reasoning;
   let lastMsg = -1;
   groups.forEach((g, gi) => { if (g.msg) lastMsg = gi; });
+  let content = false;
+  let shape = false;
   groups.forEach((g, gi) => {
     const owner = g.msg || g.tools[0];
     if (!owner) return;
     if (!owner._ui) {
       owner._ui = liveTurnNode(owner);
       boxes.live.appendChild(owner._ui.node);
+      shape = true;
     }
     g.ui = owner._ui;
     if (g.msg) g.msg._node = owner._ui.node;
-    updateLiveGroup(g, gi, s, showCot, gi === lastMsg);
+    const r = updateLiveGroup(g, gi, s, showCot, gi === lastMsg);
+    content = content || r.content;
+    shape = shape || r.shape;
   });
   flushScroll(s);
+  return { content: content, shape: shape };
 }
 
 /// 整帧重建前记下 #stream 的滚动位置：同会话重画（切思维链开关、重置、回档）不该把回看的人弹走。
@@ -263,9 +320,10 @@ function restoreLoopTops(tops) {
   }
 }
 
-/// 收尾：跟随即外层与最新回合内层一起贴底，不跟随就保持视口、有新内容才点亮浮标。
+/// 收尾：跟随且这一帧有新内容才把外层与最新回合内层一起贴底（没有新内容不动滚动位置），
+/// 不跟随就保持视口、有新内容才点亮浮标。
 function settleScroll(fresh) {
-  if (isFollow()) { scrollToBottom(); syncJump(false); }
+  if (isFollow()) { if (fresh) scrollToBottom(); syncJump(false); }
   else syncJump(fresh);
 }
 
@@ -295,8 +353,8 @@ function renderStream(force) {
   const prevTop = scanTop();
   const prevLoopTops = switching ? null : scanLoopTops();
   const prevCount = boxes.doneState.count;
-  const prevH = streamHeight();
   let rebuilt = false;
+  let liveFresh = false;
   if (full) {
     if (switching) setFollow(true);
     // 切会话 / 重置 / 开关变化：容器与全部行重建（折叠与 <pre> 滚动由 store 恢复）。
@@ -314,10 +372,10 @@ function renderStream(force) {
       if (boxes.live) boxes.live.innerHTML = '';
       for (const b of (s.live || [])) { b._node = null; b._cot = null; b._txt = null; }
     } else {
-      renderLive(s, false);
+      liveFresh = renderLive(s, false).content;
     }
   }
-  syncTyping(s);
+  const typingFresh = syncTyping(s);
   syncLoops(s);
   const frame = full || rebuilt;
   // 重建把容器清空了，滚动位置回到 0：等折叠状态与打字指示都落定后，跟随就贴底，否则写回重建前的外层与各内层位置。
@@ -325,8 +383,8 @@ function renderStream(force) {
     if (isFollow()) scrollToBottom();
     else { restoreTop(prevTop); restoreLoopTops(prevLoopTops); }
   }
-  // 整帧重建本身不算「新消息」；只有增量追加出了真内容才点亮浮标。
-  settleScroll(!frame && (boxes.doneState.count !== prevCount || streamHeight() > prevH));
+  // 整帧重建本身不算「新消息」；只有增量真的写出了内容（定稿行、流式块、打字指示）才点亮浮标。
+  settleScroll(!frame && (boxes.doneState.count !== prevCount || liveFresh || typingFresh));
   app.syncSendButton(s);
 }
 
@@ -343,15 +401,15 @@ function scheduleLiveTick() {
   else g.setTimeout(run, 0);
 }
 
-/// 流式增量帧：只 append 新的流式节点，绝不重建已有节点。
+/// 流式增量帧：只 append 新的流式节点、就地重填最后一个 Markdown 块，绝不重建已有节点；
+/// 「有没有新内容」由渲染路径按数据侧判定，不读布局；折叠态只在流式容器形状变了时重算。
 function renderLiveTick(s) {
   if (!s) return;
   if (!boxes.live || boxes.owner !== s.sid) { renderStream(true); return; }
-  const prevH = streamHeight();
-  renderLive(s, false);
-  syncTyping(s);
-  syncLoops(s);
-  settleScroll(streamHeight() > prevH);
+  const live = renderLive(s, false);
+  const typingFresh = syncTyping(s);
+  if (live.shape) syncLoops(s);
+  settleScroll(live.content || typingFresh);
   app.syncSendButton(s);
   app.syncStatusbar(s);
   if (s.workDirty) { s.workDirty = false; app.loadWork(s.sid, true); }
