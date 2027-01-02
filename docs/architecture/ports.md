@@ -11,7 +11,7 @@
 - 纯逻辑（信封解析、引擎循环、多节点状态派生、提示词渲染）**刻意不抽象**：不是 IO、没有可替换实现，就不加 trait。
 - 端口只有一个持有者：**定义它的那个单元的 `service.rs`**（R12）。**例外**：`kernel` 的机制端口（`Log` / `HostProbe` / `ToolHandler` / `AskUser` / `ProcessRunner` / `FenceHost` / `FenceGate` / `UserPath` / `PathCodec` / `SessionHost`）全项目共享；`TurnHost` 由 `turn` 声明（`src/units/business/turn/turn/api.rs`）、由 `runtime` 实现（`src/units/business/runtime/service/handle.rs`）——业务声明它需要宿主代做什么，最顶层（`runtime`）来实现。
 - 新增端口前先问一句：**这是 IO 或可替换点吗**？不是就别加 trait（`tests/gates/structure/capability.js`）。
-- **IO 原语不画端口**：出站网络（TLS 装配与出站策略）、入站回环服务、回环 TCP、进程环境、本机时间与长驻子进程各只有一份实现，落在 `crates/kernel/src/kernel/detail/io/`（`net/` 与 `env.rs`）、`crates/kernel/src/kernel/detail/clock.rs` 与 `crates/kernel/src/kernel/detail/procs/`，单元经 `kernel::api::net` / `kernel::api::env` / `kernel::api::clock` / `kernel::api::process` 直接取用；加 trait 只多一层转发，平台差异由后端文件（`io/net/backend/{unix,windows}.rs`、`procs/{unix,windows}.rs`）吃掉，也不做成端口。
+- **IO 原语不画端口**：出站网络（TLS 装配与出站策略）、入站回环服务、回环 TCP、进程环境、本机时间、长驻子进程与文件/目录变更提示各只有一份实现，落在 `crates/kernel/src/kernel/detail/io/`（`net/`、`env.rs` 与 `watch.rs`）、`crates/kernel/src/kernel/detail/clock.rs` 与 `crates/kernel/src/kernel/detail/procs/`，单元经 `kernel::api::net` / `kernel::api::env` / `kernel::api::clock` / `kernel::api::process` / `kernel::api::watch` 直接取用；加 trait 只多一层转发，平台差异由后端文件（`io/net/backend/{unix,windows}.rs`、`procs/{unix,windows}.rs`）吃掉，也不做成端口。
 - 反过来，`ProcessRunner` 与 `SessionHost` **仍是端口**：它们包的是围栏安装、trace、按行协议这些业务语义，不是 syscall 面；`spawn` 起的是单元的自主长驻子进程，不经围栏，两者的边界见 [../kernel/README.md](../kernel/README.md)。
 - 端口的输入、输出、错误、取消、超时、重复调用与资源清理语义是**架构契约**：生产适配器与测试替身遵守同一份（R3、R11）。
 
@@ -56,7 +56,7 @@
 | `WorkspaceStore` | 工作区台账与目录：记录读写与清点、会话树铺设 / 撤销、寻址根、文件清单与用量 |
 | `WorkAux` | 版本化的产品侧辅助状态：消息锚点索引读写、按树列出会话 work 目录（版本语义与存储本身在 `solomni-work`） |
 | `ContentReader` | 上下文单元读当前工作树文件内容与整份指纹（`FileContent`：只读、越界校验、流式整份指纹、上限内正文） |
-| `HistoryStore` | 会话历史：顶层会话一个目录，子会话落在**父会话目录内部**（meta + 事件流水） |
+| `HistoryStore` | 会话历史：顶层会话一个目录，子会话落在**父会话目录内部**（meta + 事件流水）；`snapshot()` 给出一次加载的共享不可变快照（版本、列表、损坏条目与按名领域记录） |
 | `PromptSource` | 提示词册加载（`prompts/`） |
 | `ProxyHost` | 核心代理工具的外部动作（清单 / 建会话 / 转达 / 观察 / 消息倒查 / 生命周期） |
 | `ProcessRunner` | 外部进程执行（围栏安装、拉起、stdin 送参、超时/取消杀树、一次性 shell）；**kernel 共享机制端口** |

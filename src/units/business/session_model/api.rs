@@ -10,7 +10,8 @@ pub type SessionId = String;
 pub use crate::units::business::session_model::domain::access::permissions;
 #[allow(unused_imports)]
 pub use crate::units::business::session_model::domain::history::{
-    CONTEXT_DOC_MAX_BYTES, DamagedHistoryView, HistoryView, RunState, SessionMeta, UsageTotals,
+    CONTEXT_DOC_MAX_BYTES, DamagedHistoryView, HistorySnapshot, HistoryView, RunState, SessionMeta,
+    SessionRecord, UsageTotals,
 };
 #[allow(unused_imports)]
 pub use crate::units::business::session_model::domain::persist::{

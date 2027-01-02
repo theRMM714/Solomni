@@ -788,8 +788,9 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         &str,
         &crate::units::business::catalog::modules::api::ModuleSwitch,
     > = view.switches.iter().map(|s| (s.id.as_str(), s)).collect();
-    // 会话形态取落盘 meta（单一真相）：只读一次盘，sessions 与 history 共用。
-    let history = faces.history.list()?;
+    // 会话形态取落盘 meta（单一真相）：一次取齐有效会话与损坏条目，sessions 与 history 共用。
+    let snapshot = faces.history.snapshot()?;
+    let history = snapshot.list.clone();
     // 会话快照带上"当前等用户裁决的那张卡"：它由核心的裁决队给（与推的 decision_card 同一份事实）。
     let sessions: Vec<serde_json::Value> = faces
         .session_ops
@@ -882,7 +883,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "workspaces": faces.session_ops.workspaces()?,
         "sessions": sessions,
         "history": history,
-        "history_damaged": faces.history.damaged(),
+        "history_damaged": snapshot.damaged,
     }))
 }
 

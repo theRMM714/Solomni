@@ -161,12 +161,21 @@ impl SessionOpsService {
             .map(|(sid, _s)| (sid.clone(), false))
             .chain(running)
             .collect();
+        // 同一会话的权限、用量、工作区、工作树、父会话与约定文档都取这一次加载的共享快照，不再逐个重读 meta。
+        let snapshot = self
+            .history
+            .snapshot()
+            .unwrap_or_else(|_| Arc::new(HistorySnapshot::default()));
         // 思考视图按**工作根**算一次、整棵子树复用（同一条工作里所有会话共享一个档位）。
         let mut thinking_cache: BTreeMap<String, ThinkingView> = BTreeMap::new();
         listed
             .into_iter()
             .map(|(sid, done)| {
-                let entry = history.iter().find(|h| h.name == sid);
+                let entry = history
+                    .iter()
+                    .find(|h| h.name == sid)
+                    .or_else(|| snapshot.record(&sid).map(|r| &r.view));
+                let meta = snapshot.meta(&sid);
                 let agent = entry.map(|h| h.agent.clone()).unwrap_or_default();
                 // 运行态取落盘事实（不在内存里留影子状态）；拿不到（生成中 / 未落盘）按正常运行。
                 let run = entry
@@ -203,16 +212,16 @@ impl SessionOpsService {
                     None => None,
                 };
                 let (permission_profile, permission_label, permission_narrowed, permission_parent) =
-                    match self.history.meta(&sid) {
-                        Ok(m) => {
+                    match meta {
+                        Some(m) => {
                             let parent = m.parent.as_ref().and_then(|p| {
-                                self.history.meta(p).ok().and_then(|pm| {
-                                    turn.permissions_for(&pm)
+                                snapshot.meta(p).and_then(|pm| {
+                                    snapshot_permissions(&snapshot, pm)
                                         .ok()
                                         .map(|ep| ep.profile.as_str().to_string())
                                 })
                             });
-                            match turn.permissions_for(&m) {
+                            match snapshot_permissions(&snapshot, m) {
                                 Ok(p) => (
                                     p.profile.as_str().to_string(),
                                     p.profile.label().to_string(),
@@ -222,32 +231,25 @@ impl SessionOpsService {
                                 Err(_) => (String::new(), "权限不可用".to_string(), false, None),
                             }
                         }
-                        Err(_) => (String::new(), String::new(), false, None),
+                        None => (String::new(), String::new(), false, None),
                     };
                 let shell = turn.shell_view(&sid);
                 // 约定文档名单是工作根会话级事实：子会话与工作根共享同一份名单。
-                let context_docs = match work_root(self.history.as_ref(), &sid) {
-                    Ok(root) => self
-                        .history
-                        .meta(&root)
-                        .map(|m| m.context_docs)
-                        .unwrap_or_default(),
-                    Err(_) => Vec::new(),
-                };
+                let context_docs = snapshot_work_root(&snapshot, &sid)
+                    .and_then(|root| snapshot.meta(&root).map(|m| m.context_docs.clone()))
+                    .unwrap_or_default();
                 // 累计用量是这条会话自己的账面：生成中对象在工作线程上，视图把这次生成已发生的真实调用增量叠在 meta 累计上；
                 // 交回时 put_single 把增量并进 meta 并摘掉它，所以回合末不重复。
-                let mut usage_totals = self
-                    .history
-                    .meta(&sid)
-                    .map(|m| m.usage_totals)
-                    .unwrap_or_default();
+                let mut usage_totals = meta.map(|m| m.usage_totals).unwrap_or_default();
                 usage_totals.add(turn.live_usage(&sid));
-                let thinking = match work_root(self.history.as_ref(), &sid) {
-                    Ok(root) => thinking_cache
+                let thinking = match snapshot_work_root(&snapshot, &sid) {
+                    Some(root) => thinking_cache
                         .entry(root.clone())
-                        .or_insert_with(|| self.thinking_view_for_root(registry, &root))
+                        .or_insert_with(|| {
+                            self.thinking_view_for_root_snapshot(registry, &root, &snapshot)
+                        })
                         .clone(),
-                    Err(_) => ThinkingView {
+                    None => ThinkingView {
                         level: None,
                         default_level: None,
                         label: "未设置".to_string(),
@@ -256,11 +258,9 @@ impl SessionOpsService {
                     },
                 };
                 // 工作树开关来自这条会话自己的 meta：不独立工作树的会话不给版本入口。
-                let workspace_id = self
-                    .history
-                    .meta(&sid)
+                let workspace_id = meta
                     .map(|m| m.workspace.id.clone())
-                    .or_else(|_| entry.and_then(|h| h.workspace.clone()).ok_or(()))
+                    .or_else(|| entry.and_then(|h| h.workspace.clone()))
                     .unwrap_or_default();
                 // 工作区的名字 / 外部根都来自**工作区记录**（一次取全，条目里不重复问）。
                 let top = self.workspace.top(&workspace_id).ok();
@@ -275,7 +275,7 @@ impl SessionOpsService {
                 // 记录里说"工作区已不在"，或者记录根本读不到（工作区被删）：都按"不存在"标红。
                 let workspace_missing = entry.map(|h| h.workspace_missing).unwrap_or(false)
                     || (!workspace_id.is_empty() && top.is_none());
-                let worktree = self.history.meta(&sid).map(|m| m.worktree).unwrap_or(true);
+                let worktree = meta.map(|m| m.worktree).unwrap_or(true);
                 let capabilities: Vec<String> = self
                     .bench_policies
                     .get(crate::units::business::workbench::api::policy_for_worktree(

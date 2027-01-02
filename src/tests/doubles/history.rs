@@ -12,6 +12,7 @@ impl InMemoryHistory {
             metas: Mutex::new(BTreeMap::new()),
             events: Mutex::new(BTreeMap::new()),
             fail: None,
+            hide_meta: std::sync::atomic::AtomicBool::new(false),
             retired: Mutex::new(std::collections::BTreeSet::new()),
             notes: Mutex::new(BTreeMap::new()),
         }
@@ -21,6 +22,12 @@ impl InMemoryHistory {
     pub(crate) fn fail_with(mut self, msg: &str) -> InMemoryHistory {
         self.fail = Some(msg.to_string());
         self
+    }
+
+    /// 目的：让 `meta()` 拒绝回答（`snapshot()` 仍从内存映射产出记录），验证视图不绕过快照重读元信息。
+    pub(crate) fn hide_meta_reads(&self) {
+        self.hide_meta
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// 目的：直接改掉某条会话已落盘的执行环境（测试夹具）：用来构造"记录已经在 guest 侧、而本机现在不提供 guest 侧"的情形——**已存在的**guest 侧会话必须还能打开并改自己的那几项（记录是用户的）。
@@ -110,8 +117,34 @@ impl HistoryStore for InMemoryHistory {
             })
             .collect())
     }
+    fn snapshot(&self) -> Result<Arc<HistorySnapshot>, String> {
+        let list = self.list()?;
+        let damaged = Vec::new();
+        let metas = self.metas.lock().expect("锁");
+        let mut records = BTreeMap::new();
+        for view in &list {
+            if let Some(meta) = metas.get(&view.name) {
+                records.insert(
+                    view.name.clone(),
+                    SessionRecord {
+                        meta: Arc::new(meta.clone()),
+                        view: view.clone(),
+                    },
+                );
+            }
+        }
+        Ok(Arc::new(HistorySnapshot {
+            version: 0,
+            list,
+            damaged,
+            records,
+        }))
+    }
     fn meta(&self, name: &str) -> Result<SessionMeta, String> {
         self.guard()?;
+        if self.hide_meta.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("meta 读取不应在视图里发生".to_string());
+        }
         self.metas
             .lock()
             .expect("锁")

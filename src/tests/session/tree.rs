@@ -575,3 +575,79 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
     let host = meta("host", None, Side::Host, "single");
     assert_eq!(guest_lease(&host), None, "本机档没有 guest");
 }
+
+/// 目的：`session_views` 只消费一次加载的共享快照——`meta()` 不可用时权限、用量、工作区、工作树、父会话与约定文档仍完整。
+#[test]
+pub(crate) fn session_views_consume_loaded_snapshot_without_rereading_meta() {
+    let hist = Arc::new(InMemoryHistory::new());
+    seed_session(
+        &hist,
+        "p",
+        "single",
+        vec![agent_meta("a", &["a"], None)],
+        Default::default(),
+    );
+    {
+        let mut metas = hist.metas.lock().expect("锁");
+        let parent = metas.get_mut("p").expect("父会话");
+        parent.context_docs = vec!["guide.md".to_string()];
+        parent.usage_totals = crate::units::business::session_model::api::UsageTotals {
+            calls: 3,
+            prompt: 10,
+            completion: 5,
+            cache_read: 2,
+            cache_creation: 1,
+        };
+        parent.worktree = false;
+        let mut child = parent.clone();
+        child.name = "p--a".to_string();
+        child.parent = Some("p".to_string());
+        child.context_docs = Vec::new();
+        child.usage_totals = crate::units::business::session_model::api::UsageTotals {
+            calls: 1,
+            ..Default::default()
+        };
+        metas.insert("p--a".to_string(), child);
+    }
+    let mut core = core_with_pkgs(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), Vec::new()),
+        Arc::new(SilentRunner),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+        Arc::clone(&hist),
+        Arc::new(MemoryFiles::new()),
+        Arc::new(InMemoryPackages::empty()),
+    );
+    reopen_workspace(
+        &core,
+        "p",
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
+    for sid in ["p", "p--a"] {
+        let prepared = core.prepare_activation(sid).expect("准备激活");
+        core.commit_activation(prepared).expect("提交激活");
+    }
+    hist.hide_meta_reads();
+    let history = core.lifecycle.history_list();
+    assert_eq!(history.len(), 2);
+    let views = core.session_views(&history);
+    let parent = views.iter().find(|v| v.sid == "p").expect("父视图");
+    assert_eq!(parent.context_docs, vec!["guide.md".to_string()]);
+    assert_eq!(parent.usage_totals.calls, 3, "用量来自快照记录");
+    assert!(!parent.worktree, "工作树开关来自快照记录");
+    assert_eq!(parent.permission_label, "离线");
+    let child = views.iter().find(|v| v.sid == "p--a").expect("子视图");
+    assert_eq!(
+        child.context_docs,
+        vec!["guide.md".to_string()],
+        "子会话的约定文档名单取工作根快照记录"
+    );
+    assert_eq!(child.usage_totals.calls, 1);
+    assert!(!child.worktree);
+    assert_eq!(child.permission_label, "离线");
+    assert_eq!(
+        child.permission_parent.as_deref(),
+        Some("offline"),
+        "父会话权限档来自快照，而不是重读 meta"
+    );
+}

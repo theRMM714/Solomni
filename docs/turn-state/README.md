@@ -10,7 +10,7 @@
 - 管：裁决队——一条通道的排队与等待（`Decisions` / `Gates`）、队首可见可答、回答校验、整队作废（停止 = 拒绝）、卡号发放与续号。
 - 管：multi_node 运行记录——`MultiBook`（运行号 → `MultiRun`、子会话 → 节点反查）、节点 `MultiStatus`（Pending / Running / Done / Failed）与可序列化的运行快照（`src/units/business/turn_state/domain/multi.rs`）。
 - 管：提问桥 `session_ask`——工具层的 `AskUser` 端口实现：登记卡、外送并落盘、停会话都走该会话同一条道。
-- 管：两个端口面 `History`（直连面，由会话单元实现）与 `HistoryOps`（队列面，由 runtime 的队列代理实现），包括列出 meta 读取 / 解析失败会话的 `damaged()`（默认空，测试替身无需实现），以及在世会话的状态访问器。
+- 管：两个端口面 `History`（直连面，由会话单元实现）与 `HistoryOps`（队列面，由 runtime 的队列代理实现），包括一次加载的共享不可变快照 `snapshot()`（含 meta 读取 / 解析失败会话的 `damaged` 条目），以及在世会话的状态访问器。
 - 不管：回合驱动与生成（准入、重建、生成线程在 `src/units/business/turn/`）。
 - 不管：落盘实现（`src/units/business/conversation/session/service.rs` 与 `detail/`）、会话身份与声明（`src/units/business/session_model/`）、呈现与命令队列（`presentation` / `runtime`）。
 

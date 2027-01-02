@@ -11,6 +11,7 @@ mod download;
 mod entry;
 mod fs;
 mod guest_tools;
+mod history;
 mod home;
 mod http;
 mod keyring;
@@ -65,3 +66,30 @@ use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// 目的：会话读模型用例的短时序配置（事件防抖、周期对账与坏 meta 稳定窗口都缩短，避免测试等待）。
+pub(super) fn fast_history_timing()
+-> crate::units::business::conversation::session::detail::fs_history::HistoryTiming {
+    crate::units::business::conversation::session::detail::fs_history::HistoryTiming {
+        debounce: Duration::from_millis(5),
+        max_debounce: Duration::from_millis(20),
+        healthy_interval: Duration::from_millis(25),
+        degraded_interval: Duration::from_millis(10),
+        retry_interval: Duration::from_millis(20),
+        stable_window: Duration::from_millis(120),
+    }
+}
+
+/// 目的：轮询等待一个可观察条件成立（带总超时），避免固定 sleep 造成时序抖动。
+pub(super) fn wait_until<F: FnMut() -> bool>(timeout: Duration, mut cond: F) -> bool {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if cond() {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}

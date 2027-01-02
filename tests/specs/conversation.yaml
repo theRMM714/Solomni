@@ -30,6 +30,9 @@ cases:
   - id: cargo/tests::session::tree
     tier: T1
     note: 会话树
+  - id: cargo/tests::detail::history
+    tier: T2
+    note: 会话域读模型与文件变更提示的真实磁盘契约（共享快照、外部修改收敛、稳定窗口、权威读写）
   - id: e2e/single-write
     tier: T5
     note: 单 agent：shell 调 filetools 新建落私沙箱 + 转录结构

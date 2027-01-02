@@ -7,6 +7,8 @@
 use crate::units::business::session_model::domain::spec::ServiceSpec;
 use crate::units::pure::registry_model::api::AgentMeta;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// 目的：会话元信息：创建工作时由用户决定的身份（形态 / 名单 / 档位 / 归属），
 ///   加上**此后会被机制改写的运行态**（`run`：暂停 / 关闭）。两者都是落盘事实，
@@ -223,4 +225,40 @@ pub struct DamagedHistoryView {
     pub path: String,
     /// 目的：读取或解析 `meta.yaml` 的原始错误文案。
     pub error: String,
+}
+
+/// 目的：一条已加载会话的领域记录：不可变 meta 与它派生的列表视图（同一次扫描产出，多个读者共享）。
+#[derive(Debug, Clone)]
+pub struct SessionRecord {
+    /// 目的：按名索引到的、已解析且共享的会话元信息。
+    pub meta: Arc<SessionMeta>,
+    /// 目的：由同一份 meta 与 done 状态派生的历史列表条目。
+    pub view: HistoryView,
+}
+
+/// 目的：会话域一次加载的不可变快照：版本、有效条目、损坏条目与按名索引的领域记录。
+/// 约束：快照只在会话所有者内部构建与替换；读者拿到的 `Arc` 共享同一份结果，不各自重读或重解析。
+#[derive(Debug, Clone, Default)]
+pub struct HistorySnapshot {
+    /// 目的：会话所有者每次成功写盘或外部对账发现可见变化时单调递增的版本号。
+    #[allow(dead_code)]
+    pub version: u64,
+    /// 目的：有效会话视图（按 `ts` 倒序，与原 `list()` 次序一致）。
+    pub list: Vec<HistoryView>,
+    /// 目的：meta 读取 / 解析失败且已稳定确认的损坏条目（按目录名排序）。
+    pub damaged: Vec<DamagedHistoryView>,
+    /// 目的：按会话名（列表视图的 `name`）索引的领域记录。
+    pub records: BTreeMap<String, SessionRecord>,
+}
+
+impl HistorySnapshot {
+    /// 目的：按会话名取共享的领域记录（快照里没有 = `None`，不是重新读盘）。
+    pub fn record(&self, name: &str) -> Option<&SessionRecord> {
+        self.records.get(name)
+    }
+
+    /// 目的：按会话名取共享的已解析 meta。
+    pub fn meta(&self, name: &str) -> Option<&SessionMeta> {
+        self.records.get(name).map(|r| r.meta.as_ref())
+    }
 }
