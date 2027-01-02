@@ -420,10 +420,12 @@ pub(super) fn config_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                     return 1;
                 }
             };
+            let expected =
+                num(args, "expected_version").unwrap_or_else(|| ctx.module_ops().version());
             let payload = if f.secret {
-                json!({ "module": module, "secrets": { field: value } })
+                json!({ "expected_version": expected, "module": module, "secrets": { field: value } })
             } else {
-                json!({ "module": module, "values": { field: value } })
+                json!({ "expected_version": expected, "module": module, "values": { field: value } })
             };
             act_and_print(
                 ctx,
@@ -441,11 +443,13 @@ pub(super) fn config_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
                 ctx.emit_line(&format!("[用法] {}", usage));
                 return 2;
             };
+            let expected =
+                num(args, "expected_version").unwrap_or_else(|| ctx.module_ops().version());
             act_and_print(
                 ctx,
                 CommandCall {
                     id: "reset_module_config".to_string(),
-                    args: json!({ "module": module }),
+                    args: json!({ "expected_version": expected, "module": module }),
                     caller: Caller::User,
                     out: Output::Final,
                 },

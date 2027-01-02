@@ -64,19 +64,31 @@ impl SessionOpsService {
     pub(crate) fn workspace_state(&self) -> Result<WorkspaceStateView, String> {
         let snapshot = self.workspace.snapshot()?;
         let mut workspaces = Vec::new();
-        for top in snapshot.list()? {
+        for top in snapshot.records.values() {
             workspaces.push(WorkspaceView {
                 root: top.root.as_ref().map(|r| r.display().to_string()),
                 id: top.id.clone(),
                 name: top.name.clone(),
-                trees: snapshot.trees_of(&top.id)?,
+                trees: snapshot.trees.get(&top.id).cloned().unwrap_or_default(),
                 created_at: top.created_at,
                 root_missing: snapshot.root_missing_of(&top.id),
             });
         }
+        let mut errors = Vec::new();
+        if let Some(error) = &snapshot.error {
+            errors.push(error.clone());
+        }
+        for (id, error) in &snapshot.damaged {
+            errors.push(format!("工作区记录 {} 损坏：{}", id, error));
+        }
         Ok(WorkspaceStateView {
             version: snapshot.version,
             workspaces,
+            error: if errors.is_empty() {
+                None
+            } else {
+                Some(errors.join("；"))
+            },
         })
     }
 

@@ -76,6 +76,7 @@ function pickWorkspaceDir(onPick) {
 /* 新建工作区：工作区是一等实体（共享区 / 版本库 / 全部会话树都在它下面），
  * 所以先建工作区，再在它那一行点 + 开会话。绑了外部目录时工作区名 = 目录名（后端同一条规则，这里只做预告）。 */
 function openWorkspaceWizard() {
+  if (state.workspaceError) { ui.notice('工作区记录错误', '工作区记录存在错误，相关写操作已停用。请先修复工作区配置并重新读取：' + state.workspaceError, 'err'); return; }
   ui.openModal('新建工作区', (c) => {
     const nameIn = textInput('工作区名（必填：产品内的落盘目录名）');
     const rootIn = textInput('共享区根（可选：外部目录；留空 = 落在产品内）');

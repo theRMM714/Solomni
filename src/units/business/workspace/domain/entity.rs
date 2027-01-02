@@ -52,6 +52,8 @@ pub struct WorkspaceSnapshot {
     pub root_missing: BTreeMap<String, bool>,
     /// 目的：id → 记录解析 / 校验失败的原因（损坏记录不混进有效清单）。
     pub damaged: BTreeMap<String, String>,
+    /// 目的：目录整体清点失败的错误态（last-good 快照仍可读其他事实；从未成功则构造失败）。
+    pub error: Option<String>,
 }
 
 impl WorkspaceSnapshot {

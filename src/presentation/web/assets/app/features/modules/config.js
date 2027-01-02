@@ -5,6 +5,7 @@
  * 联动：modules.js 的配置按钮调用 openModuleConfig；动作入口 /api/commands/{id}；
  *       弹层栈 ui/modal.js；样式沿用 cfg-* / wf-* / chk / mod-cfg。 */
 
+import { isVersionConflict } from '../../stores/state.js';
 export function openModuleConfig(m, deps) {
   const { doc, api, ui, app, state } = deps;
   ui.openModalLayer('配置 · ' + m.id, (c) => {
@@ -32,6 +33,10 @@ export function openModuleConfig(m, deps) {
     let armed = false;
     let timer = 0;
     let baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
+    const bindVersion = (v) => {
+      baseVersion = Number.isInteger(v) ? v : (state ? state.modulesVersion : null);
+      
+    };
     let dirty = false;
     let versionChangedWhileDirty = false;
     const modulesBlocked = () => !!(c.modulesBase && c.modulesBase.error);
@@ -46,20 +51,16 @@ export function openModuleConfig(m, deps) {
       box.addEventListener('change', markDirty);
     }
     if (c.onModulesChange) c.onModulesChange(() => {
-      if (!dirty) {
-        baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
-        if (c.syncModulesBaseline) c.syncModulesBaseline();
-      } else {
-        if (c.modulesBase) c.modulesBase.error = (state ? state.modulesError : null);
-        if (baseVersion !== (state ? state.modulesVersion : null)) {
-          versionChangedWhileDirty = true;
-          hint('模块清单 / 状态已在外部修改：表单有未保存输入，未自动覆盖；保存后按提示刷新基线并重试', 'err');
-        }
+      if (c.modulesBase) c.modulesBase.error = (state ? state.modulesError : null);
+      // 基线只能随完整重填的控件前进：外部变化绝不只改版本号；保留旧基线，保存由后端按冲突拒绝。
+      if (baseVersion !== (state ? state.modulesVersion : null)) {
+        versionChangedWhileDirty = true;
+        hint('模块清单 / 状态 / 配置已在外部修改：当前表单仍是旧数据，请点“重新读取”后再保存', 'err');
       }
-      if (!modulesBlocked() && versionChangedWhileDirty === false && !dirty) hint('');
       applyDisabled();
     });
     applyDisabled();
+    if (c.registerConflictReload) c.registerConflictReload(() => reloadConfig());
 
     const hint = (text, kind) => {
       status.textContent = text;
@@ -74,8 +75,8 @@ export function openModuleConfig(m, deps) {
         const data = await api('GET', '/api/modules/' + encodeURIComponent(m.id) + '/config');
         box.innerHTML = '';
         dirty = false;
-        baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
-        if (c.syncModulesBaseline) c.syncModulesBaseline();
+        versionChangedWhileDirty = false;
+        bindVersion(data.version);
         render(data);
         applyDisabled();
       } catch (e) {
@@ -88,10 +89,11 @@ export function openModuleConfig(m, deps) {
       const fresh = await api('GET', '/api/modules/' + encodeURIComponent(m.id) + '/config');
       box.innerHTML = '';
       dirty = false;
-      baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
-      if (c.syncModulesBaseline) c.syncModulesBaseline();
+      versionChangedWhileDirty = false;
+      bindVersion(fresh.version);
       render(fresh);
       applyDisabled();
+      hint('');
     }
 
     /** 一次渲染：声明 + 有效值 + 秘密字段状态。 */
@@ -160,15 +162,13 @@ export function openModuleConfig(m, deps) {
         if (c.mutate) await c.mutate('set_module_config', { ...payload, expected_version: baseVersion });
         else await api('POST', app.commandUrl('set_module_config'), { ...payload, expected_version: baseVersion });
         dirty = false;
-        baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
-        if (c.syncModulesBaseline) c.syncModulesBaseline();
-        hint('已保存', 'ok');
         c.setMsg('');
-        // 重新拉一次：缺省值、秘密字段「已配置」状态都以服务端为准。
+        // 重新拉一次完整配置：控件与基线版本一起来自同一份新快照。
         await reloadConfig();
+        hint('已保存', 'ok');
       } catch (e) {
         hint('保存失败：' + e.message, 'err');
-        if (e && e.versionConflict) c.setMsg(e.message, true);
+        if (isVersionConflict(e)) c.setMsg(e.message, true);
       }
     };
 
@@ -187,14 +187,12 @@ export function openModuleConfig(m, deps) {
         if (c.mutate) await c.mutate('reset_module_config', { module: m.id, expected_version: baseVersion });
         else await api('POST', app.commandUrl('reset_module_config'), { module: m.id, expected_version: baseVersion });
         dirty = false;
-        baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
-        if (c.syncModulesBaseline) c.syncModulesBaseline();
-        hint('已重置', 'ok');
         c.setMsg('');
         await reloadConfig();
+        hint('已重置', 'ok');
       } catch (e) {
         hint('重置失败：' + e.message, 'err');
-        if (e && e.versionConflict) c.setMsg(e.message, true);
+        if (isVersionConflict(e)) c.setMsg(e.message, true);
       }
     };
 

@@ -28,10 +28,11 @@ export function createApi(fetchImpl, timers) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw Object.assign(new Error(data.error || ('HTTP ' + res.status)), {
-          status: res.status,
-          data,
-        });
+          throw Object.assign(new Error(data.error || ('HTTP ' + res.status)), {
+            status: res.status,
+            data,
+            code: data && data.code,
+          });
       }
       return data;
     })();

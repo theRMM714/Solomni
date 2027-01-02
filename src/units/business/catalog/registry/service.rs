@@ -422,7 +422,7 @@ impl Registry for RegistryService {
         if id.is_empty() || base_url.is_empty() {
             return Err("id / base_url 不能为空".to_string());
         }
-        let current = self.model.preflight_write(expected_version)?;
+        let (current, _) = self.model.preflight_write(expected_version)?;
         let existed = current.providers.contains_key(id);
         let configured = match &self.secrets {
             Some(secrets) => secrets.provider_configured(id),
@@ -464,7 +464,7 @@ impl Registry for RegistryService {
                 "密钥 vault 已锁定：先解锁再删除供应商（避免留下无法清理的 key）".to_string(),
             );
         }
-        let current = self.model.preflight_write(expected_version)?;
+        let (current, _) = self.model.preflight_write(expected_version)?;
         let referenced: Vec<String> = current
             .models
             .iter()
@@ -503,7 +503,7 @@ impl Registry for RegistryService {
         if id.is_empty() || name.is_empty() || api_model.is_empty() || provider.is_empty() {
             return Err("id / name / api_model / provider 均不能为空".to_string());
         }
-        let current = self.model.preflight_write(expected_version)?;
+        let (current, _) = self.model.preflight_write(expected_version)?;
         if !current.providers.contains_key(&provider) {
             return Err(format!("无此供应商：{}", provider));
         }
@@ -529,7 +529,7 @@ impl Registry for RegistryService {
     }
 
     fn model_remove(&mut self, expected_version: u64, id: &str) -> Result<bool, String> {
-        let current = self.model.preflight_write(expected_version)?;
+        let (current, _) = self.model.preflight_write(expected_version)?;
         if current.core.as_deref() == Some(id) {
             return Err(format!(
                 "{} 是核心默认模型；请先把核心默认模型改成别的再删",
@@ -551,7 +551,7 @@ impl Registry for RegistryService {
     }
 
     fn core_set_model(&mut self, expected_version: u64, id: &str) -> Result<bool, String> {
-        let current = self.model.preflight_write(expected_version)?;
+        let (current, _) = self.model.preflight_write(expected_version)?;
         if !current.models.contains_key(id) {
             return Ok(false);
         }
@@ -580,7 +580,7 @@ impl Registry for RegistryService {
                 return Err(format!("无此模块：{}", id));
             }
         }
-        let current = self.model.preflight_write(expected_version)?;
+        let (current, _) = self.model.preflight_write(expected_version)?;
         if !draft.model.is_empty() && !current.models.contains_key(&draft.model) {
             return Err(format!("无此模型：{}", draft.model));
         }
@@ -627,7 +627,7 @@ impl Registry for RegistryService {
         if let Some(p) = self.presets.get(name) {
             return Err(format!("内置 agent 预设不可删除：{}（{}）", p.id, p.name));
         }
-        let current = self.model.preflight_write(expected_version)?;
+        let (current, _) = self.model.preflight_write(expected_version)?;
         let mut next = current;
         let removed = next.agents.remove(name).is_some();
         if removed {
@@ -637,7 +637,7 @@ impl Registry for RegistryService {
     }
 
     fn set_app_settings(&mut self, expected_version: u64, app: AppSettings) -> Result<(), String> {
-        let current = self.model.preflight_write(expected_version)?;
+        let (current, _) = self.model.preflight_write(expected_version)?;
         validate_app(&app, &current.models)?;
         let mut next = current;
         next.app = app;
@@ -649,7 +649,7 @@ impl Registry for RegistryService {
         expected_version: u64,
         id: &str,
     ) -> Result<ProbeOutcome, String> {
-        let current = self.model.preflight_write(expected_version)?;
+        let (current, preflight_version) = self.model.preflight_write(expected_version)?;
         let channel = {
             let mut channel = current.resolve(id)?;
             let provider = current.provider_of(Some(id))?;
@@ -659,7 +659,7 @@ impl Registry for RegistryService {
         let outcome = self.llm.probe_tools(&channel)?;
         // 只把「显式选了信封、实测又能原生」这一格升级为标准；standard / shell-only 不被探测改回。
         if matches!(outcome, ProbeOutcome::Supported { .. }) {
-            let current = self.model.preflight_write(expected_version)?;
+            let (current, _) = self.model.preflight_write(preflight_version)?;
             let mut next = current;
             let mut upgraded = false;
             if let Some(m) = next.models.get_mut(id)

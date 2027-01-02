@@ -290,3 +290,175 @@ fn write_failures_keep_snapshot_and_version() {
     assert!(service.version() > after_state);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 目的：外部 config.json 变化进入同一模块快照（版本推进 / 配置读取同源）；写前直接从盘面发现并按冲突拒绝，不覆盖外部配置。
+#[test]
+fn external_config_changes_advance_snapshot_and_stale_config_write_is_rejected() {
+    let fx = crate::tests::doubles::read_models::modules_model_service("config-ext");
+    let yaml = [
+        "id: ext",
+        "version: 0.1.0",
+        "brief: 外部模块",
+        "system: 用法：ext",
+        "config:",
+        "  version: 1",
+        "  groups:",
+        "    - key: general",
+        "      label: 常规",
+        "      fields:",
+        "        - key: provider",
+        "          label: 供应商",
+        "          type: string",
+        "          default: deepseek",
+    ]
+    .join("\n");
+    put_module(&fx.modules_dir, "ext", &yaml);
+    assert!(wait_until(|| fx
+        .service
+        .state_view()
+        .roster
+        .pending
+        .iter()
+        .any(|m| m.manifest.id == "ext")));
+    let v = fx.service.version();
+    fx.service.trust_module(v, "ext").expect("信任");
+    let private = fx
+        .service
+        .roster()
+        .modules
+        .iter()
+        .find(|m| m.manifest.id == "ext")
+        .and_then(|m| m.private.clone())
+        .expect("模块私有区");
+    std::fs::create_dir_all(&private).expect("建私有区");
+    let config_path = private.join("config.json");
+    std::fs::write(
+        &config_path,
+        r#"{"version":1,"values":{"provider":"brave"}}"#,
+    )
+    .expect("外部写配置");
+    let before = fx.service.version();
+    assert!(
+        wait_until(|| fx.service.version() > before
+            && fx
+                .service
+                .config_values("ext")
+                .ok()
+                .and_then(|v| v.get("provider").cloned())
+                == Some(serde_json::json!("brave"))),
+        "外部改 config.json 进入同一快照并推进版本"
+    );
+    let observed = fx.service.version();
+    assert_eq!(
+        fx.service.state_view().version,
+        observed,
+        "统计与配置读取同版本"
+    );
+    // 再外部写为缺省值（不等 watcher 吸收）：过期版本保存必须在写前读盘时发现并冲突。
+    std::fs::write(
+        &config_path,
+        r#"{"version":1,"values":{"provider":"deepseek"}}"#,
+    )
+    .expect("外部再改配置");
+    let mut patch = std::collections::BTreeMap::new();
+    patch.insert("provider".to_string(), serde_json::json!("brave"));
+    let err = fx
+        .service
+        .save_config(observed, "ext", &patch)
+        .expect_err("外部配置变化后旧版本必须冲突");
+    assert!(
+        crate::units::business::catalog::modules::api::version_conflict_message(&err).is_some(),
+        "冲突带稳定码标记：{err}"
+    );
+    assert!(wait_until(|| fx.service.version() > observed));
+    assert_eq!(
+        fx.service
+            .config_values("ext")
+            .expect("新配置")
+            .get("provider"),
+        Some(&serde_json::json!("deepseek")),
+        "旧配置保存没有覆盖外部修改"
+    );
+    let latest = fx.service.version();
+    fx.service
+        .save_config(latest, "ext", &patch)
+        .expect("刷新后重试成功");
+    let _ = std::fs::remove_dir_all(&fx.root);
+}
+
+/// 目的：外部把 config.json 写坏时稳定窗口后进入 modules_error 并升版本；写拒绝，修复自动清错。
+#[test]
+fn external_invalid_config_enters_error_and_recovers() {
+    let fx = crate::tests::doubles::read_models::modules_model_service("config-bad");
+    let yaml = [
+        "id: ext",
+        "version: 0.1.0",
+        "brief: 外部模块",
+        "system: 用法：ext",
+        "config:",
+        "  version: 1",
+        "  groups:",
+        "    - key: general",
+        "      label: 常规",
+        "      fields:",
+        "        - key: provider",
+        "          label: 供应商",
+        "          type: string",
+        "          default: deepseek",
+    ]
+    .join("\n");
+    put_module(&fx.modules_dir, "ext", &yaml);
+    assert!(wait_until(|| fx
+        .service
+        .state_view()
+        .roster
+        .pending
+        .iter()
+        .any(|m| m.manifest.id == "ext")));
+    let v = fx.service.version();
+    fx.service.trust_module(v, "ext").expect("信任");
+    let private = fx
+        .service
+        .roster()
+        .modules
+        .iter()
+        .find(|m| m.manifest.id == "ext")
+        .and_then(|m| m.private.clone())
+        .expect("模块私有区");
+    std::fs::create_dir_all(&private).expect("建私有区");
+    let config_path = private.join("config.json");
+    let base = fx.service.version();
+    std::fs::write(&config_path, "{bad").expect("写坏配置");
+    assert!(
+        wait_until(|| fx
+            .service
+            .load_error()
+            .is_some_and(|e| e.contains("config.json"))),
+        "非法配置稳定后发布错误态"
+    );
+    let errored = fx.service.version();
+    assert!(errored > base);
+    let mut patch = std::collections::BTreeMap::new();
+    patch.insert("provider".to_string(), serde_json::json!("brave"));
+    assert!(
+        fx.service
+            .save_config(errored, "ext", &patch)
+            .unwrap_err()
+            .contains("配置"),
+        "错误态拒绝写"
+    );
+    std::fs::write(&config_path, r#"{"version":1,"values":{}}"#).expect("修复配置");
+    assert!(
+        wait_until(|| fx.service.load_error().is_none() && fx.service.version() > errored),
+        "修复后自动清错并推进版本"
+    );
+    let fixed = fx.service.version();
+    assert!(
+        fx.service.save_config(errored, "ext", &patch).is_err(),
+        "旧版本仍冲突"
+    );
+    fx.service
+        .save_config(fixed, "ext", &patch)
+        .expect("修复后当前版本可写");
+    let _ = std::fs::remove_dir_all(&fx.root);
+}

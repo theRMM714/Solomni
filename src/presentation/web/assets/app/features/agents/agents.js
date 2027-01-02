@@ -584,6 +584,7 @@ function openAgentEditor(opts) {
           const ok = await ui.confirmBox('agent 改名', '改名 = 先删旧「' + editing + '」再建新「' + name + '」。继续？', '继续');
           if (!ok) return;
           await c.mutate('remove_agent', { name: editing });
+          c.syncRegistryBaseline();
         }
         await c.mutate('upsert_agent', {
           name,

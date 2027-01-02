@@ -32,9 +32,18 @@ function openSettingsHub(page, layered = false) {
     const form = app.settingsForm();
     c.onRegistryChange(() => {
       const current = state.registryVersion;
-      if (!form.dirty) { form.baselineVersion = current; if (c.syncRegistryBaseline) c.syncRegistryBaseline(); }
-      else if (form.baselineVersion !== current) c.setMsg('登记处已在外部修改：设置表单有未保存输入，未自动覆盖；请保存后按提示刷新基线并重试', true);
+      if (!form.dirty) {
+        // 基线跟当前显示控件绑定：无改动时先完整重填，再推进到同一新快照版本。
+        form.syncFromState();
+        form.baselineVersion = current;
+        if (c.syncRegistryBaseline) c.syncRegistryBaseline();
+      } else if (form.baselineVersion !== current) c.setMsg('登记处已在外部修改：设置表单有未保存输入，未自动覆盖；请点“重新读取最新数据”后再保存', true);
     });
+    if (typeof c.registerConflictReload === 'function') c.registerConflictReload(() => {
+      form.syncFromState();
+      form.baselineVersion = state.registryVersion;
+      if (c.syncRegistryBaseline) c.syncRegistryBaseline();
+    }, ['set_settings']);
     const save = btn('保存', 'btn btn-primary');
     save.onclick = () => app.saveSettings(c, form, save);
     const hint = doc.createElement('span');
@@ -79,7 +88,8 @@ function openSettingsHub(page, layered = false) {
       syncRegistryBaseline: c.syncRegistryBaseline,
       syncModulesBaseline: c.syncModulesBaseline,
       lastFailed: null,
-      retryConflict: c.retryConflict,
+      resolveConflict: c.resolveConflict,
+      registerConflictReload: c.registerConflictReload,
     });
     const builders = {
       generate: (pane, ctx) => app.buildGeneratePage(ctx, form),

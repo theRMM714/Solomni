@@ -50,6 +50,9 @@ const sessionEntitySeq = new Map();
 const sessionInflight = new Map();
 let domainEpoch = 0;
 let domainReqSeq = 0;
+// 域/会话轻量读取已应用到状态的次数：全量快照在途期间若已有更新，迟到的全量不得盖回。
+let sessionApplied = 0;
+let domainApplied = 0;
 const domainInflight = new Map();
 let sessionFallbackTimer = null;
 let sessionFallbackStarted = false;
@@ -69,6 +72,8 @@ async function refreshState() {
 
 /** 拉一次 /api/state：快照投影进状态（app/stores/state.js），再补新会话的盘上转录并重画。 */
 async function refreshSnapshot() {
+  const sessionAtStart = sessionApplied;
+  const domainAtStart = domainApplied;
   let s;
   try {
     s = await api('GET', '/api/state', null, { timeoutMs: STATE_TIMEOUT_MS });
@@ -81,7 +86,10 @@ async function refreshSnapshot() {
     renderMain();
     throw err;
   }
-  const opened = stores.projectSnapshot(state, s);
+  const opened = stores.projectSnapshot(state, s, {
+    skipSessions: sessionApplied > sessionAtStart,
+    skipDomain: domainApplied > domainAtStart,
+  });
   // 整份快照重新对齐后，在途的旧会话域 / 非会话域响应一律作废，避免把旧盘面/旧运行态盖回来。
   sessionEpoch += 1;
   sessionInflight.clear();
@@ -119,6 +127,7 @@ function invalidateSessionReads() {
 /// 会话域响应只更新受影响的会话与列表：历史重建侧栏，活跃会话只同步状态栏/门/输入区，不整页重画。
 function applySessionState(res) {
   if (!res || res.staleHistory) return;
+  sessionApplied += 1;
   if (res.historyChanged || res.runningChanged || res.pendingChanged || res.sidebarViewChanged) app.renderHistory();
   if (res.opened.length) {
     for (const cur of res.opened) app.hydrateHistory(cur);
@@ -227,6 +236,7 @@ function refreshDomainState() {
 /// 非会话域更新只重画受影响区域；模块 / 登记处通知用于更新列表、错误横幅与表单基线。
 function applyDomainState(res) {
   if (!res) return;
+  domainApplied += 1;
   if (res.workspace) {
     app.renderSidebar();
     app.renderHistory();
@@ -347,6 +357,7 @@ function paintCallout(selector, spec) {
 /// 登记处 / 模块共享快照错误横幅：外部修好文件并刷新后自动收起。
 function renderDomainErrorBanner() {
   const lines = [];
+  if (state.workspaceError) lines.push('工作区：' + state.workspaceError);
   if (state.registryError) lines.push('登记处：' + state.registryError);
   if (state.modulesError) lines.push('模块：' + state.modulesError);
   if (!lines.length) { paintCallout('#domain-error-banner', null); return; }
@@ -468,6 +479,11 @@ function openConnPanel() {
 /// 后端进程换了一代：清掉旧进程的实时视图，再用 /api/state 与 /api/history 全量重建打开中的会话。
 async function resyncConnection() {
   app.resetForReconnect();
+  // 新进程的版本可从 1 重新开始：显式清掉旧服务的版本守卫。
+  state.historyVersion = null;
+  state.workspaceVersion = null;
+  state.registryVersion = null;
+  state.modulesVersion = null;
   await refreshState();
   const opened = Array.from(state.sessions.values()).filter((s) => !s.hydrated && !s.hydrating);
   await Promise.all(opened.map((s) => app.hydrateHistory(s)));

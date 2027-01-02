@@ -190,6 +190,7 @@ async function rebuildWorkspaceHistory(ws) {
 
 /// 重命名工作区：只改显示名；名字可重名，非空、≤64 字符由后端校验，这里只挡空输入。
 async function renameWorkspace(ws) {
+  if (state.workspaceError) { ui.notice('工作区记录错误', '工作区记录存在错误，相关写操作已停用。请先修复工作区配置并重新读取：' + state.workspaceError, 'err'); return; }
   const next = await ui.promptBox('重命名工作区',
     '只改显示名：存储键与它下面会话的绑定都不动。名字可以和其它工作区重名。',
     ws.name, '重命名');
@@ -207,6 +208,7 @@ async function renameWorkspace(ws) {
 /// 更改根目录：填新路径。后端判落点身份——同目录（移动/改名）无缝换绑；
 /// 身份不同先报错，这里把报错原文给用户确认后再带 confirm=true 重试（换到另一个目录是显式决定）。
 async function rebindWorkspace(ws) {
+  if (state.workspaceError) { ui.notice('工作区记录错误', '工作区记录存在错误，相关写操作已停用。请先修复工作区配置并重新读取：' + state.workspaceError, 'err'); return; }
   const next = await ui.promptBox('更改根目录',
     '工作区「' + ws.name + '」现在的根：\n' + ws.root +
     '\n填新的根目录路径；同一个目录移动或改名后的新位置可以直接换绑。',
@@ -233,6 +235,7 @@ async function rebindWorkspace(ws) {
 /// 删除工作区：先让它下面的每棵树走会话删除链（子会话 + 树目录），
 /// 最后撤工作区自己的授权/目录/台账；外部根目录只卸载，里面的文件不动。
 async function deleteWorkspace(ws) {
+  if (state.workspaceError) { ui.notice('工作区记录错误', '工作区记录存在错误，相关写操作已停用。请先修复工作区配置并重新读取：' + state.workspaceError, 'err'); return; }
   const trees = (ws.trees || []).length;
   const rows = (state.history || []).filter((h) => h.workspace === ws.id);
   const lines = [

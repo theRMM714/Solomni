@@ -28,6 +28,7 @@ export function createState() {
     historyDamaged: [],
     // 非会话域的共享快照版本 / 错误态：写入口按打开时的基线版本提交 expected_version。
     workspaceVersion: null,
+    workspaceError: null,
     registryVersion: null,
     registryError: null,
     modulesVersion: null,
@@ -186,55 +187,82 @@ function align(state, cur, v) {
  * 把一份快照写进状态。
  * @returns {object[]} 本次新建的会话条目（调用方负责补盘上转录）。
  */
-export function projectSnapshot(state, s) {
-  state.modules = s.modules || [];
-  state.pending = s.pending || [];
-  state.services = s.services || [];
-  state.providers = s.providers || [];
-  state.models = s.models || [];
-  state.core = s.core || null;
-  state.rejected = s.rejected || [];
-  state.agents = s.agents || [];
-  state.agent_tools = s.agent_tools || [];
-  state.mcp_connections = s.mcp_connections || [];
-  state.workspaces = s.workspaces || [];
-  state.workspaceVersion = Number.isInteger(s.workspace_version) ? s.workspace_version : null;
-  state.registryVersion = Number.isInteger(s.registry_version) ? s.registry_version : null;
-  state.registryError = typeof s.registry_error === 'string' && s.registry_error ? s.registry_error : null;
-  state.modulesVersion = Number.isInteger(s.modules_version) ? s.modules_version : null;
-  state.modulesError = typeof s.modules_error === 'string' && s.modules_error ? s.modules_error : null;
-  state.history = s.history || [];
-  state.historyDamaged = Array.isArray(s.history_damaged) ? s.history_damaged.slice() : [];
-  state.historyVersion = Number.isInteger(s.history_version) ? s.history_version : null;
-  state.views = new Map((s.sessions || []).map((v) => [v.sid, v]));
-  state.running = new Set(
-    [].concat(
-      (s.sessions || []).filter((v) => v.running).map((v) => v.sid),
-      (state.history || []).filter((h) => h.running).map((h) => h.name),
-    ),
-  );
+export function projectSnapshot(state, s, opts) {
+  const o = opts || {};
+  const text = (v) => (typeof v === 'string' && v ? v : null);
+  const incomingBoot = s.boot_id || null;
+  const bootChanged = !!(state.wsBootId && incomingBoot && state.wsBootId !== incomingBoot);
+  if (bootChanged) {
+    // 进程代次切换是显式重置：新服务版本可低于旧服务，允许重新对齐。
+    state.historyVersion = null;
+    state.workspaceVersion = null;
+    state.registryVersion = null;
+    state.modulesVersion = null;
+  }
+  const skipDomain = !!o.skipDomain;
+  const skipSessions = !!o.skipSessions;
+  const accept = (incoming, current) => !skipDomain && (bootChanged
+    || !Number.isInteger(incoming) || !Number.isInteger(current) || incoming >= current);
+  const acceptWorkspace = accept(s.workspace_version, state.workspaceVersion);
+  const acceptRegistry = accept(s.registry_version, state.registryVersion);
+  const acceptModules = accept(s.modules_version, state.modulesVersion);
+  if (acceptWorkspace) {
+    state.workspaces = s.workspaces || [];
+    state.workspaceVersion = Number.isInteger(s.workspace_version) ? s.workspace_version : null;
+    state.workspaceError = text(s.workspace_error);
+  }
+  if (acceptRegistry) {
+    state.providers = s.providers || [];
+    state.models = s.models || [];
+    state.core = s.core || null;
+    state.agents = s.agents || [];
+    state.agent_tools = s.agent_tools || [];
+    state.registryVersion = Number.isInteger(s.registry_version) ? s.registry_version : null;
+    state.registryError = text(s.registry_error);
+    state.settings = s.settings || { ...DEFAULT_SETTINGS };
+    if (s.i18n) { state.i18n = s.i18n; setCatalog(s.i18n); }
+  }
+  if (acceptModules) {
+    state.modules = s.modules || [];
+    state.pending = s.pending || [];
+    state.rejected = s.rejected || [];
+    state.modulesVersion = Number.isInteger(s.modules_version) ? s.modules_version : null;
+    state.modulesError = text(s.modules_error);
+    state.services = s.services || [];
+    state.mcp_connections = s.mcp_connections || [];
+  }
+  if (!skipDomain) {
+    if (s.vault !== undefined) state.vault = s.vault;
+    state.admission = s.admission || null;
+  }
+  const historyStale = !skipSessions && !o.forceHistory && !bootChanged
+    && Number.isInteger(s.history_version) && Number.isInteger(state.historyVersion)
+    && s.history_version < state.historyVersion;
   const opened = [];
-  for (const v of state.views.values()) {
-    if (state.sessions.has(v.sid) || !state.running.has(v.sid)) continue;
-    const h = (state.history || []).find((x) => x.name === v.sid);
-    const cur = newSession(v, h);
-    state.sessions.set(v.sid, cur);
-    opened.push(cur);
+  if (!skipSessions && !historyStale) {
+    state.history = s.history || [];
+    state.historyDamaged = Array.isArray(s.history_damaged) ? s.history_damaged.slice() : [];
+    state.historyVersion = Number.isInteger(s.history_version) ? s.history_version : null;
+    state.views = new Map((s.sessions || []).map((v) => [v.sid, v]));
+    state.running = new Set((s.sessions || []).filter((v) => v.running).map((v) => v.sid));
+    for (const v of state.views.values()) {
+      if (state.sessions.has(v.sid) || !state.running.has(v.sid)) continue;
+      const h = (state.history || []).find((x) => x.name === v.sid);
+      const cur = newSession(v, h);
+      state.sessions.set(v.sid, cur);
+      opened.push(cur);
+    }
+    for (const cur of state.sessions.values()) {
+      const v = state.views.get(cur.sid);
+      if (v) align(state, cur, v);
+    }
   }
-  for (const cur of state.sessions.values()) {
-    const v = state.views.get(cur.sid);
-    if (v) align(state, cur, v);
-  }
-  state.settings = s.settings || { ...DEFAULT_SETTINGS };
-  state.admission = s.admission || null;
   state.fence = s.fence || null;
   state.toolchains = s.toolchains || null;
   state.wsUrl = s.ws_url || null;
-  state.wsBootId = s.boot_id || null;
+  state.wsBootId = incomingBoot || state.wsBootId;
   // 外部工具现状（登记值 / 项目内那份 / 这次用哪份）：设置页直接渲染，不在前端重算。
   state.vm_tools = Array.isArray(s.vm_tools) ? s.vm_tools : [];
-  // 回执说明的词表随快照下来：工具卡片按码取文本，不自己复制一份中文表。
-  if (s.i18n) { state.i18n = s.i18n; setCatalog(s.i18n); }
   // 快照成功即视为主区已就绪；失败态在 shell.js 的落错误路径里写 loadError。
   state.loaded = true;
   state.loadError = null;
@@ -244,13 +272,17 @@ export function projectSnapshot(state, s) {
 /** 目的：把非会话域轻量读取按各域版本合并进状态；低版本区段不回退，高版本区段才覆盖，错误态与版本同快照更新。
  * 返回本次实际变化的分区，供外壳决定重画哪些区域。 */
 export function projectDomainState(state, s) {
-  const changed = { workspace: false, registry: false, modules: false, services: false, errors: false };
+  const changed = { workspace: false, registry: false, modules: false, services: false, errors: false, admission: false };
   const num = (v) => (Number.isInteger(v) ? v : null);
   const text = (v) => (typeof v === 'string' && v ? v : null);
   if (Number.isInteger(s.workspace_version)) {
     const cur = num(state.workspaceVersion);
     if (cur === null || s.workspace_version > cur) {
       state.workspaceVersion = s.workspace_version;
+      if (Object.prototype.hasOwnProperty.call(s, 'workspace_error')) {
+        const next = text(s.workspace_error);
+        if (state.workspaceError !== next) { state.workspaceError = next; changed.errors = true; }
+      }
       if (Array.isArray(s.workspaces) && !sameJson(state.workspaces, s.workspaces)) {
         state.workspaces = s.workspaces;
         changed.workspace = true;
@@ -291,6 +323,10 @@ export function projectDomainState(state, s) {
       }
     }
   }
+  if (Object.prototype.hasOwnProperty.call(s, 'admission')) {
+    const next = s.admission || null;
+    if (!sameJson(state.admission, next)) { state.admission = next; changed.admission = true; }
+  }
   for (const key of ['services', 'mcp_connections']) {
     if (Array.isArray(s[key]) && !sameJson(state[key], s[key])) { state[key] = s[key]; changed.services = true; }
   }
@@ -298,10 +334,9 @@ export function projectDomainState(state, s) {
   return changed;
 }
 
-/** 目的：登记处 / 模块写动作的版本冲突与普通校验错误区分（后端冲突文案统一含“请刷新后重试”）。 */
+/** 目的：版本冲突与普通校验错误的唯一前端判据：只认后端稳定 code（version_conflict），不解析中文文案。 */
 export function isVersionConflict(err) {
-  const msg = String((err && err.message) || err || '');
-  return msg.includes('版本已变化') || msg.includes('已在外部修改') || msg.includes('请刷新后重试');
+  return !!(err && (err.code === 'version_conflict' || (err.data && err.data.code === 'version_conflict')));
 }
 
 function sameJson(a, b) {
@@ -402,7 +437,6 @@ export function projectSessionState(state, s, opts) {
     }
   } else {
     state.running = new Set(list.filter((v) => v.running).map((v) => v.sid));
-    for (const h of state.history || []) if (h.running && !state.running.has(h.name)) state.running.add(h.name);
   }
   const opened = [];
   for (const v of list) {

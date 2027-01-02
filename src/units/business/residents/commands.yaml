@@ -39,6 +39,10 @@ commands:
         type: string
         rest: true
         desc: 操作参数（call 时，整段 JSON；吃光操作名之后剩下的词）
+      expected_version:
+        type: integer
+        min: 0
+        desc: 可选（enable / disable）：CLI 适配层默认自动注入当前模块快照版本；显式传入时按该版本校验
     cli:
     - resident
     human: true

@@ -349,6 +349,8 @@ pub struct WorkspaceStateView {
     pub version: u64,
     /// 目的：工作区视图清单（记录、树名与失联事实均取自同一份快照）。
     pub workspaces: Vec<WorkspaceView>,
+    /// 目的：损坏工作区记录 / 清点失败的错误态；其他有效工作区仍随同一快照返回。
+    pub error: Option<String>,
 }
 
 /// 目的：思考强度视图：当前选择 + 共同默认档 + 可选档（状态栏与配置页共用一份事实）。
@@ -728,6 +730,7 @@ pub trait SessionOps: Send + Sync {
         Ok(WorkspaceStateView {
             version: 0,
             workspaces: self.workspaces()?,
+            error: None,
         })
     }
     /// 目的：按根解析要复用的工作区（快速对话先查工作区）：外部根按 `by_root`，无根按产品默认工作区固定 id。

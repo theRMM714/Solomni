@@ -56,6 +56,8 @@ pub(crate) struct ModulesSnapshot {
     pub switches: BTreeMap<String, ModuleSwitch>,
     pub state: EnabledState,
     pub trust: ModuleTrust,
+    /// 目的：各声明配置模块的原始 config.json 覆盖值（同版本快照）；外部修改会推进版本并进入写前校验。
+    pub configs: BTreeMap<String, BTreeMap<String, Value>>,
     pub stamp: SourceStamp,
     pub error: Option<String>,
 }
@@ -129,8 +131,9 @@ impl ModulesService {
         let trust = trust_store.load()?;
         let stamp = source.stamp();
         let raw_roster = source.scan();
+        let configs = load_configs(&*config_store, &raw_roster)?;
         let config_roots = config_roots_of(&raw_roster);
-        let snapshot = make_snapshot(raw_roster, stamp, state, trust, 1);
+        let snapshot = make_snapshot(raw_roster, stamp, state, trust, configs, 1);
         let service = ModulesService {
             source,
             store,
@@ -266,6 +269,7 @@ impl ModulesService {
                             b.stamp != next.stamp
                                 || b.state != next.state
                                 || b.trust != next.trust
+                                || b.configs != next.configs
                                 || b.error.is_some()
                         }
                     };
@@ -330,7 +334,8 @@ impl ModulesService {
             Some(b) if b.stamp == stamp => b.raw_roster.clone(),
             _ => self.source.scan(),
         };
-        Ok(make_snapshot(raw, stamp, state, trust, 0))
+        let configs = load_configs(&*self.config_store, &raw)?;
+        Ok(make_snapshot(raw, stamp, state, trust, configs, 0))
     }
 
     /// 目的：写动作前直接读盘并比对当前快照；非法直接拒绝，外部变化先发布新快照再报冲突；
@@ -359,18 +364,26 @@ impl ModulesService {
             let st = self.lock();
             Arc::clone(st.snapshot.as_ref().expect("模块初始快照已装载"))
         };
+        let raw = if base.error.is_none() && base.stamp == stamp {
+            base.raw_roster.clone()
+        } else {
+            self.source.scan()
+        };
+        let configs = match load_configs(&*self.config_store, &raw) {
+            Ok(configs) => configs,
+            Err(e) => {
+                let _ = self.snapshot();
+                return Err(format!("模块配置非法，已拒绝写入（当前配置未被覆盖）：{e}"));
+            }
+        };
         let changed = base.error.is_some()
             || base.stamp != stamp
             || base.state != state
-            || base.trust != trust;
+            || base.trust != trust
+            || base.configs != configs;
         if changed {
-            let raw = if base.error.is_none() && base.stamp == stamp {
-                base.raw_roster.clone()
-            } else {
-                self.source.scan()
-            };
             let config_roots = config_roots_of(&raw);
-            let next = make_snapshot(raw, stamp, state, trust, 0);
+            let next = make_snapshot(raw, stamp, state, trust, configs, 0);
             let mut st = self.lock();
             let cur = st.snapshot.as_ref().expect("模块初始快照已装载");
             let version = cur.version + 1;
@@ -382,16 +395,20 @@ impl ModulesService {
             st.last_reconcile = Instant::now();
             drop(st);
             self.register_watches(WatchRole::Config, config_roots);
-            return Err(format!(
-                "模块状态/清单已在外部修改：已刷新到版本 {}，请刷新后重试",
-                version
-            ));
+            return Err(
+                crate::units::business::catalog::modules::api::version_conflict(format!(
+                    "模块状态/清单/配置已在外部修改：已刷新到版本 {}，请刷新后重试",
+                    version
+                )),
+            );
         }
         if base.version != expected_version {
-            return Err(format!(
-                "模块版本已变化（当前 {}，调用方 {}）：请刷新后重试",
-                base.version, expected_version
-            ));
+            return Err(
+                crate::units::business::catalog::modules::api::version_conflict(format!(
+                    "模块版本已变化（当前 {}，调用方 {}）：请刷新后重试",
+                    base.version, expected_version
+                )),
+            );
         }
         Ok(base)
     }
@@ -405,6 +422,7 @@ impl ModulesService {
             cur.stamp.clone(),
             next_state,
             cur.trust.clone(),
+            cur.configs.clone(),
             0,
         );
         next.version = cur.version + 1;
@@ -424,6 +442,7 @@ impl ModulesService {
             cur.stamp.clone(),
             cur.state.clone(),
             next_trust,
+            cur.configs.clone(),
             0,
         );
         next.version = cur.version + 1;
@@ -434,12 +453,27 @@ impl ModulesService {
         Ok(())
     }
 
-    fn commit_version_bump(&self) {
+    fn commit_configs(&self, id: &str, values: Option<BTreeMap<String, Value>>) {
         let mut st = self.lock();
         let cur = st.snapshot.as_ref().expect("模块初始快照已装载");
-        let mut next = (**cur).clone();
+        let mut configs = cur.configs.clone();
+        match values {
+            Some(values) => {
+                configs.insert(id.to_string(), values);
+            }
+            None => {
+                configs.remove(id);
+            }
+        }
+        let mut next = make_snapshot(
+            cur.raw_roster.clone(),
+            cur.stamp.clone(),
+            cur.state.clone(),
+            cur.trust.clone(),
+            configs,
+            0,
+        );
         next.version = cur.version + 1;
-        next.error = None;
         st.snapshot = Some(Arc::new(next));
         st.pending_invalid = None;
         st.reconciled_epoch = self.hint_epoch.load(Ordering::Acquire);
@@ -577,13 +611,17 @@ impl Modules for ModulesService {
             roster: snapshot.roster.clone(),
             switches,
             error: snapshot.error.clone(),
+            configs: snapshot.configs.clone(),
         }
     }
 
     fn config_values(&self, id: &str) -> Result<BTreeMap<String, Value>, String> {
         let snapshot = self.snapshot()?;
-        let (decl, dir) = Self::config_target_in(&snapshot, id)?;
-        let raw = self.config_store.load(&dir)?.unwrap_or_default();
+        if let Some(error) = &snapshot.error {
+            return Err(error.clone());
+        }
+        let (decl, _dir) = Self::config_target_in(&snapshot, id)?;
+        let raw = snapshot.configs.get(id).cloned().unwrap_or_default();
         let overrides = declared_values(&decl, &raw);
         merge_values(&decl, &overrides)
     }
@@ -613,7 +651,7 @@ impl Modules for ModulesService {
         let full = merge_values(&decl, &patch)?;
         let stored = strip_defaults(&decl, &full);
         self.config_store.save(&dir, &stored)?;
-        self.commit_version_bump();
+        self.commit_configs(id, Some(stored));
         Ok(())
     }
 
@@ -621,7 +659,7 @@ impl Modules for ModulesService {
         let snapshot = self.preflight_write(expected_version)?;
         let (_, dir) = Self::config_target_in(&snapshot, id)?;
         self.config_store.remove(&dir)?;
-        self.commit_version_bump();
+        self.commit_configs(id, None);
         Ok(())
     }
 
@@ -691,6 +729,7 @@ fn make_snapshot(
     stamp: SourceStamp,
     state: EnabledState,
     trust: ModuleTrust,
+    configs: BTreeMap<String, BTreeMap<String, Value>>,
     version: u64,
 ) -> ModulesSnapshot {
     let raw_roster = raw.clone();
@@ -716,9 +755,29 @@ fn make_snapshot(
         switches,
         state,
         trust,
+        configs,
         stamp,
         error: None,
     }
+}
+
+/// 目的：一次从各模块私有区加载声明配置的原始覆盖值；非法 JSON 直接报错（稳定窗口 / 写前校验使用）。
+fn load_configs(
+    store: &dyn ConfigStore,
+    roster: &Roster,
+) -> Result<BTreeMap<String, BTreeMap<String, Value>>, String> {
+    let mut out = BTreeMap::new();
+    for m in roster.modules.iter().chain(roster.pending.iter()) {
+        if m.manifest.config.is_none() {
+            continue;
+        }
+        let Some(dir) = m.private.as_ref() else {
+            continue;
+        };
+        let values = store.load(dir)?.unwrap_or_default();
+        out.insert(m.manifest.id.clone(), values);
+    }
+    Ok(out)
 }
 
 fn config_roots_of(roster: &Roster) -> Vec<PathBuf> {

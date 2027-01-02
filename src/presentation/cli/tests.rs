@@ -751,3 +751,98 @@ fn session_tree_and_list_print_the_tree_and_top_level_sessions() {
     term::reset_ui();
     drop(handle);
 }
+
+/// 目的：CLI 适配层自动注入当前快照版本（provider add 不需要用户带 expected_version）。
+#[test]
+fn cli_provider_add_injects_current_registry_version() {
+    let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
+    let system = crate::tests::boot::Fake::default();
+    let opts = shell::Opts {
+        json: true,
+        help: false,
+        version: false,
+        schema: false,
+        interactive: true,
+        web_port: 49181,
+        workspace: None,
+        workspace_skip: None,
+        no_version_control: false,
+        sandbox: None,
+    };
+    let (code, lines) = term::capture(|| {
+        match shell::run_line(
+            &faces,
+            &system,
+            "provider add p http://example.test --api_key k --json",
+            &opts,
+            crate::entry::cli_handlers::registry(),
+        ) {
+            shell::Outcome::Done(code) => code,
+            _ => -1,
+        }
+    });
+    assert_eq!(code, 0, "CLI provider add 应成功：{lines:?}");
+    let providers = faces.registry.state().expect("登记处状态").providers;
+    assert!(
+        providers.iter().any(|p| p.id == "p"),
+        "供应商已登记：{providers:?}"
+    );
+    drop(handle);
+}
+
+/// 目的：CLI 模块启停 / 模块配置保存自动注入当前模块快照版本。
+#[test]
+fn cli_module_commands_inject_current_modules_version() {
+    let dir = crate::tests::scratch("cli-module-config");
+    let mut m = crate::tests::doubles::module_of("a");
+    m.private = Some(dir.clone());
+    let mut cfg = crate::tests::doubles::secret_config("provider", "PROVIDER", "");
+    {
+        let f = &mut cfg.groups[0].fields[0];
+        f.secret = false;
+        f.env = String::new();
+        f.default = Some(serde_json::json!("deepseek"));
+    }
+    m.manifest.config = Some(cfg);
+    let (handle, faces) = crate::tests::ops_with(vec![m], vec![]);
+    let system = crate::tests::boot::Fake::default();
+    let opts = shell::Opts {
+        json: true,
+        help: false,
+        version: false,
+        schema: false,
+        interactive: true,
+        web_port: 49181,
+        workspace: None,
+        workspace_skip: None,
+        no_version_control: false,
+        sandbox: None,
+    };
+    let run = |line: &str| -> (i32, Vec<String>) {
+        term::capture(|| {
+            match shell::run_line(
+                &faces,
+                &system,
+                line,
+                &opts,
+                crate::entry::cli_handlers::registry(),
+            ) {
+                shell::Outcome::Done(code) => code,
+                _ => -1,
+            }
+        })
+    };
+    let (code, lines) = run("module enable --no-enabled --module a --json");
+    assert_eq!(code, 0, "模块停用应成功：{lines:?}");
+    assert!(!faces.modules.module_enabled("a").expect("读取启停"));
+    let (code, lines) = run("module config set a provider --value brave --json");
+    assert_eq!(code, 0, "模块配置保存应成功：{lines:?}");
+    let st = faces.modules.state().expect("模块状态");
+    assert_eq!(
+        st.configs.get("a").and_then(|c| c.get("provider")).cloned(),
+        Some(serde_json::json!("brave")),
+        "配置已保存到同一模块快照"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    drop(handle);
+}

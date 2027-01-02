@@ -23,16 +23,22 @@ pub(super) fn resident_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, u
                 ctx.emit_line(&format!("[用法] {}", usage));
                 return 2;
             };
+            let mut call_args = json!({
+                "module": module,
+                "name": service,
+                "action": action,
+                "lease": "",
+            });
+            if matches!(action, "enable" | "disable") {
+                let expected =
+                    num(args, "expected_version").unwrap_or_else(|| ctx.module_ops().version());
+                call_args["expected_version"] = json!(expected);
+            }
             let code = act_and_print(
                 ctx,
                 CommandCall {
                     id: "control_resident".to_string(),
-                    args: json!({
-                        "module": module,
-                        "name": service,
-                        "action": action,
-                        "lease": "",
-                    }),
+                    args: call_args,
                     caller: Caller::User,
                     out: Output::Final,
                 },

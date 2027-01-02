@@ -80,6 +80,41 @@ pub(crate) fn test_llm_demo() -> Arc<dyn crate::units::business::llm::api::Llm +
     test_llm_with_repair(Arc::new(NoRepair))
 }
 
+/// 目的：探针回归用的通道替身：如实返回支持原生工具调用（不触网）。
+struct ProbeSupportedGateway;
+impl crate::units::business::llm::ports::ChatGateway for ProbeSupportedGateway {
+    fn member_channel(
+        &self,
+        _channel: &crate::units::business::llm::api::Channel,
+        _module_id: &str,
+    ) -> crate::units::business::llm::api::BoxedChat {
+        Box::new(crate::units::business::llm::detail::fake_chat::FakeChat::new(vec![]))
+    }
+    #[cfg(test)]
+    fn core_channel(
+        &self,
+        _channel: &crate::units::business::llm::api::Channel,
+    ) -> crate::units::business::llm::api::BoxedChat {
+        Box::new(crate::units::business::llm::detail::fake_chat::FakeChat::new(vec![]))
+    }
+    fn probe_tools(
+        &self,
+        _channel: &crate::units::business::llm::api::Channel,
+    ) -> Result<crate::units::business::llm::api::ProbeOutcome, String> {
+        Ok(crate::units::business::llm::api::ProbeOutcome::Supported {
+            detail: "测试支持".to_string(),
+        })
+    }
+}
+
+/// 目的：探测返回支持的测试 llm 面（D4 回归）。
+pub(crate) fn test_llm_probe_supported()
+-> Arc<dyn crate::units::business::llm::api::Llm + Send + Sync> {
+    test_llm(
+        Arc::new(ProbeSupportedGateway),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+    )
+}
 /// 目的：测试用的工作区对：布局面（`Workspace`）与版本面（`Versions`）由同一份目录替身造出，与生产同一条装配路（R12）。
 /// 约束：版本方法经 `Deref` 到 `dyn Versions`；布局方法与版本方法都直接从这两个面取。
 pub(crate) struct TestWork {

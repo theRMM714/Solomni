@@ -328,3 +328,53 @@ fn failed_save_keeps_snapshot_and_version_and_next_write_still_works() {
         .expect("恢复后同版本可写");
     assert!(service.version() > before);
 }
+
+/// 目的：登记处处于错误态后修复，probe_model_tools 第一次 preflight 清错升版本，第二次 preflight 必须使用新版本而不是误报冲突。
+#[test]
+fn probe_after_error_recovery_uses_post_clear_version_for_second_preflight() {
+    use crate::units::business::llm::api::ProbeOutcome;
+    use crate::units::pure::registry_model::api::{ModelDraft, ToolMode};
+    let mut fx = crate::tests::doubles::read_models::registry_model_probe_fixture("probe-d4");
+    let v = fx.service.version();
+    fx.service
+        .provider_upsert(v, "p", "http://x", "k")
+        .expect("供应商");
+    let v = fx.service.version();
+    fx.service
+        .model_upsert(
+            v,
+            ModelDraft {
+                id: "m".to_string(),
+                name: "M".to_string(),
+                api_model: "m".to_string(),
+                provider: "p".to_string(),
+                note: String::new(),
+                tools: ToolMode::Envelope,
+                context: 0,
+                thinking: Default::default(),
+            },
+        )
+        .expect("模型");
+    let providers_path = fx.home.join("providers.yaml");
+    let good_text = std::fs::read_to_string(&providers_path).expect("读好文件");
+    std::fs::write(&providers_path, "providers: [").expect("写坏 providers");
+    assert!(
+        wait_until(Duration::from_secs(4), || fx.service.load_error().is_some()),
+        "坏文件进入错误态"
+    );
+    let errored = fx.service.version();
+    std::fs::write(&providers_path, &good_text).expect("修好 providers");
+    let outcome = fx
+        .service
+        .probe_model_tools(errored, "m")
+        .expect("修复后探测不应因清错升版本而误报冲突");
+    assert!(matches!(outcome, ProbeOutcome::Supported { .. }));
+    assert!(fx.service.load_error().is_none(), "探测成功后错误态已清除");
+    let mode = fx
+        .service
+        .model_views()
+        .into_iter()
+        .find(|m| m.id == "m")
+        .map(|m| m.tools);
+    assert_eq!(mode, Some(ToolMode::Standard), "支持时信封升级为标准");
+}

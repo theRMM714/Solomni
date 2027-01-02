@@ -10,6 +10,19 @@ use crate::units::business::catalog::modules::api::{
 };
 use serde_json::{Value, json};
 
+fn wait_until<F: FnMut() -> bool>(mut cond: F) -> bool {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+    loop {
+        if cond() {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 fn field(key: &str, ty: ConfigType) -> ConfigField {
     ConfigField {
         key: key.to_string(),
@@ -178,6 +191,14 @@ fn hand_edited_file_ignores_unknown_and_secret_keys() {
         r#"{"version":1,"values":{"provider":"brave","nope":1,"token":"leak"}}"#,
     )
     .expect("写文件");
+    assert!(
+        wait_until(|| mods
+            .config_values("demo")
+            .ok()
+            .and_then(|v| v.get("provider").cloned())
+            == Some(json!("brave"))),
+        "外部改 config.json 最终收敛"
+    );
     let values = mods.config_values("demo").expect("读文件");
     assert_eq!(values.get("provider"), Some(&json!("brave")));
     assert!(!values.contains_key("nope"));
@@ -188,6 +209,10 @@ fn hand_edited_file_ignores_unknown_and_secret_keys() {
 fn file_version_mismatch_is_reported_not_migrated() {
     let (mods, dir) = demo("version");
     std::fs::write(dir.join("config.json"), r#"{"version":2,"values":{}}"#).expect("写文件");
+    assert!(
+        wait_until(|| mods.config_values("demo").is_err()),
+        "非法版本最终进入错误态"
+    );
     let err = mods.config_values("demo").unwrap_err();
     assert!(err.contains("version"), "{}", err);
 }

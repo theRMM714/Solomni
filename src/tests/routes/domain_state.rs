@@ -104,3 +104,66 @@ fn domain_state_omits_unchanged_sections_by_domain_version() {
     assert_eq!(state["services"], first["services"]);
     assert_eq!(state["rejected"], first["rejected"]);
 }
+
+/// 目的：/api/state 的机器响应键集合必须与 routes.rs 契约一致，避免读模型扩展后路由目录漂移。
+#[test]
+fn state_route_response_contract_matches_actual_keys() {
+    let (_handle, faces) = crate::tests::ops_with(vec![], vec![]);
+    let (code, text) = call(&faces, "GET", "/api/state", "");
+    assert_eq!(code, 200, "{}", text);
+    let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let mut actual: Vec<&str> = value
+        .as_object()
+        .expect("对象")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    actual.sort_unstable();
+    let route = routes::ROUTES
+        .iter()
+        .find(|r| r.id == "state")
+        .expect("state 路由");
+    let declared = route.response.trim_matches(|c| c == '{' || c == '}');
+    let mut expected: Vec<&str> = declared
+        .split(',')
+        .map(|s| s.trim().trim_end_matches('?'))
+        .collect();
+    expected.sort_unstable();
+    assert_eq!(
+        actual, expected,
+        "路由契约 response 与 state_json 实际键必须一致"
+    );
+    for key in [
+        "workspace_version",
+        "workspace_error",
+        "registry_version",
+        "registry_error",
+        "modules_version",
+        "modules_error",
+        "admission",
+    ] {
+        assert!(value.get(key).is_some(), "/api/state 缺 {key}：{text}");
+    }
+}
+
+/// 目的：版本冲突的 HTTP 错误信封带稳定 code（version_conflict），前端不再依赖中文文案。
+#[test]
+fn version_conflict_error_envelope_carries_stable_code() {
+    let (_handle, faces) = crate::tests::ops_with(vec![], vec![]);
+    let body = serde_json::json!({
+        "expected_version": 9999,
+        "id": "p1",
+        "base_url": "http://example.test",
+        "api_key": "k",
+    })
+    .to_string();
+    let (code, text) = call(&faces, "POST", "/api/commands/upsert_provider", &body);
+    assert_eq!(code, 400, "{}", text);
+    let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(value["code"], "version_conflict", "稳定冲突码：{text}");
+    let err = value["error"].as_str().expect("error 文案");
+    assert!(
+        !err.contains("[version_conflict]"),
+        "内部标记不应泄漏到文案：{text}"
+    );
+}

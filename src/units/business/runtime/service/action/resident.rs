@@ -40,24 +40,54 @@ impl Handle {
                     .ok_or_else(|| {
                         "缺少 expected_version：请先读取模块当前版本后重试".to_string()
                     })?;
-                self.modules
-                    .set_service_enabled(expected, &module, &name, true)?;
+                // 先把版本/服务声明校验放在拉起进程之前：过期版本、未知服务都不得产生启动副作用。
+                let snapshot = self.modules.state_view();
+                if snapshot.version != expected {
+                    return Err(
+                        crate::units::business::catalog::modules::api::version_conflict(format!(
+                            "模块版本已变化（当前 {}，调用方 {}）：请刷新后重试",
+                            snapshot.version, expected
+                        )),
+                    );
+                }
+                let Some(declared) = snapshot
+                    .roster
+                    .modules
+                    .iter()
+                    .find(|m| m.manifest.id == module)
+                else {
+                    return Err(format!("清单里没有模块 {}", module));
+                };
+                if !declared.manifest.services.contains_key(&name) {
+                    return Err(format!("模块 {} 没有声明服务 {}", module, name));
+                }
                 let list = self.residents.start(&module, &name, &lease)?;
+                if let Err(e) = self
+                    .modules
+                    .set_service_enabled(expected, &module, &name, true)
+                {
+                    // 窄窗口内版本被外部推进：拉起成功也不能留下与配置不一致的 enabled 状态；尝试回滚停止。
+                    let _ = self.residents.stop(&module, &name);
+                    return Err(e);
+                }
                 let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
                 Ok(CommandResult::Done(
                     serde_json::json!({ "ok": true, "operations": names }),
                 ))
             }
             "disable" => {
-                self.residents.stop(&module, &name)?;
                 let expected = args
                     .get("expected_version")
                     .and_then(|v| v.as_u64())
                     .ok_or_else(|| {
                         "缺少 expected_version：请先读取模块当前版本后重试".to_string()
                     })?;
+                // 先原子提交停用状态（版本校验与落盘），成功后才停服务；过期版本 / 非法状态不会先停服。
                 self.modules
                     .set_service_enabled(expected, &module, &name, false)?;
+                if let Err(e) = self.residents.stop(&module, &name) {
+                    return Err(format!("服务已标记停用，但停止运行实例失败：{}", e));
+                }
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "approve" => {

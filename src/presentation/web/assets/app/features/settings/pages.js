@@ -23,6 +23,13 @@ function providersPage(c) {
     let formBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
     let formDirty = false;
     const markDirty = () => { formDirty = true; };
+    const clearFields = () => { idIn.value = ''; urlIn.value = ''; keyIn.value = ''; };
+    const bindFresh = () => {
+      clearFields();
+      formBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+      formDirty = false;
+      if (c.syncRegistryBaseline) c.syncRegistryBaseline();
+    };
     for (const el of [idIn, urlIn, keyIn]) if (el && el.addEventListener) {
       el.addEventListener('input', markDirty);
       el.addEventListener('change', markDirty);
@@ -78,9 +85,7 @@ function providersPage(c) {
       if (!id || !url || !key) { c.setMsg('id / base_url / api_key 均不能为空', true); return; }
       try {
         await c.mutate('upsert_provider', { id, base_url: url, api_key: key, expected_version: formBaseline });
-        keyIn.value = '';
-        formBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
-        formDirty = false;
+        bindFresh();
         rebuild();
         c.setMsg('已保存：' + id);
       } catch (e) { c.setMsg(e.message, true); }
@@ -89,10 +94,13 @@ function providersPage(c) {
     // 供应商变了：模型页的供应商下拉 / 发现区靠这条通知同步（它们可能已经建好并缓存）。
     c.onRegistryChange(() => {
       const current = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
-      if (!formDirty) { formBaseline = current; if (c.syncRegistryBaseline) c.syncRegistryBaseline(); }
-      else if (current !== formBaseline) c.setMsg(settingsCopy.registryConflictDirty, true);
+      if (!formDirty) {
+        // 控件空白（真正无输入）时重填并推进基线；用户直接改过值（即便触发事件前）保留旧基线，保存只能冲突。
+        if (!idIn.value && !urlIn.value && !keyIn.value) bindFresh();
+      } else if (current !== formBaseline) c.setMsg(settingsCopy.registryConflictDirty, true);
       rebuild();
     });
+    if (typeof c.registerConflictReload === 'function') c.registerConflictReload(() => { bindFresh(); rebuild(); }, ['upsert_provider', 'remove_provider']);
     rebuild();
     c.body.appendChild(sectionTitle('已登记供应商'));
     c.body.appendChild(listWrap);
@@ -201,8 +209,17 @@ function thinkingTagsEditor(levels) {
   function list() {
     return ids.map((id) => ({ id }));
   }
+  function set(levels) {
+    ids.splice(0, ids.length);
+    for (const l of levels || []) {
+      const id = String((l && l.id) || '').trim();
+      if (id && ids.indexOf(id) < 0) ids.push(id);
+    }
+    showError('');
+    render();
+  }
   render();
-  return { node, list, validate };
+  return { node, list, validate, set };
 }
 
 /** 模型思考映射：一行 = 左选档位、右填请求体片段；已映射的档位在其它行不可再选。
@@ -411,6 +428,19 @@ function modelsPage(c, coreBody) {
     function syncProviderSelect() {
       syncSelect(providerSel, state.providers.map((p) => ({ value: p.id, label: p.id })), providerSel.value);
     }
+    const clearModelForm = () => {
+      idIn.value = ''; nameIn.value = ''; apiIn.value = ''; noteIn.value = ''; ctxIn.input.value = 0;
+      const first = (state.providers && state.providers[0]) ? state.providers[0].id : '';
+      syncSelect(providerSel, state.providers.map((p) => ({ value: p.id, label: p.id })), first);
+      toolsSel.value = 'standard';
+      thinkEditor.setSpec({ default: null, levels: {} });
+      formDirty = false;
+    };
+    const bindFreshModel = () => {
+      clearModelForm();
+      formBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+      if (c.syncRegistryBaseline) c.syncRegistryBaseline();
+    };
 
     function refreshCore() {
       coreWrap.innerHTML = '';
@@ -562,8 +592,7 @@ function modelsPage(c, coreBody) {
           c.setMsg('正在保存：先实测原生工具调用与发送形状（几条最小请求，可能要几秒）…');
         }
         await c.mutate('upsert_model', { ...body, expected_version: formBaseline });
-        formBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
-        formDirty = false;
+        bindFreshModel();
         c.setMsg('已保存：' + body.id +
           (state.core ? '' : '（还没有核心默认模型：点这一行的「设为核心」即可）'));
       } catch (e) { c.setMsg(e.message, true); }
@@ -572,14 +601,24 @@ function modelsPage(c, coreBody) {
     // 登记处任何变化都只同步列表 / 下拉 / 核心块，不重建表单（轮询也会走到这里）。
     c.onRegistryChange(() => {
       const current = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
-      if (!formDirty) { formBaseline = current; if (c.syncRegistryBaseline) c.syncRegistryBaseline(); }
-      else if (current !== formBaseline) c.setMsg(settingsCopy.registryConflictDirty, true);
+      if (!formDirty) {
+        const pristine = !idIn.value && !nameIn.value && !apiIn.value && !noteIn.value && !Number(ctxIn.input.value);
+        if (pristine) bindFreshModel();
+      } else if (current !== formBaseline) c.setMsg(settingsCopy.registryConflictDirty, true);
       rebuild();
       rebuildDiscover();
       syncProviderSelect();
       refreshCore();
       thinkEditor.refresh();
     });
+    if (typeof c.registerConflictReload === 'function') c.registerConflictReload(() => {
+      bindFreshModel();
+      rebuild();
+      rebuildDiscover();
+      syncProviderSelect();
+      refreshCore();
+      thinkEditor.refresh();
+    }, ['upsert_model', 'remove_model', 'set_core_model', 'probe_model_tools']);
     rebuild(); rebuildDiscover(); syncProviderSelect(); refreshCore();
     if (!coreBody) c.body.appendChild(coreWrap);
     c.body.appendChild(sectionTitle('已登记模型'));
@@ -615,7 +654,7 @@ function coreModelBlock(c, subscribe) {
       if (!id) { c.setMsg('请先登记模型', true); return; }
       try {
         await c.mutate('set_core_model', { id, expected_version: baseVersion });
-        baseVersion = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+        sync();
         c.setMsg('核心 AI 默认模型：' + id);
       } catch (e) { c.setMsg(e.message, true); }
     };
@@ -690,6 +729,44 @@ function settingsForm() {
   const stLog = numberInput('日志保留天数', st.log_keep_days == null ? 14 : st.log_keep_days, 0, 3650,
     { unit: '天', help: settingsCopy.storageLogDays });
   const form = { stream, cot, to, pct, keep, compactModel, promptHistory, guests, outbound, outboundBg, processes, perOwner, loopback, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog, baselineVersion: state.registryVersion, dirty: false };
+  form.syncFromState = () => {
+    const s = state.settings || {};
+    stream.box.checked = s.streaming !== false;
+    cot.box.checked = s.show_reasoning !== false;
+    to.input.value = s.llm_timeout_secs == null ? 300 : s.llm_timeout_secs;
+    pct.input.value = s.compact_at_percent == null ? 70 : s.compact_at_percent;
+    keep.input.value = s.compact_keep_percent == null ? 15 : s.compact_keep_percent;
+    const modelOpts = [{ value: '', label: '默认（会话同模型）' }].concat(
+      (state.models || []).map((m) => ({ value: m.id, label: m.name + '（' + m.id + (m.context ? ' · ' + m.context + ' tokens' : '') + '）' })),
+    );
+    if (s.compact_model && !modelOpts.some((o) => o.value === s.compact_model)) {
+      modelOpts.push({ value: s.compact_model, label: s.compact_model + '（登记处已无此模型）' });
+    }
+    syncSelect(compactModel, modelOpts, s.compact_model || '');
+    promptHistory.input.value = s.prompt_history == null ? 5 : s.prompt_history;
+    guests.input.value = s.max_guests;
+    const lim = s.limits || {};
+    outbound.input.value = lim.outbound == null ? 8 : lim.outbound;
+    outboundBg.input.value = lim.outbound_background == null ? 2 : lim.outbound_background;
+    processes.input.value = lim.processes == null ? 8 : lim.processes;
+    perOwner.input.value = lim.processes_per_owner == null ? 4 : lim.processes_per_owner;
+    loopback.input.value = lim.loopback == null ? 16 : lim.loopback;
+    qemuPath.input.value = s.qemu_path || '';
+    virtiofsdPath.input.value = s.virtiofsd_path || '';
+    smbdPath.input.value = s.smbd_path || '';
+    thinkLevels.set(app.thinkingLevels());
+    const machine = (s.sandbox && s.sandbox.machine) || {};
+    writeAcl.box.checked = !!(machine.windows && machine.windows.write_acl);
+    const st = s.storage || {};
+    stPeriodic.box.checked = st.periodic_gc !== false;
+    stInterval.input.value = st.gc_interval_minutes == null ? 15 : st.gc_interval_minutes;
+    stCap.input.value = st.cache_cap_gib == null ? 20 : st.cache_cap_gib;
+    stKeep.input.value = st.cache_keep_days == null ? 30 : st.cache_keep_days;
+    stVolume.input.value = st.build_volume_gib == null ? 16 : st.build_volume_gib;
+    stFree.input.value = st.min_free_gib == null ? 2 : st.min_free_gib;
+    stLog.input.value = st.log_keep_days == null ? 14 : st.log_keep_days;
+    form.dirty = false;
+  };
   const markDirty = () => { form.dirty = true; };
   for (const value of Object.values(form)) {
     if (!value || typeof value !== 'object') continue;
@@ -751,8 +828,8 @@ async function saveSettings(c, f, saveBtn) {
   const reset = busyButton(saveBtn, '保存中…');
   try {
     await c.mutate('set_settings', { ...collectSettings(f), expected_version: f.baselineVersion });
+    f.syncFromState();
     f.baselineVersion = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
-    f.dirty = false;
     c.setMsg('已保存');
     ui.toast('ok', '设置已保存');
   } catch (e) {
