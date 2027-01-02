@@ -72,6 +72,16 @@ pub const ROUTES: &[Route] = &[
         note: "会话域轻量读取：每次都先取同一份历史快照对账；`history` / `history_damaged` 仅在未带 `since` 或 `since` 不等于 `history_version` 时下发；`sessions` 按当前运行态与同一快照重算，带 `sid` 时只组装该会话并回报 `found`（在当前会话视图里）/ `known`（历史里有记录或损坏条目）",
     },
     Route {
+        id: "domain.state",
+        method: "GET",
+        pattern: "/api/domain-state",
+        capability: "RegistryOps::state + ModulesOps::state + SessionOps::workspace_state（各自同一快照版本）",
+        request: "查询 since_workspace / since_registry / since_modules（均可选）",
+        response: "{workspace_version,registry_version,registry_error,modules_version,modules_error,workspaces?,providers?,models?,core?,agents?,agent_tools?,settings?,i18n?,modules?,pending?,rejected?,services,mcp_connections,vault}",
+        statuses: &[200, 400],
+        note: "非会话域轻量读取：三个域各自按共享快照版本对账；对应 since 等于该域版本时省略未变化区段，错误态与版本始终下发；不做 ETag / 304",
+    },
+    Route {
         id: "ws",
         method: "GET",
         pattern: "/api/ws",

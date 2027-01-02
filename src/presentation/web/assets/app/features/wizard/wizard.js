@@ -124,7 +124,7 @@ function openWorkspaceWizard() {
         const root = rootIn.value.trim();
         const view = await api('POST', commandUrl('create_workspace'),
           { name, root: root || undefined, confirm: !!root });
-        await refreshState();
+        try { if (app.refreshDomainState) await app.refreshDomainState(); else await refreshState(); } catch { /* 动作已成功；域对账由兜底 / 下一次打开补 */ }
         ui.closeModal();
         ui.toast('ok', '已建工作区：' + ((view && view.name) || name));
         // 建完直接往它里面开会话（同一个入口，不再问一次工作区；空工作区本身是合法状态）。
@@ -666,7 +666,7 @@ async function startSession(body) {
   setActive(sid);
   renderAll();
   // 会话历史随建随现，但不拿它当关弹层的门槛：派一次就够，慢或失败只让侧栏晚一点刷出来。
-  refreshState().catch(() => {});
+  if (app.refreshSessionState) app.refreshSessionState(null).catch(() => {}); else refreshState().catch(() => {});
   return s;
 }
 

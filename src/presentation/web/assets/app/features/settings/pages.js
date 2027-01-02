@@ -20,6 +20,13 @@ function providersPage(c) {
     const urlIn = textInput('base_url');
     const keyIn = textInput('api_key（保存后不回显）', 'password');
     const save = btn('登记 / 更新', 'btn btn-primary btn-block');
+    let formBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+    let formDirty = false;
+    const markDirty = () => { formDirty = true; };
+    for (const el of [idIn, urlIn, keyIn]) if (el && el.addEventListener) {
+      el.addEventListener('input', markDirty);
+      el.addEventListener('change', markDirty);
+    }
     if (state.vault === 'locked') {
       c.body.appendChild(ui.callout({ tone: 'warn', title: '密钥库已锁定', text: '供应商 key 不能保存；请输入恢复口令解锁。' }));
       const unlock = btn('用恢复口令解锁', 'btn');
@@ -38,6 +45,7 @@ function providersPage(c) {
     function rebuild() {
       listWrap.innerHTML = '';
       if (!state.providers.length) { listWrap.appendChild(emptyHint('（暂无供应商）')); return; }
+      const listBaseline = state.registryVersion;
       for (const p of state.providers) {
         const row = doc.createElement('div'); row.className = 'reg-item';
         const main = doc.createElement('div'); main.className = 'reg-main';
@@ -48,12 +56,13 @@ function providersPage(c) {
         const edit = btn('编辑', 'link-btn');
         edit.onclick = () => {
           idIn.value = p.id; urlIn.value = p.base_url; keyIn.value = '';
+          formDirty = true;
           c.setMsg('编辑 ' + p.id + '：api_key 需重新填写');
         };
         const del = btn('删除', 'link-btn danger');
         del.onclick = async () => {
           try {
-            await c.mutate('remove_provider', { id: p.id });
+            await c.mutate('remove_provider', { id: p.id, expected_version: listBaseline });
             rebuild();
             c.setMsg('已删除 ' + p.id);
           } catch (e) { c.setMsg(e.message, true); }
@@ -68,15 +77,22 @@ function providersPage(c) {
       const id = idIn.value.trim(), url = urlIn.value.trim(), key = keyIn.value;
       if (!id || !url || !key) { c.setMsg('id / base_url / api_key 均不能为空', true); return; }
       try {
-        await c.mutate('upsert_provider', { id, base_url: url, api_key: key });
+        await c.mutate('upsert_provider', { id, base_url: url, api_key: key, expected_version: formBaseline });
         keyIn.value = '';
+        formBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+        formDirty = false;
         rebuild();
         c.setMsg('已保存：' + id);
       } catch (e) { c.setMsg(e.message, true); }
     };
 
     // 供应商变了：模型页的供应商下拉 / 发现区靠这条通知同步（它们可能已经建好并缓存）。
-    c.onRegistryChange(rebuild);
+    c.onRegistryChange(() => {
+      const current = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+      if (!formDirty) { formBaseline = current; if (c.syncRegistryBaseline) c.syncRegistryBaseline(); }
+      else if (current !== formBaseline) c.setMsg(settingsCopy.registryConflictDirty, true);
+      rebuild();
+    });
     rebuild();
     c.body.appendChild(sectionTitle('已登记供应商'));
     c.body.appendChild(listWrap);
@@ -384,6 +400,13 @@ function modelsPage(c, coreBody) {
     // 思考强度：一行 = 左选档位、右填映射值；默认档只能从已映射的档里选。
     const thinkEditor = thinkingMapEditor();
     const save = btn('登记 / 更新', 'btn btn-primary btn-block');
+    let formBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+    let formDirty = false;
+    const markDirty = () => { formDirty = true; };
+    for (const el of [idIn, nameIn, apiIn, providerSel, noteIn, ctxIn.input, toolsSel]) if (el && el.addEventListener) {
+      el.addEventListener('input', markDirty);
+      el.addEventListener('change', markDirty);
+    }
 
     function syncProviderSelect() {
       syncSelect(providerSel, state.providers.map((p) => ({ value: p.id, label: p.id })), providerSel.value);
@@ -397,6 +420,7 @@ function modelsPage(c, coreBody) {
     function rebuild() {
       listWrap.innerHTML = '';
       if (!state.models.length) { listWrap.appendChild(emptyHint('（暂无模型）')); return; }
+      const listBaseline = state.registryVersion;
       for (const m of state.models) {
         const row = doc.createElement('div'); row.className = 'reg-item';
         const main = doc.createElement('div'); main.className = 'reg-main';
@@ -427,7 +451,7 @@ function modelsPage(c, coreBody) {
           const setCore = btn('设为核心', 'link-btn');
           setCore.onclick = async () => {
             try {
-              await c.mutate('set_core_model', { id: m.id });
+              await c.mutate('set_core_model', { id: m.id, expected_version: listBaseline });
               c.setMsg('核心 AI 默认模型：' + m.id);
             } catch (e) { c.setMsg(e.message, true); }
           };
@@ -440,12 +464,13 @@ function modelsPage(c, coreBody) {
           ctxIn.input.value = m.context || 0;
           toolsSel.value = m.tools || 'standard';
           thinkEditor.setSpec(m.thinking || { default: null, levels: {} });
+          formDirty = true;
           c.setMsg('编辑 ' + m.id);
         };
         const del = btn('删除', 'link-btn danger');
         del.onclick = async () => {
           try {
-            await c.mutate('remove_model', { id: m.id });
+            await c.mutate('remove_model', { id: m.id, expected_version: listBaseline });
             c.setMsg('已删除 ' + m.id);
           } catch (e) { c.setMsg(e.message, true); }
         };
@@ -455,7 +480,7 @@ function modelsPage(c, coreBody) {
           probe.disabled = true;
           c.setMsg('正在实测 ' + m.id + ' 的工具调用支持（要发两条最小请求）…');
           try {
-            const r = await c.mutate('probe_model_tools', { id: m.id });
+            const r = await c.mutate('probe_model_tools', { id: m.id, expected_version: listBaseline });
             const what = r.outcome === 'supported' ? '支持原生工具调用'
               : r.outcome === 'unsupported' ? '**不支持**原生工具调用（供应商拒了带 tools 的请求）'
               : '无法判定（供应商接受了 tools，但这次没有发起调用）';
@@ -536,7 +561,9 @@ function modelsPage(c, coreBody) {
         if (body.tools === 'standard' || body.tools === 'shell-only') {
           c.setMsg('正在保存：先实测原生工具调用与发送形状（几条最小请求，可能要几秒）…');
         }
-        await c.mutate('upsert_model', body);
+        await c.mutate('upsert_model', { ...body, expected_version: formBaseline });
+        formBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+        formDirty = false;
         c.setMsg('已保存：' + body.id +
           (state.core ? '' : '（还没有核心默认模型：点这一行的「设为核心」即可）'));
       } catch (e) { c.setMsg(e.message, true); }
@@ -544,6 +571,9 @@ function modelsPage(c, coreBody) {
 
     // 登记处任何变化都只同步列表 / 下拉 / 核心块，不重建表单（轮询也会走到这里）。
     c.onRegistryChange(() => {
+      const current = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+      if (!formDirty) { formBaseline = current; if (c.syncRegistryBaseline) c.syncRegistryBaseline(); }
+      else if (current !== formBaseline) c.setMsg(settingsCopy.registryConflictDirty, true);
       rebuild();
       rebuildDiscover();
       syncProviderSelect();
@@ -577,13 +607,15 @@ function modelsPage(c, coreBody) {
 function coreModelBlock(c, subscribe) {
     const sel = selectInput(app.modelOptions(state.core), state.core);
     const save = btn('保存', 'btn btn-primary btn-block');
-    const sync = () => syncSelect(sel, app.modelOptions(state.core), state.core || sel.value);
+    let baseVersion = state.registryVersion;
+    const sync = () => { baseVersion = state.registryVersion; syncSelect(sel, app.modelOptions(state.core), state.core || sel.value); };
     if (subscribe !== false && typeof c.onRegistryChange === 'function') c.onRegistryChange(sync);
     save.onclick = async () => {
       const id = sel.value;
       if (!id) { c.setMsg('请先登记模型', true); return; }
       try {
-        await c.mutate('set_core_model', { id });
+        await c.mutate('set_core_model', { id, expected_version: baseVersion });
+        baseVersion = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
         c.setMsg('核心 AI 默认模型：' + id);
       } catch (e) { c.setMsg(e.message, true); }
     };
@@ -657,7 +689,18 @@ function settingsForm() {
     { unit: 'GiB', help: settingsCopy.storageMinFree });
   const stLog = numberInput('日志保留天数', st.log_keep_days == null ? 14 : st.log_keep_days, 0, 3650,
     { unit: '天', help: settingsCopy.storageLogDays });
-  return { stream, cot, to, pct, keep, compactModel, promptHistory, guests, outbound, outboundBg, processes, perOwner, loopback, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
+  const form = { stream, cot, to, pct, keep, compactModel, promptHistory, guests, outbound, outboundBg, processes, perOwner, loopback, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog, baselineVersion: state.registryVersion, dirty: false };
+  const markDirty = () => { form.dirty = true; };
+  for (const value of Object.values(form)) {
+    if (!value || typeof value !== 'object') continue;
+    for (const el of [value, value.box, value.input, value.node]) {
+      if (el && typeof el.addEventListener === 'function') {
+        el.addEventListener('input', markDirty);
+        el.addEventListener('change', markDirty);
+      }
+    }
+  }
+  return form;
 }
 
 function parseSettingLines(text) {
@@ -707,8 +750,9 @@ async function saveSettings(c, f, saveBtn) {
   if (bad) { c.setMsg(bad, true); return; }
   const reset = busyButton(saveBtn, '保存中…');
   try {
-    const saved = await api('POST', app.commandUrl('set_settings'), collectSettings(f));
-    await app.refreshState();
+    await c.mutate('set_settings', { ...collectSettings(f), expected_version: f.baselineVersion });
+    f.baselineVersion = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
+    f.dirty = false;
     c.setMsg('已保存');
     ui.toast('ok', '设置已保存');
   } catch (e) {
@@ -737,6 +781,7 @@ const SETTINGS_PAGES = [
 
 /* ---------- 设置 · 安装与更新：虚拟根与 guest-tools 独立层的状态与用户确认安装 ---------- */
 function buildInstallUpdatesPage(c) {
+  let updateBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
   const wrap = doc.createElement('div');
   const intro = doc.createElement('div');
   intro.textContent = '虚拟根与 guest-tools 工具层各自独立安装和更新；更新只影响之后启动的 guest，旧版本保留。';
@@ -750,7 +795,8 @@ function buildInstallUpdatesPage(c) {
     vmUpdateCheck.box.disabled = true;
     vmUpdateMsg.textContent = '保存中…';
     try {
-      await api('POST', app.commandUrl('set_settings'), { check_updates: want });
+      await c.mutate('set_settings', { check_updates: want, expected_version: updateBaseline });
+      updateBaseline = c.captureRegistryVersion ? c.captureRegistryVersion() : state.registryVersion;
       state.settings.check_updates = want;
       vmUpdateMsg.textContent = want ? '启动产品时会检查更新。' : '已关闭：启动产品时不再检查更新。';
     } catch (e) {

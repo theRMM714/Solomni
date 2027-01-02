@@ -17,7 +17,7 @@ const openToolsMenu = (...a) => app.openToolsMenu(...a);
 const openWorkCard = (...a) => app.openWorkCard(...a);
 const paintShellCard = (...a) => app.paintShellCard(...a);
 const paintContextCard = (...a) => app.paintContextCard(...a);
-const refreshState = (...a) => app.refreshState(...a);
+const refreshSessionState = (...a) => app.refreshSessionState(...a);
 
 /// 选择器简写：模块内的 DOM 查找一律走注入的 doc。
 const $ = (sel) => doc.querySelector(sel);
@@ -86,7 +86,7 @@ async function switchThinking(sid, level) {
   if (s.running) { ui.toast('warn', '会话正在生成：先停止再切换思考强度'); return; }
   try {
     await api('POST', commandUrl('set_thinking'), { session_id: sid, level });
-    await refreshState();
+    await refreshSessionState(sid);
     ui.toast('ok', '思考强度：' + (level ? thinkingLabel(level) : '跟随模型默认'));
   } catch (e) {
     ui.toast('err', e.message || String(e));
@@ -100,7 +100,7 @@ async function switchPermission(sid, profile) {
   if (s.running) { ui.toast('warn', '会话正在生成：先停止再切网络档位'); return; }
   try {
     await api('POST', commandUrl('set_permission_profile'), { session_id: sid, profile });
-    await refreshState();
+    await refreshSessionState(sid);
     ui.toast('ok', '网络档位：' + (PERMISSION_LABELS[profile] || profile));
   } catch (e) {
     ui.toast('err', e.message || String(e));

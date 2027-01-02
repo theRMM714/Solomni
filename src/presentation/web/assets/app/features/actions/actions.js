@@ -141,7 +141,7 @@ async function forkAt(id) {
     const r = await api('POST', commandUrl('fork_session'), { session_id: s.sid, line: id });
     ui.toast('ok', '已 fork 新会话：' + (r.sid || ''));
     state.workDirty = true;
-    await app.refreshState();
+    await app.refreshSessionState(null);
   } catch (err) { ui.notice('fork 失败', err.message, 'err'); }
 }
 
@@ -151,7 +151,7 @@ async function archiveSession(sid) {
     const s = state.sessions.get(sid);
     // 归档后不能再对话：当场收成只读视图（等下一次快照太晚，用户还能对着输入框敲字）。
     if (s) { s.run = 'archived'; s.readonly = true; s.continue_action = null; }
-    await app.refreshState();
+    await app.refreshSessionState(null);
     app.renderAll();
     ui.toast('ok', '已归档：「' + sid + '」（侧栏切到「归档」档可查看、恢复）');
   } catch (err) { ui.notice('操作失败', err.message, 'err'); }
@@ -163,7 +163,7 @@ async function restoreArchive(sid) {
     await api('POST', commandUrl('control_session'), { session_id: sid, action: 'restore' });
     const s = state.sessions.get(sid);
     if (s) s.run = 'active';
-    await app.refreshState();
+    await app.refreshSessionState(null);
     const cur = app.activeSession();
     if (cur && cur.sid === sid && cur.readonly) { await activateFlow(); return; }
     app.renderAll();

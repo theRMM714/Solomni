@@ -6,7 +6,7 @@
  *       弹层栈 ui/modal.js；样式沿用 cfg-* / wf-* / chk / mod-cfg。 */
 
 export function openModuleConfig(m, deps) {
-  const { doc, api, ui, app } = deps;
+  const { doc, api, ui, app, state } = deps;
   ui.openModalLayer('配置 · ' + m.id, (c) => {
     const box = doc.createElement('div');
     box.className = 'mod-cfg';
@@ -31,6 +31,35 @@ export function openModuleConfig(m, deps) {
     let controls = [];
     let armed = false;
     let timer = 0;
+    let baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
+    let dirty = false;
+    let versionChangedWhileDirty = false;
+    const modulesBlocked = () => !!(c.modulesBase && c.modulesBase.error);
+    const applyDisabled = () => {
+      const blocked = modulesBlocked();
+      save.disabled = blocked;
+      reset.disabled = blocked;
+    };
+    const markDirty = () => { dirty = true; };
+    if (box.addEventListener) {
+      box.addEventListener('input', markDirty);
+      box.addEventListener('change', markDirty);
+    }
+    if (c.onModulesChange) c.onModulesChange(() => {
+      if (!dirty) {
+        baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
+        if (c.syncModulesBaseline) c.syncModulesBaseline();
+      } else {
+        if (c.modulesBase) c.modulesBase.error = (state ? state.modulesError : null);
+        if (baseVersion !== (state ? state.modulesVersion : null)) {
+          versionChangedWhileDirty = true;
+          hint('模块清单 / 状态已在外部修改：表单有未保存输入，未自动覆盖；保存后按提示刷新基线并重试', 'err');
+        }
+      }
+      if (!modulesBlocked() && versionChangedWhileDirty === false && !dirty) hint('');
+      applyDisabled();
+    });
+    applyDisabled();
 
     const hint = (text, kind) => {
       status.textContent = text;
@@ -44,7 +73,11 @@ export function openModuleConfig(m, deps) {
       try {
         const data = await api('GET', '/api/modules/' + encodeURIComponent(m.id) + '/config');
         box.innerHTML = '';
+        dirty = false;
+        baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
+        if (c.syncModulesBaseline) c.syncModulesBaseline();
         render(data);
+        applyDisabled();
       } catch (e) {
         box.innerHTML = '';
         box.appendChild(ui.callout({ tone: 'error', title: '读取配置失败', text: e.message }));
@@ -54,7 +87,11 @@ export function openModuleConfig(m, deps) {
     async function reloadConfig() {
       const fresh = await api('GET', '/api/modules/' + encodeURIComponent(m.id) + '/config');
       box.innerHTML = '';
+      dirty = false;
+      baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
+      if (c.syncModulesBaseline) c.syncModulesBaseline();
       render(fresh);
+      applyDisabled();
     }
 
     /** 一次渲染：声明 + 有效值 + 秘密字段状态。 */
@@ -63,6 +100,13 @@ export function openModuleConfig(m, deps) {
       const values = data.values || {};
       const secrets = data.secrets || {};
       const next = [];
+      if (modulesBlocked()) {
+        box.appendChild(ui.callout({
+          tone: 'error',
+          title: '模块清单 / 状态文件错误',
+          text: c.modulesBase.error + '（已保留最后一次可用数据；保存与重置已停用，请修复文件后重新读取）',
+        }));
+      }
       if (data.vault === 'locked') {
         box.appendChild(ui.callout({ tone: 'warn', title: '密钥库已锁定', text: '涉密字段保存会失败；请先用 secret unlock 解锁，或用恢复口令解锁。' }));
       }
@@ -113,12 +157,18 @@ export function openModuleConfig(m, deps) {
       }
       hint('保存中…');
       try {
-        await api('POST', app.commandUrl('set_module_config'), payload);
+        if (c.mutate) await c.mutate('set_module_config', { ...payload, expected_version: baseVersion });
+        else await api('POST', app.commandUrl('set_module_config'), { ...payload, expected_version: baseVersion });
+        dirty = false;
+        baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
+        if (c.syncModulesBaseline) c.syncModulesBaseline();
         hint('已保存', 'ok');
+        c.setMsg('');
         // 重新拉一次：缺省值、秘密字段「已配置」状态都以服务端为准。
         await reloadConfig();
       } catch (e) {
         hint('保存失败：' + e.message, 'err');
+        if (e && e.versionConflict) c.setMsg(e.message, true);
       }
     };
 
@@ -134,11 +184,17 @@ export function openModuleConfig(m, deps) {
       reset.textContent = '重置';
       hint('重置中…');
       try {
-        await api('POST', app.commandUrl('reset_module_config'), { module: m.id });
+        if (c.mutate) await c.mutate('reset_module_config', { module: m.id, expected_version: baseVersion });
+        else await api('POST', app.commandUrl('reset_module_config'), { module: m.id, expected_version: baseVersion });
+        dirty = false;
+        baseVersion = c.captureModulesVersion ? c.captureModulesVersion() : (state ? state.modulesVersion : null);
+        if (c.syncModulesBaseline) c.syncModulesBaseline();
         hint('已重置', 'ok');
+        c.setMsg('');
         await reloadConfig();
       } catch (e) {
         hint('重置失败：' + e.message, 'err');
+        if (e && e.versionConflict) c.setMsg(e.message, true);
       }
     };
 

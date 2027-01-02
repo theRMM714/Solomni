@@ -176,7 +176,8 @@ async function rebuildWorkspaceHistory(ws) {
   try {
     const r = await api('POST', commandUrl('work_history_squash'), { work, message: trimmed });
     const report = r.report || r;
-    await refreshState();
+    if (app.refreshDomainState) await app.refreshDomainState(); else await refreshState();
+    await app.refreshSessionState(null);
     for (const row of (state.history || [])) {
       if (row.workspace === ws.id && state.sessions.get(row.name)) app.loadWork(row.name, true);
     }
@@ -196,7 +197,8 @@ async function renameWorkspace(ws) {
   const name = next.trim();
   try {
     await api('POST', commandUrl('rename_workspace'), { workspace: ws.id, name });
-    await refreshState();
+    if (app.refreshDomainState) await app.refreshDomainState(); else await refreshState();
+    await app.refreshSessionState(null);
     renderAll();
     ui.toast('ok', '已重命名工作区：' + name);
   } catch (err) { ui.notice('操作失败', err.message, 'err'); }
@@ -222,7 +224,8 @@ async function rebindWorkspace(ws) {
       await api('POST', commandUrl('rebind_workspace_root'), { workspace: ws.id, root, confirm: true });
     } catch (err2) { ui.notice('操作失败', err2.message, 'err'); return; }
   }
-  await refreshState();
+  if (app.refreshDomainState) await app.refreshDomainState(); else await refreshState();
+  await app.refreshSessionState(null);
   renderAll();
   ui.toast('ok', '已更改根目录：' + ws.name);
 }
@@ -251,7 +254,8 @@ async function deleteWorkspace(ws) {
       state.activeSid = it.done ? null : it.value;
     }
     state.wsClosed.delete(ws.id);
-    await refreshState();
+    if (app.refreshDomainState) await app.refreshDomainState(); else await refreshState();
+    await app.refreshSessionState(null);
     renderAll();
     ui.toast('ok', '已删除工作区：' + ws.name + ((r && r.sessions) ? '（' + r.sessions + ' 条会话）' : ''));
   } catch (err) { ui.notice('操作失败', err.message, 'err'); }
@@ -637,7 +641,7 @@ async function stopHistory(name) {
   if (!ok) return;
   try {
     await api('POST', commandUrl('control_session'), { session_id: name, action: 'stop' });
-    await refreshState();
+    await app.refreshSessionState(null);
     renderAll();
     ui.toast('ok', '已停止会话：' + name);
   } catch (err) { ui.notice('操作失败', err.message, 'err'); }
@@ -663,7 +667,7 @@ async function deleteHistory(name) {
           state.activeSid = it.done ? null : it.value;
         }
       }
-      await refreshState();
+      await app.refreshSessionState(null);
       renderAll();
       ui.toast('ok', '已删除会话：' + name);
     } catch (err) { ui.notice('操作失败', err.message, 'err'); }
@@ -703,7 +707,7 @@ async function deleteHistory(name) {
         state.activeSid = it.done ? null : it.value;
       }
     }
-    await refreshState();
+    await app.refreshSessionState(null);
     renderAll();
     ui.toast('ok', '已删除会话：' + name);
   } catch (err) { ui.notice('操作失败', err.message, 'err'); }

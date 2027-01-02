@@ -18,7 +18,7 @@ const DEFAULT_SETTINGS = {
 
 export function createState() {
   return {
-    modules: [], providers: [], models: [], core: null, rejected: [], agents: [], agent_tools: [], mcp_connections: [],
+    modules: [], pending: [], services: [], providers: [], models: [], core: null, rejected: [], agents: [], agent_tools: [], mcp_connections: [],
     // 工作区清单（后端按工作区记录给）：新建向导的"加入哪个工作区"、侧栏分组与删除文案都查它。
     workspaces: [],
     history: [],
@@ -26,6 +26,12 @@ export function createState() {
     historyVersion: null,
     // 记录损坏被后端跳过的会话（name / path / error）：侧栏两档都在「记录损坏」组里如实列出。
     historyDamaged: [],
+    // 非会话域的共享快照版本 / 错误态：写入口按打开时的基线版本提交 expected_version。
+    workspaceVersion: null,
+    registryVersion: null,
+    registryError: null,
+    modulesVersion: null,
+    modulesError: null,
     settings: { ...DEFAULT_SETTINGS },
     admission: null,
     fence: null,
@@ -44,6 +50,33 @@ export function createState() {
     // 首屏四态的输入：首次快照到达前 loaded=false，首次拉取失败记 loadError 供主区渲染错误态与重试。
     loaded: false,
     loadError: null,
+  };
+}
+
+/** 目的：模块域变化通知（清单 / 启停 / 信任 / 配置或错误态推进时触发），只同步对应视图与按钮基线。 */
+export function createModulesWatch(state, onListenerError) {
+  const listeners = new Set();
+  let print = '';
+  const fingerprint = () => JSON.stringify([
+    state.modules, state.pending, state.rejected, state.modulesVersion, state.modulesError,
+    state.services, state.mcp_connections,
+  ]);
+  return {
+    on(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    notify() {
+      for (const fn of Array.from(listeners)) {
+        try { fn(); } catch (e) { onListenerError(e); }
+      }
+    },
+    check() {
+      const next = fingerprint();
+      const changed = next !== print;
+      print = next;
+      return changed;
+    },
   };
 }
 
@@ -155,6 +188,8 @@ function align(state, cur, v) {
  */
 export function projectSnapshot(state, s) {
   state.modules = s.modules || [];
+  state.pending = s.pending || [];
+  state.services = s.services || [];
   state.providers = s.providers || [];
   state.models = s.models || [];
   state.core = s.core || null;
@@ -163,6 +198,11 @@ export function projectSnapshot(state, s) {
   state.agent_tools = s.agent_tools || [];
   state.mcp_connections = s.mcp_connections || [];
   state.workspaces = s.workspaces || [];
+  state.workspaceVersion = Number.isInteger(s.workspace_version) ? s.workspace_version : null;
+  state.registryVersion = Number.isInteger(s.registry_version) ? s.registry_version : null;
+  state.registryError = typeof s.registry_error === 'string' && s.registry_error ? s.registry_error : null;
+  state.modulesVersion = Number.isInteger(s.modules_version) ? s.modules_version : null;
+  state.modulesError = typeof s.modules_error === 'string' && s.modules_error ? s.modules_error : null;
   state.history = s.history || [];
   state.historyDamaged = Array.isArray(s.history_damaged) ? s.history_damaged.slice() : [];
   state.historyVersion = Number.isInteger(s.history_version) ? s.history_version : null;
@@ -199,6 +239,69 @@ export function projectSnapshot(state, s) {
   state.loaded = true;
   state.loadError = null;
   return opened;
+}
+
+/** 目的：把非会话域轻量读取按各域版本合并进状态；低版本区段不回退，高版本区段才覆盖，错误态与版本同快照更新。
+ * 返回本次实际变化的分区，供外壳决定重画哪些区域。 */
+export function projectDomainState(state, s) {
+  const changed = { workspace: false, registry: false, modules: false, services: false, errors: false };
+  const num = (v) => (Number.isInteger(v) ? v : null);
+  const text = (v) => (typeof v === 'string' && v ? v : null);
+  if (Number.isInteger(s.workspace_version)) {
+    const cur = num(state.workspaceVersion);
+    if (cur === null || s.workspace_version > cur) {
+      state.workspaceVersion = s.workspace_version;
+      if (Array.isArray(s.workspaces) && !sameJson(state.workspaces, s.workspaces)) {
+        state.workspaces = s.workspaces;
+        changed.workspace = true;
+      }
+    } else if (s.workspace_version === cur && Array.isArray(s.workspaces) && !sameJson(state.workspaces, s.workspaces)) {
+      state.workspaces = s.workspaces;
+      changed.workspace = true;
+    }
+  }
+  if (Number.isInteger(s.registry_version)) {
+    const cur = num(state.registryVersion);
+    if (cur === null || s.registry_version >= cur) {
+      if (cur === null || s.registry_version > cur) changed.registry = true;
+      state.registryVersion = s.registry_version;
+      if (Object.prototype.hasOwnProperty.call(s, 'registry_error')) {
+        const next = text(s.registry_error);
+        if (state.registryError !== next) { state.registryError = next; changed.errors = true; }
+      }
+      for (const key of ['providers', 'models', 'agents', 'agent_tools']) {
+        if (Array.isArray(s[key]) && !sameJson(state[key], s[key])) { state[key] = s[key]; changed.registry = true; }
+      }
+      if (Object.prototype.hasOwnProperty.call(s, 'core') && state.core !== s.core) { state.core = s.core; changed.registry = true; }
+      if (s.settings && !sameJson(state.settings, s.settings)) { state.settings = s.settings; changed.registry = true; }
+      if (s.i18n) { state.i18n = s.i18n; setCatalog(s.i18n); }
+    }
+  }
+  if (Number.isInteger(s.modules_version)) {
+    const cur = num(state.modulesVersion);
+    if (cur === null || s.modules_version >= cur) {
+      if (cur === null || s.modules_version > cur) changed.modules = true;
+      state.modulesVersion = s.modules_version;
+      if (Object.prototype.hasOwnProperty.call(s, 'modules_error')) {
+        const next = text(s.modules_error);
+        if (state.modulesError !== next) { state.modulesError = next; changed.errors = true; }
+      }
+      for (const key of ['modules', 'pending', 'rejected']) {
+        if (Array.isArray(s[key]) && !sameJson(state[key], s[key])) { state[key] = s[key]; changed.modules = true; }
+      }
+    }
+  }
+  for (const key of ['services', 'mcp_connections']) {
+    if (Array.isArray(s[key]) && !sameJson(state[key], s[key])) { state[key] = s[key]; changed.services = true; }
+  }
+  if (Object.prototype.hasOwnProperty.call(s, 'vault') && state.vault !== s.vault) { state.vault = s.vault; changed.services = true; }
+  return changed;
+}
+
+/** 目的：登记处 / 模块写动作的版本冲突与普通校验错误区分（后端冲突文案统一含“请刷新后重试”）。 */
+export function isVersionConflict(err) {
+  const msg = String((err && err.message) || err || '');
+  return msg.includes('版本已变化') || msg.includes('已在外部修改') || msg.includes('请刷新后重试');
 }
 
 function sameJson(a, b) {
@@ -333,6 +436,7 @@ export function createRegistryWatch(state, onListenerError) {
   const fingerprint = () => JSON.stringify([
     state.providers, state.models, state.agents, state.mcp_connections, state.core,
     state.settings && state.settings.thinking,
+    state.registryVersion, state.registryError,
   ]);
   return {
     on(fn) {

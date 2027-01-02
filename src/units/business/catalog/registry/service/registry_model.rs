@@ -44,10 +44,13 @@ impl Default for RegistryTiming {
     }
 }
 
+/// 目的：登记处快照校验器（写前 / 读盘预检共用同一份校验）。
+pub(super) type SettingsValidator = Arc<dyn Fn(&Settings) -> Result<(), String> + Send + Sync>;
+
 pub(super) struct RegistryModel {
     store: Arc<dyn SettingsStore + Send + Sync>,
     log: Arc<dyn Log + Send + Sync>,
-    validate: Arc<dyn Fn(&Settings) -> Result<(), String> + Send + Sync>,
+    validate: SettingsValidator,
     timing: RegistryTiming,
     state: Mutex<ModelState>,
     wake: Condvar,
@@ -68,7 +71,7 @@ impl RegistryModel {
         store: Arc<dyn SettingsStore + Send + Sync>,
         log: Arc<dyn Log + Send + Sync>,
         timing: RegistryTiming,
-        validate: Arc<dyn Fn(&Settings) -> Result<(), String> + Send + Sync>,
+        validate: SettingsValidator,
         initial: Settings,
     ) -> RegistryModel {
         RegistryModel {

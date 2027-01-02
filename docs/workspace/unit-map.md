@@ -15,6 +15,7 @@
 | `src/units/business/workspace/service/roots.rs` | 外部工作区根的策略：按执行侧（host / guest）判网络路径 / 共享根 / 文件系统根 / UTF-8 与产品根的互包含（文本 + 落点身份），并做目录与可写探测；创建走 `resolve`，CLI 启动目录走 `ambient`（同一条阶梯、不探可写），加载复检走 `recheck`，三种用法共用同一份 `policy` 与 `check_bounds` |
 | `src/units/business/workspace/service/facade.rs` | `Workspace` 的唯一 trait 实现：全部用例直接委托 `WorkspaceStore`（Rust 不允许 trait impl 分块） |
 | `src/units/business/workspace/ports.rs` | 出站端口：`WorkspaceStore`（布局是否真实持久 `persistent`、工作区记录、目录布局与会话树、外部根判定与失联判定、共享根寻址（`shared_root`）、文件清单与用量、跨会话写闸路径、共享区落文件） |
+| `src/units/business/workspace/detail/workspace_model.rs` | 展示读模型：版本化不可变 `WorkspaceSnapshot`（top / trees / root_missing / damaged）、单飞对账与 watcher 窄过滤（只认 `workspace.yaml` 与 `trees` 相关变化）；写成功后增量更新并升版本，失败不动；不缓存文件清单 / 用量等按需大 IO |
 | `src/units/business/workspace/domain/entity.rs` | 工作区实体的形状 `WorkspaceTop`（`workspace.yaml` 的唯一形状）：内部存储键 `id`（`data/workspaces/` 下目录名，建后不变）、显示名 `name`（只给人看、允许重名）、外部根 `root` 与落点身份 `root_locus`、创建时刻；会话 meta 只按 `id` 引用它 |
 | `src/units/business/workspace/domain/topology.rs` | 一个工作区目录的内部布局，路径只在这里拼：`workspace.yaml`、`work/`（产品内共享区）、`.work/`（主 work 实例）、`.works/<树>/<agent>/.work`（会话 work 实例）、`.uploads/`（可续传上传暂存）、`.anchors/`（锚点索引）、`trees/<树>/<agent>/`，以及外部根生效时的共享区落点 |
 | `src/units/business/workspace/domain/seats.rs` | 工作面清单的唯一构造点 `seat_benches`：每席计划（agent 名 / 模块目录 / 生效权限面 / 工作台声明链 / 共享区可不可写）→ 私有根、模块目录、模块私有区与共享区归属，产出 `workbench::api::Benches`；策略声明共享区可写（不版本化）时私有根就是共享根（单树直写）；缺私有根当场点名报错 |

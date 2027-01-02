@@ -104,10 +104,17 @@ impl WorkspaceModel {
             let now = Instant::now();
             let epoch = self.hint_epoch.load(Ordering::Acquire);
             let mut state = self.lock();
+            let roots_changed = state.snapshot.as_deref().is_some_and(|snapshot| {
+                snapshot.records.values().any(|top| {
+                    snapshot.root_missing.get(&top.id).copied().unwrap_or(false)
+                        != root_missing(top)
+                })
+            });
             let due = match &state.snapshot {
                 None => true,
                 Some(_) => {
-                    epoch != state.reconciled_epoch
+                    roots_changed
+                        || epoch != state.reconciled_epoch
                         || now.duration_since(state.last_reconcile) >= self.interval()
                 }
             };

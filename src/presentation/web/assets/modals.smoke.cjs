@@ -97,6 +97,7 @@ const sandbox = {
           agent_tools: [{ id: 'shell', group: 'shell', brief: '执行命令' }],
           settings: { streaming: true, show_reasoning: true, llm_timeout_secs: 300, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '', max_guests: 2, sandbox: { machine: { windows: { write_acl: false } } } },
           history: [],
+          workspace_version: 1, registry_version: 3, registry_error: null, modules_version: 4, modules_error: null, workspaces: [],
         }),
       };
     }
@@ -149,6 +150,7 @@ function seedRegistry() {
     state.models = [{ id: "m1", name: "M", api_model: "m", provider: "p1", note: "", tools: "standard", context: 0, is_core: true }];
     state.core = "m1";
     state.agents = [];
+    state.registryVersion = 3; state.registryError = null; state.modulesVersion = 4; state.modulesError = null;
     registry.notify();
   `, sandbox);
 }
@@ -309,7 +311,7 @@ if (!loadErrors.length) {
       return original(url, opts);
     };
     try {
-      vm.runInNewContext("openSettingsHub('generate')", sandbox);
+      vm.runInNewContext("state.registryVersion = 3; state.registryError = null; state.modulesVersion = 4; state.modulesError = null; openSettingsHub('generate')", sandbox);
       const page = openPage("generate");
       const find = (pred) => walk(page, []).find(pred);
       const input = find((n) => n.tagName === "INPUT" && String(n.placeholder).indexOf("新档位") >= 0);
@@ -322,7 +324,7 @@ if (!loadErrors.length) {
       const levels = (captured.thinking && captured.thinking.levels) || [];
       const ids = levels.map((l) => l.id);
       const off = levels.find((l) => l.id === "off");
-      return ids.indexOf("xhigh") >= 0 && !!off && !("label" in off);
+      return ids.indexOf("xhigh") >= 0 && !!off && !("label" in off) && captured.expected_version === 3;
     } finally {
       sandbox.fetch = original;
     }

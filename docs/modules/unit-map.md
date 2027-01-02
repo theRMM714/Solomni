@@ -10,7 +10,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `src/units/business/catalog/modules/api.rs` | 入站面：模块契约类型、`ModulesOps`（只读面）与 `Modules`（用例面），以及入口判定（`EntryProblem` / `MissingEntry` / `missing_entries_for` / `runs_on_target`） |
-| `src/units/business/catalog/modules/service.rs` | 用例与端口持有者：`ModuleSource` / `ModuleStateStore` / `ModuleTrustStore` / `ConfigStore` 只在这里（R12）；读取清单、启停覆盖与安装信任，把合法模块分成 `modules`（可用）与 `pending`（待信任）；配置的合并 / 只存差异 / 重置 |
+| `src/units/business/catalog/modules/service.rs` | 用例与端口持有者：`ModuleSource` / `ModuleStateStore` / `ModuleTrustStore` / `ConfigStore` 只在这里（R12）；版本化不可变 `ModulesSnapshot`（原始 / 信任划分清单、switches、state、trust、source stamp、version、error）、`Watch` 窄过滤与周期对账、稳定窗口错误态；写前权威读盘与 `expected_version` 冲突拒绝，写成功才发布并升版本；配置合并 / 只存差异 / 重置 |
 | `src/units/business/catalog/modules/ports.rs` | 出站端口：`ModuleSource`（扫描 `modules/`）、`ModuleStateStore`（启停覆盖）、`ModuleTrustStore`（安装信任）、`ConfigStore`（模块配置 `config.json`） |
 | `src/units/business/catalog/modules/domain/module.rs` | `module.yaml` 契约、参数类型、校验与清单（`Roster` / `listing`） |
 | `src/units/business/catalog/modules/domain/config.rs` | 配置表单的纯契约：分组 / 字段 / 类型 / 默认值 / 秘密字段标识 / `show_if`；声明校验、值校验、缺省合并与去差异 |

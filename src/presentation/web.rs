@@ -323,6 +323,50 @@ pub(crate) fn route_with_transport(
             Err(e) => complaint(400, e),
         },
 
+        "domain.state" => {
+            let q = url.split('?').nth(1).unwrap_or("");
+            let mut since_workspace: Option<u64> = None;
+            let mut since_registry: Option<u64> = None;
+            let mut since_modules: Option<u64> = None;
+            let mut bad: Option<String> = None;
+            for pair in q.split('&').filter(|p| !p.is_empty()) {
+                let mut kv = pair.splitn(2, '=');
+                let parse =
+                    |v: Option<&str>, label: &str, bad: &mut Option<String>| -> Option<u64> {
+                        match v {
+                            Some(v) if !v.is_empty() => match v.parse::<u64>() {
+                                Ok(n) => Some(n),
+                                Err(_) => {
+                                    *bad = Some(format!("{label} 必须是领域快照版本号"));
+                                    None
+                                }
+                            },
+                            _ => None,
+                        }
+                    };
+                match kv.next() {
+                    Some("since_workspace") => {
+                        since_workspace = parse(kv.next(), "since_workspace", &mut bad)
+                    }
+                    Some("since_registry") => {
+                        since_registry = parse(kv.next(), "since_registry", &mut bad)
+                    }
+                    Some("since_modules") => {
+                        since_modules = parse(kv.next(), "since_modules", &mut bad)
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(e) = bad {
+                complaint(400, e)
+            } else {
+                match domain_state_json(faces, since_workspace, since_registry, since_modules) {
+                    Ok(v) => ok_json(v),
+                    Err(e) => complaint(400, e),
+                }
+            }
+        }
+
         "session.state" => {
             let q = url.split('?').nth(1).unwrap_or("");
             let mut since: Option<u64> = None;
@@ -845,10 +889,14 @@ fn session_state_json(
     Ok(out)
 }
 
-/// 概览状态：模块清单（含启停有效值）+ 供应商/模型视图 + 核心默认 + 进行中会话与损坏历史（均无密钥）。
-fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, String> {
-    // 清单与每个模块 / 服务的启停一次取齐：初连、重连与改变登记处的动作才取整份快照，不逐个往返。
-    let modules_state = faces.modules.state()?;
+/// 模块清单 / 待信任 / 拒收的同一快照投影：`/api/state` 与 `/api/domain-state` 共用，字段同形。
+fn modules_fields(
+    modules_state: &crate::units::business::catalog::modules::api::ModulesStateView,
+) -> (
+    Vec<serde_json::Value>,
+    Vec<serde_json::Value>,
+    Vec<serde_json::Value>,
+) {
     let roster = &modules_state.roster;
     let switches: std::collections::BTreeMap<
         &str,
@@ -858,6 +906,99 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         .iter()
         .map(|s| (s.id.as_str(), s))
         .collect();
+    let modules = roster
+        .modules
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.manifest.id,
+                "version": m.manifest.version,
+                "brief": m.manifest.brief,
+                // 给 agent 的说明：模块页原样显示，调用页不重复一遍。
+                "system": m.manifest.system,
+                // 模块声明的运行能力：创建向导据此预判"这个虚拟根满足不了哪些模块"。
+                "runtimes": m.manifest.runtimes,
+                // 权限声明：原文给界面判断，人话给界面展示（话术只有一份，在 domain 的 Permissions::brief）。
+                "permissions": m.manifest.permissions,
+                "permissions_text": m.manifest.permissions.as_ref().map(|p| p.brief()).unwrap_or_default(),
+                // 来源：随包模块本来可信；第三方模块是用户按版本确认后才出现在这里。
+                "bundled": m.bundled,
+                "enabled": switches.get(m.manifest.id.as_str()).map(|s| s.enabled).unwrap_or(false),
+                "has_config": m.manifest.config.is_some(),
+                "services": switches.get(m.manifest.id.as_str()).map(|s| m.manifest.services.keys().map(|n| json!({
+                    "name": n,
+                    "enabled": s.services.get(n).copied().unwrap_or(false),
+                })).collect::<Vec<_>>()).unwrap_or_default(),
+            })
+        })
+        .collect();
+    let pending = roster
+        .pending
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.manifest.id,
+                "version": m.manifest.version,
+                "brief": m.manifest.brief,
+                "system": m.manifest.system,
+                "runtimes": m.manifest.runtimes,
+                "tools": m.manifest.tools.keys().collect::<Vec<_>>(),
+                "services": m.manifest.services.keys().collect::<Vec<_>>(),
+                // 信任前先看它要什么权限：宿主权限（run: full）是用户确认时最该知道的一条。
+                "permissions": m.manifest.permissions,
+                "permissions_text": m.manifest.permissions.as_ref().map(|p| p.brief()).unwrap_or_default(),
+                "build": m.manifest.build,
+                // 来源目录：让用户知道自己在信任哪个文件夹里的代码。
+                "source": format!("modules/{}", m.manifest.id),
+            })
+        })
+        .collect();
+    (
+        modules,
+        pending,
+        roster.rejected.iter().map(|r| json!(r)).collect(),
+    )
+}
+
+/// 常驻服务状态摘要：模块页与 MCP 连接页共用同一份投影。
+fn services_fields(
+    faces: &Faces,
+) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), String> {
+    let services = faces
+        .residents
+        .services()?
+        .iter()
+        .map(|s| {
+            json!({
+                "module": s.module.clone(),
+                "name": s.name.clone(),
+                "adapter": s.adapter.clone(),
+                "state": s.state.label(),
+                "reason": s.reason.clone(),
+                // 运行档按清单真实权限面显示：fenced = 模块作用域围栏；none = 显式 run: full 宿主权限。
+                "sandbox": if s.run == "full" { "none" } else { "fenced" },
+                "approval": s.approval.label(),
+                "approval_code": s.approval.code(),
+                "pending": s.approval.pending(),
+                "refresh_problem": s.refresh_problem,
+            })
+        })
+        .collect();
+    let connections = faces
+        .residents
+        .connections()?
+        .iter()
+        .map(|c| c.to_json())
+        .collect();
+    Ok((services, connections))
+}
+
+/// 概览状态：模块清单（含启停有效值）+ 供应商/模型视图 + 核心默认 + 进行中会话与损坏历史（均无密钥）。
+fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, String> {
+    // 清单与每个模块 / 服务的启停一次取齐：初连、重连与改变登记处的动作才取整份快照，不逐个往返。
+    let modules_state = faces.modules.state()?;
+    let (modules_list, pending_list, rejected_list) = modules_fields(&modules_state);
+    let (services_list, connections_list) = services_fields(faces)?;
     // 会话形态取落盘 meta（单一真相）：一次取齐有效会话与损坏条目，sessions 与 history 共用同一快照。
     let snapshot = faces.history.snapshot()?;
     // 会话快照带上"当前等用户裁决的那张卡"：它由核心的裁决队给（与推的 decision_card 同一份事实）。
@@ -872,62 +1013,17 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
     let lang = crate::units::business::i18n::api::pick(&settings.lang);
     let workspaces = faces.session_ops.workspace_state()?;
     Ok(json!({
-        "modules": roster.modules.iter().map(|m| json!({
-            "id": m.manifest.id,
-            "version": m.manifest.version,
-            "brief": m.manifest.brief,
-            // 给 agent 的说明：模块页原样显示，调用页不重复一遍。
-            "system": m.manifest.system,
-            // 模块声明的运行能力：创建向导据此预判"这个虚拟根满足不了哪些模块"。
-            "runtimes": m.manifest.runtimes,
-            // 权限声明：原文给界面判断，人话给界面展示（话术只有一份，在 domain 的 Permissions::brief）。
-            "permissions": m.manifest.permissions,
-            "permissions_text": m.manifest.permissions.as_ref().map(|p| p.brief()).unwrap_or_default(),
-            // 来源：随包模块本来可信；第三方模块是用户按版本确认后才出现在这里。
-            "bundled": m.bundled,
-            "enabled": switches.get(m.manifest.id.as_str()).map(|s| s.enabled).unwrap_or(false),
-            "has_config": m.manifest.config.is_some(),
-            "services": switches.get(m.manifest.id.as_str()).map(|s| m.manifest.services.keys().map(|n| json!({
-                "name": n,
-                "enabled": s.services.get(n).copied().unwrap_or(false),
-            })).collect::<Vec<_>>()).unwrap_or_default(),
-        })).collect::<Vec<_>>(),
+        "modules": modules_list,
         "modules_version": modules_state.version,
-        "modules_error": modules_state.error,
+        "modules_error": modules_state.error.clone(),
         // 待信任的第三方模块：契约合法但这一版还没被用户确认；agent 与工具面看不到它们。
-        "pending": roster.pending.iter().map(|m| json!({
-            "id": m.manifest.id,
-            "version": m.manifest.version,
-            "brief": m.manifest.brief,
-            "system": m.manifest.system,
-            "runtimes": m.manifest.runtimes,
-            "tools": m.manifest.tools.keys().collect::<Vec<_>>(),
-            "services": m.manifest.services.keys().collect::<Vec<_>>(),
-            // 信任前先看它要什么权限：宿主权限（run: full）是用户确认时最该知道的一条。
-            "permissions": m.manifest.permissions,
-            "permissions_text": m.manifest.permissions.as_ref().map(|p| p.brief()).unwrap_or_default(),
-            "build": m.manifest.build,
-            // 来源目录：让用户知道自己在信任哪个文件夹里的代码。
-            "source": format!("modules/{}", m.manifest.id),
-        })).collect::<Vec<_>>(),
+        "pending": pending_list,
         // 常驻服务的**状态摘要**：模块下的服务开关要显示“在不在跑”与操作定义的批准状态。
         // 完整操作定义 / 差异按需读 GET /api/residents/{module}/{name}，不塞进状态快照。
-        "services": faces.residents.services()?.iter().map(|s| json!({
-            "module": s.module.clone(),
-            "name": s.name.clone(),
-            "adapter": s.adapter.clone(),
-            "state": s.state.label(),
-            "reason": s.reason.clone(),
-            // 运行档按清单真实权限面显示：fenced = 模块作用域围栏；none = 显式 run: full 宿主权限。
-            "sandbox": if s.run == "full" { "none" } else { "fenced" },
-            "approval": s.approval.label(),
-            "approval_code": s.approval.code(),
-            "pending": s.approval.pending(),
-            "refresh_problem": s.refresh_problem,
-        })).collect::<Vec<_>>(),
+        "services": services_list,
         // 核心级 MCP 连接的**状态摘要**：密钥永不回显，完整定义 / 差异按需读 GET /api/mcp-connections/{id}。
-        "mcp_connections": faces.residents.connections()?.iter().map(|c| c.to_json()).collect::<Vec<_>>(),
-        "rejected": roster.rejected,
+        "mcp_connections": connections_list,
+        "rejected": rejected_list,
         // 本机工具围栏的实际能力（如实显示，不假装）：哪些维度真的被强制了。
         "fence": fence.current(),
         // 基础工具链的启动事实：项目内 / 宿主回退 / 缺失；Web 横幅与 CLI 启动报告同一份。
@@ -962,6 +1058,56 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "history": &snapshot.list,
         "history_damaged": &snapshot.damaged,
     }))
+}
+
+/// 非会话域轻量读取：工作区 / 登记处 / 模块三域各按共享快照版本对账；未变区段按 since 省略，错误态与版本始终下发。
+/// 约束：字段名与 `/api/state` 同形；不做 ETag / 304；同一域版本 / 错误 / 数据来自同一快照。
+fn domain_state_json(
+    faces: &Faces,
+    since_workspace: Option<u64>,
+    since_registry: Option<u64>,
+    since_modules: Option<u64>,
+) -> Result<serde_json::Value, String> {
+    let modules_state = faces.modules.state()?;
+    let registry_state = faces.registry.state()?;
+    let workspace_state = faces.session_ops.workspace_state()?;
+    let (services_list, connections_list) = services_fields(faces)?;
+    let mut out = json!({
+        "workspace_version": workspace_state.version,
+        "registry_version": registry_state.version,
+        "registry_error": registry_state.error.clone(),
+        "modules_version": modules_state.version,
+        "modules_error": modules_state.error.clone(),
+        "services": services_list,
+        "mcp_connections": connections_list,
+        "vault": faces.secrets.status(),
+    });
+    if since_workspace != Some(workspace_state.version) {
+        out["workspaces"] = json!(workspace_state.workspaces);
+    }
+    if since_registry != Some(registry_state.version) {
+        let lang = crate::units::business::i18n::api::pick(&registry_state.settings.lang);
+        out["providers"] = json!(registry_state.providers);
+        out["models"] = json!(registry_state.models);
+        out["core"] = json!(registry_state.core);
+        out["agents"] = json!(registry_state.agents);
+        out["agent_tools"] = json!(faces.registry.agent_tools()?);
+        out["settings"] = json!(registry_state.settings);
+        out["i18n"] = json!({
+            "lang": lang.tag(),
+            "available": crate::units::business::i18n::api::available(),
+            "messages": crate::units::business::i18n::api::messages(lang)
+                .into_iter()
+                .collect::<std::collections::BTreeMap<_, _>>(),
+        });
+    }
+    if since_modules != Some(modules_state.version) {
+        let (modules_list, pending_list, rejected_list) = modules_fields(&modules_state);
+        out["modules"] = json!(modules_list);
+        out["pending"] = json!(pending_list);
+        out["rejected"] = json!(rejected_list);
+    }
+    Ok(out)
 }
 
 /// 模块配置表单的一次性视图：声明 + 非秘密有效值 + 秘密字段是否已配置（值永不回显）。

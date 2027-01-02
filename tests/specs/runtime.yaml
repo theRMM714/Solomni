@@ -9,6 +9,10 @@ cases:
     tier: T3
     shared: true
     note: 跨单元 api 面：路由（也覆盖 work / turn / permission）
+  - id: cargo/tests::routes::domain_state
+    tier: T3
+    shared: true
+    note: 非会话域轻量读取路由：工作区 / 登记处 / 模块按版本省略未变区段，错误态与版本同快照、与 /api/state 同形
   - id: cargo/tests::runtime::proxy
     tier: T1
     note: 流式代理与转录

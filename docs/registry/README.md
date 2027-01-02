@@ -12,6 +12,7 @@
 - 状态住在协调业务的执行线程上，靠单线程命令队列互斥，不额外上锁。
 - 出站端口 `SettingsStore` 只由 `service.rs` 持有。
 - 落盘形态归本单元：`data/.home/` 下四份 yaml，读写与解析在 `src/units/business/catalog/registry/detail/yaml_settings.rs`。
+- **读模型与写冲突**：`RegistryModel`（`src/units/business/catalog/registry/service/registry_model.rs`）持有版本化不可变快照（四份 yaml 同一版本 / `error`）；`Watch` 窄过滤四份 yaml 加周期兜底，外部合法变更升版本并让 UI 获知。非法 / 半写内容在稳定窗口内保留 last-good 静默，超窗发布 last-good + `registry_error` 并升版本，修复后自动清错并再升版本；错误期间所有登记处写动作拒绝。`Registry` / `RegistryOps` / 命令动作 / CLI 写入口全部带调用方读取时的 `expected_version`：写前直接权威读盘并比对当前快照版本，外部已变或 watcher 已吸收外部修改后旧表单保存都返回可区分的冲突错误，不自动覆盖 / 合并；写成功才发布并升版本。`/api/state` 与 `/api/domain-state` 的 `providers/models/core/agents/agent_tools/settings/version/error` 来自同一快照。前端在表单 / 卡片打开时保存基线版本，冲突提供明确「刷新并重试」，错误态显示并停写。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 - 所属单元：`catalog`（`mechanism`）；本页的子业务同单元的 `modules` / `packages` / `secrets` 子业务直接调用，不经 `api`。
@@ -47,6 +48,10 @@
 - 设置状态与通道解析在 `src/units/business/catalog/registry/domain/providers.rs`（`AppSettings` / `SandboxSettings` / `Settings` 与 `resolve`）；沙箱设置只剩 `sandbox.machine.windows.write_acl` 的机器授权，执行环境与权限默认值都不在登记处。agent 与模型的值形态在 `pure` 的 `src/units/pure/registry_model/domain/agents.rs` 与 `src/units/pure/registry_model/domain/models.rs`，名单落地在 `src/units/business/catalog/registry/domain/picks.rs`；解析与写盘在 `src/units/business/catalog/registry/detail/yaml_settings.rs`。
 - yaml 非法（解析失败）= 装配失败并指出是哪一份。
 - 字段、默认值与拒收规则见 `rules/specs/registry.md`。
+
+## 六、读模型与写冲突
+- 读侧统一走 `Registry::state_view` / `RegistryOps::state`（同一 `version` / `error` / 四份数据）；服务不再每读重载。
+- 写侧 `expected_version` 缺失直接拒绝；冲突文案与普通校验错误不同（含“请刷新后重试”），前端按冲突显示刷新重试动作。
 
 ## 改动本单元时必须同步
 - `rules/specs/registry.md` → 字段与拒收规则的唯一权威；`src/tests/registry.rs` → 用例。
