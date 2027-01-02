@@ -110,6 +110,8 @@ pub(crate) struct InMemoryHistory {
     pub(crate) metas: Mutex<BTreeMap<String, SessionMeta>>,
     pub(crate) events: Mutex<BTreeMap<String, Vec<serde_json::Value>>>,
     pub(crate) fail: Option<String>,
+    /// 目的：让 `meta()` 读取失败而 `snapshot()` 仍正常，验证视图只消费已加载记录。
+    pub(crate) hide_meta: std::sync::atomic::AtomicBool,
     pub(crate) retired: Mutex<std::collections::BTreeSet<String>>,
     pub(crate) notes: Mutex<BTreeMap<String, String>>,
 }

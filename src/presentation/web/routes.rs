@@ -55,7 +55,7 @@ pub const ROUTES: &[Route] = &[
         id: "state",
         method: "GET",
         pattern: "/api/state",
-        capability: "ModulesOps::roster_view + SessionOps::session_views + RegistryOps + HistoryOps::list + HistoryOps::damaged",
+        capability: "ModulesOps::roster_view + SessionOps::session_views + RegistryOps + HistoryOps::snapshot",
         request: "—",
         response: "{modules,services,mcp_connections,rejected,fence,providers,models,core,agents,agent_tools,settings,vault,admission,workspaces,i18n,sessions,history,history_damaged}",
         statuses: &[200, 400],

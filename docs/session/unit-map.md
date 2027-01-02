@@ -9,8 +9,9 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/business/conversation/session/detail/fs_history.rs` | `HistoryStore` 的落盘实现：`meta.yaml` + `transcript.jsonl`；子会话落在父会话的 `children/` 下；`retire` 把顶层目录改名进 `.trash` 墓碑（列表/按名查找跳过它），`drop_retired` / `retired` 收尾与续删，`retired_note` / `set_retired_note` 续删账；`find` 先查「名字 → 目录」命中缓存（命中先 stat meta.yaml，没命中才全树扫）；`damaged()` 与 `list()` 共用同一处 meta 判定并按同一棵树遍历，列出读取 / 解析失败的目录（`path` 为相对历史根的 `meta.yaml` 路径），`list()` 跳过它们 |
+| `src/units/business/conversation/session/detail/fs_history.rs` | `HistoryStore` 的落盘实现：`meta.yaml` + `transcript.jsonl`；子会话落在父会话的 `children/` 下；`retire` 把顶层目录改名进 `.trash` 墓碑（列表/按名查找跳过它），`drop_retired` / `retired` 收尾与续删，`retired_note` / `set_retired_note` 续删账；`find` 只作权威定位的路径提示（命中先 stat meta.yaml，没命中全树扫）；`meta()` / `load()` / `lineage()` 直接读盘；写路径提交磁盘成功后才把增量效果交给 `HistoryModel`（失败不改读模型）；查询委托 `HistoryModel` 的共享快照 |
+| `src/units/business/conversation/session/detail/history_model.rs` | 会话域读模型：版本化共享不可变快照（有效条目、已解析 meta、done、损坏条目与错误）、按目录一次遍历同时产出有效与损坏、并发未命中 singleflight、变更提示标脏 + 周期对账 + 读取时校验、监视降级节拍、坏 meta 稳定窗口与状态变化日志一次、写后增量更新/失效；转录 `done` 的写入更新与 16 KiB 有界尾部恢复 |
 | `src/units/business/conversation/session/api.rs` | 入站面：`HistoryOps` / `History` 与会话事实、事件词汇、落盘手柄与会话树派生的重导出；一个身份装配材料随装配机在 `agentloop::api` |
-| `src/units/business/conversation/session/service.rs` | 用例与端口持有者：历史落盘端口只在这里（R12）；`History::damaged` 透传给 `HistoryStore`；增量落盘手柄 `Persister` 与事件收编 `record_events`（核心操作回路在 `agentloop`） |
+| `src/units/business/conversation/session/service.rs` | 用例与端口持有者：历史落盘端口只在这里（R12）；`History::snapshot` / `list` 透传给 `HistoryStore`；增量落盘手柄 `Persister` 与事件收编 `record_events`（核心操作回路在 `agentloop`） |
 | `src/units/business/conversation/session/service/tree.rs` | 会话树派生：子树、工作根、配置归属、树级装配 meta、guest 作用域与租约、树序与扁平模块 |
-| `src/units/business/conversation/session/ports.rs` | 出站端口：`HistoryStore`（会话历史的读写、删除、损坏条目 `damaged` 与墓碑 `retire` / `drop_retired` / `retired`） |
+| `src/units/business/conversation/session/ports.rs` | 出站端口：`HistoryStore`（会话历史的读写、删除、共享不可变快照 `snapshot`（含损坏条目）与墓碑 `retire` / `drop_retired` / `retired`） |

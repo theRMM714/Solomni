@@ -307,7 +307,7 @@ fn fs_history_roundtrips_lists_deletes_and_rejects_broken_meta() {
 #[test]
 fn fs_history_reports_damaged_meta_with_unknown_field() {
     let root = scratch("fs-history-damaged");
-    let h = FsHistory::new(root.clone());
+    let h = FsHistory::with_timing(root.clone(), fast_history_timing());
     h.create(&meta("ok")).expect("创建合法会话");
     h.create(&meta("t1")).expect("创建坏 meta 的会话目录");
     let meta_path = root.join("t1").join("meta.yaml");
@@ -319,7 +319,15 @@ fn fs_history_reports_damaged_meta_with_unknown_field() {
     assert_eq!(listed.len(), 1, "坏会话不进正常列表");
     assert_eq!(listed[0].name, "ok", "合法会话不误报");
 
-    let damaged = h.damaged();
+    assert!(
+        wait_until(Duration::from_secs(3), || !h
+            .snapshot()
+            .expect("快照")
+            .damaged
+            .is_empty()),
+        "损坏要在稳定窗口后进入 damaged"
+    );
+    let damaged = h.snapshot().expect("快照").damaged.clone();
     assert_eq!(damaged.len(), 1, "损坏条目恰有一条");
     assert_eq!(damaged[0].name, "t1");
     assert_eq!(
@@ -342,7 +350,7 @@ fn fs_history_reports_damaged_meta_with_unknown_field() {
 #[test]
 fn fs_history_damaged_walks_children_and_skips_trash() {
     let root = scratch("fs-history-damaged-tree");
-    let h = FsHistory::new(root.clone());
+    let h = FsHistory::with_timing(root.clone(), fast_history_timing());
     h.create(&meta("p")).expect("建父会话");
     let mut child = meta("p--ok");
     child.parent = Some("p".to_string());
@@ -363,7 +371,15 @@ fn fs_history_damaged_walks_children_and_skips_trash() {
     std::fs::write(trash.join("meta.yaml"), "delegate: false\n").expect("写墓碑里的坏 meta");
 
     assert_eq!(h.list().expect("列会话").len(), 2, "正常父子会话都在");
-    let damaged = h.damaged();
+    assert!(
+        wait_until(Duration::from_secs(3), || !h
+            .snapshot()
+            .expect("快照")
+            .damaged
+            .is_empty()),
+        "坏子会话要在稳定窗口后进入 damaged"
+    );
+    let damaged = h.snapshot().expect("快照").damaged.clone();
     assert_eq!(damaged.len(), 1, "墓碑区不算会话，不报损坏");
     assert_eq!(damaged[0].name, "p--bad");
     assert_eq!(

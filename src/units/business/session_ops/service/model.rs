@@ -53,8 +53,51 @@ impl SessionOpsService {
             .meta(root)
             .ok()
             .and_then(|m| m.thinking.clone());
-        let catalog = &registry.app().thinking.levels;
         let models = self.thinking_models_in_tree(registry, root);
+        self.thinking_view_from(registry, level, models)
+    }
+
+    /// 目的：从已加载的共享快照取同一棵工作树的思考强度视图（不逐个重读 meta）。
+    pub(crate) fn thinking_view_for_root_snapshot(
+        &self,
+        registry: &dyn Registry,
+        root: &str,
+        snapshot: &crate::units::business::session_model::api::HistorySnapshot,
+    ) -> ThinkingView {
+        let level = snapshot.meta(root).and_then(|m| m.thinking.clone());
+        let core = registry.core_model();
+        let mut models: Vec<String> = Vec::new();
+        let push = |m: String, out: &mut Vec<String>| {
+            if !m.is_empty() && !out.contains(&m) {
+                out.push(m);
+            }
+        };
+        for sid in super::snapshot_subtree(snapshot, root) {
+            let Some(meta) = snapshot.meta(&sid) else {
+                continue;
+            };
+            if meta.agents.is_empty() {
+                if let Some(c) = &core {
+                    push(c.clone(), &mut models);
+                }
+            } else {
+                for a in &meta.agents {
+                    if let Some(id) = a.model.clone().or_else(|| core.clone()) {
+                        push(id, &mut models);
+                    }
+                }
+            }
+        }
+        self.thinking_view_from(registry, level, models)
+    }
+
+    fn thinking_view_from(
+        &self,
+        registry: &dyn Registry,
+        level: Option<String>,
+        models: Vec<String>,
+    ) -> ThinkingView {
+        let catalog = &registry.app().thinking.levels;
         let views = registry.model_views();
         let defaults: Vec<Option<String>> = models
             .iter()

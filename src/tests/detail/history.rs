@@ -1,0 +1,518 @@
+//! 目的：会话域读模型与落盘适配器的真实磁盘契约用例：共享快照、并发合并、外部修改收敛、稳定窗口与权威读写。
+//! 管：`FsHistory` 的快照共享、单次加载、外部 meta / 目录 / 转录变更、监视降级对账、坏 meta 防抖、写失败与删除墓碑。
+//! 不管：内存替身（见 `tests::ports`）、会话视图组装（见 `tests::api` / `tests::session`）。
+//! 联动：`FsHistory` / `HistoryStore` 与 `kernel::api::watch`；短时序由 `detail.rs` 的 `fast_history_timing` 提供。
+
+use super::*;
+use crate::units::business::conversation::session::detail::fs_history::{FsHistory, HistoryTiming};
+use crate::units::business::conversation::session::ports::HistoryStore;
+use crate::units::business::session_model::api::{RunState, ServiceSpec};
+use crate::units::business::transcript::api::Content;
+use crate::units::pure::registry_model::api::AgentMeta;
+use std::sync::{Arc, Barrier};
+use std::time::{Duration, Instant};
+
+fn meta(name: &str) -> SessionMeta {
+    SessionMeta {
+        multi_nodes: None,
+        context_docs: Vec::new(),
+        usage_totals: Default::default(),
+        name: name.to_string(),
+        spec: ServiceSpec::default(),
+        modules: vec!["a".to_string()],
+        task: None,
+        ts: 7,
+        agents: vec![AgentMeta {
+            name: "a".to_string(),
+            transient: false,
+            modules: vec!["a".to_string()],
+            connections: Vec::new(),
+            model: None,
+            chara: String::new(),
+        }],
+        sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
+        facts: Default::default(),
+        permission: Default::default(),
+        access: Default::default(),
+        parent: None,
+        node: None,
+        thinking: None,
+        run: RunState::Active,
+        worktree: true,
+        workspace: crate::tests::builders::versioned_workspace(),
+    }
+}
+
+fn write_meta(dir: &std::path::Path, meta: &SessionMeta) {
+    std::fs::create_dir_all(dir).expect("建会话目录");
+    std::fs::write(
+        dir.join("meta.yaml"),
+        yaml_serde::to_string(meta).expect("序列化 meta"),
+    )
+    .expect("写 meta.yaml");
+}
+
+fn long_interval_timing() -> HistoryTiming {
+    let mut timing = fast_history_timing();
+    timing.healthy_interval = Duration::from_secs(60);
+    timing.degraded_interval = Duration::from_secs(60);
+    timing
+}
+
+/// 目的：并发首次读取合并成一次加载；同一份不可变快照与已解析 meta 被所有读者共享。
+#[test]
+fn snapshot_is_shared_single_flight_and_reuses_parsed_meta() {
+    let root = scratch("fs-history-snapshot");
+    {
+        let setup = FsHistory::with_timing(root.clone(), fast_history_timing());
+        for name in ["s1", "s2", "s3"] {
+            setup.create(&meta(name)).expect("建会话");
+            setup
+                .append(
+                    name,
+                    &Content::of_events(&[serde_json::json!({"type": "say", "text": "hi"})]),
+                )
+                .expect("写流水");
+        }
+    }
+    let h = Arc::new(FsHistory::with_timing(root.clone(), long_interval_timing()));
+    std::thread::sleep(Duration::from_millis(80));
+    let n = 8usize;
+    let barrier = Arc::new(Barrier::new(n));
+    let mut handles = Vec::new();
+    for _ in 0..n {
+        let h = Arc::clone(&h);
+        let b = Arc::clone(&barrier);
+        handles.push(std::thread::spawn(move || {
+            b.wait();
+            h.snapshot().expect("并发快照")
+        }));
+    }
+    let snaps: Vec<_> = handles
+        .into_iter()
+        .map(|j| j.join().expect("等待线程"))
+        .collect();
+    for snap in &snaps {
+        assert!(
+            Arc::ptr_eq(&snaps[0], snap),
+            "并发未命中应合并成同一份快照，实际版本 {}",
+            snap.version
+        );
+        assert_eq!(snap.version, snaps[0].version);
+    }
+    let first = Arc::clone(&snaps[0]);
+    assert_eq!(first.list.len(), 3, "三个会话都在同一份快照里");
+    assert!(first.records.keys().all(|k| first.meta(k).is_some()));
+    assert_eq!(h.list().expect("列表").len(), 3);
+    assert!(h.snapshot().expect("快照").damaged.is_empty());
+    let again = h.snapshot().expect("再次取快照");
+    assert!(
+        Arc::ptr_eq(&first, &again),
+        "list / damaged 与再次读取共用同一份快照，不重新遍历或重读 meta"
+    );
+    assert!(
+        Arc::ptr_eq(&first.records["s1"].meta, &again.records["s1"].meta),
+        "同一会话的已解析 meta 是同一份不可变记录"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：周期对账没有公共可见变化时复用同一份公共快照（版本与 Arc 都稳定）。
+#[test]
+fn unchanged_periodic_reconcile_keeps_public_snapshot_arc_and_version() {
+    let root = scratch("fs-history-noop-reconcile");
+    let h = FsHistory::with_timing(root.clone(), fast_history_timing());
+    h.create(&meta("s")).expect("建 s");
+    let first = h.snapshot().expect("首份快照");
+    let version = first.version;
+    std::thread::sleep(Duration::from_millis(120));
+    let again = h.snapshot().expect("周期对账后的快照");
+    assert!(
+        Arc::ptr_eq(&first, &again),
+        "无变化周期对账必须复用公共快照"
+    );
+    assert_eq!(again.version, version, "无变化对账不提升版本");
+    let transcript = root.join("s").join("transcript.jsonl");
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&transcript)
+        .expect("打开转录");
+    std::io::Write::write_all(&mut file, b"{\"type\":\"say\",\"text\":\"hi\"}\n")
+        .expect("追加非结束事件");
+    drop(file);
+    std::thread::sleep(Duration::from_millis(120));
+    let third = h.snapshot().expect("再次对账后的快照");
+    assert!(
+        Arc::ptr_eq(&first, &third),
+        "公共可见内容不变时外部对账也复用同一快照"
+    );
+    assert_eq!(third.version, version);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：进程外直接修改 meta / 新建目录 / 重命名 / 删除 / 追加 ended 最终在读模型里收敛。
+#[test]
+fn snapshot_converges_for_external_meta_directory_and_transcript_changes() {
+    let root = scratch("fs-history-external");
+    let h = FsHistory::with_timing(root.clone(), fast_history_timing());
+    h.create(&meta("a")).expect("建 a");
+    h.create(&meta("b")).expect("建 b");
+    h.append(
+        "a",
+        &Content::of_events(&[serde_json::json!({"type": "say", "text": "hi"})]),
+    )
+    .expect("写 a 流水");
+    let initial = h.snapshot().expect("初始快照");
+    assert_eq!(initial.list.len(), 2);
+    assert!(
+        !initial.list.iter().find(|v| v.name == "a").expect("a").done,
+        "初始未结束"
+    );
+    let version0 = initial.version;
+
+    let mut changed = meta("a");
+    changed.run = RunState::Stopped;
+    changed.ts = 99;
+    std::fs::write(
+        root.join("a").join("meta.yaml"),
+        yaml_serde::to_string(&changed).expect("序列化外部 meta"),
+    )
+    .expect("外部改 meta");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| {
+                    s.records
+                        .get("a")
+                        .map(|r| r.meta.run == RunState::Stopped && r.view.ts == 99)
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false)
+        }),
+        "外部修改 meta 最终可见"
+    );
+    assert!(
+        h.snapshot().expect("快照").version > version0,
+        "外部可见变化要提升版本"
+    );
+
+    write_meta(&root.join("c"), &meta("c"));
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| s.list.iter().any(|v| v.name == "c"))
+                .unwrap_or(false)
+        }),
+        "外部新建会话最终可见"
+    );
+
+    let transcript = root.join("a").join("transcript.jsonl");
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&transcript)
+        .expect("打开转录");
+    std::io::Write::write_all(&mut file, b"{\"type\":\"ended\"}\n").expect("追加 ended");
+    drop(file);
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| s.list.iter().any(|v| v.name == "a" && v.done))
+                .unwrap_or(false)
+        }),
+        "外部追加 ended 后 done 最终为真"
+    );
+
+    write_meta(&root.join("b"), &meta("b2"));
+    std::fs::rename(root.join("b"), root.join("b2")).expect("外部重命名目录");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| {
+                    s.list.iter().any(|v| v.name == "b2") && !s.list.iter().any(|v| v.name == "b")
+                })
+                .unwrap_or(false)
+        }),
+        "外部重命名最终可见"
+    );
+    assert_eq!(h.meta("b2").expect("新名权威读取").name, "b2");
+    assert!(h.meta("b").is_err(), "旧名权威读取应失败");
+
+    std::fs::remove_dir_all(root.join("c")).expect("外部删除");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| !s.list.iter().any(|v| v.name == "c"))
+                .unwrap_or(false)
+        }),
+        "外部删除最终从列表消失"
+    );
+    assert!(
+        h.snapshot().expect("快照").damaged.is_empty(),
+        "正常外部改动不误报损坏"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：done 的外部恢复只读有界转录尾部：结尾的 ended 在大文件里也能被恢复。
+#[test]
+fn done_recovery_reads_the_bounded_transcript_tail() {
+    let root = scratch("fs-history-tail");
+    let h = FsHistory::with_timing(root.clone(), fast_history_timing());
+    h.create(&meta("big")).expect("建大会话");
+    let mut big = String::new();
+    for i in 0..2000 {
+        big.push_str(&format!(r#"{{"type":"say","text":"line-{i}"}}"#));
+        big.push('\n');
+    }
+    big.push_str("{\"type\":\"ended\"}\n");
+    assert!(big.len() > 32 * 1024, "转录应大于尾部窗口");
+    std::fs::write(root.join("big").join("transcript.jsonl"), big).expect("写大转录");
+    let listed = h.list().expect("列表");
+    assert!(
+        listed.iter().any(|v| v.name == "big" && v.done),
+        "大转录末尾的 ended 由有界尾部恢复"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：半写坏 meta 在稳定窗口内不误报损坏；持续损坏稳定后只报告一条，修复后恢复。
+#[test]
+fn bad_meta_is_debounced_until_stable_and_reported_once() {
+    let root = scratch("fs-history-bad-meta");
+    let mut timing = fast_history_timing();
+    timing.stable_window = Duration::from_millis(300);
+    let h = FsHistory::with_timing(root.clone(), timing);
+    h.create(&meta("s")).expect("建会话");
+    let meta_path = root.join("s").join("meta.yaml");
+    let original = std::fs::read_to_string(&meta_path).expect("读回 meta");
+    let before = h.snapshot().expect("初始快照");
+    assert!(before.list.iter().any(|v| v.name == "s"));
+
+    std::fs::write(&meta_path, "spec: [不是字符串").expect("写入半写 meta");
+    std::thread::sleep(Duration::from_millis(60));
+    std::fs::write(&meta_path, original.as_bytes()).expect("补全 meta");
+    let until = Instant::now() + Duration::from_millis(480);
+    while Instant::now() < until {
+        let snap = h.snapshot().expect("快照");
+        assert!(snap.damaged.is_empty(), "半写/未稳定期间不误报损坏");
+        assert!(
+            snap.list.iter().any(|v| v.name == "s"),
+            "半写期间旧有效记录保留"
+        );
+        std::thread::sleep(Duration::from_millis(15));
+    }
+
+    let corrupted = format!("{original}delegate: false\n");
+    std::fs::write(&meta_path, corrupted).expect("写入稳定损坏 meta");
+    assert!(
+        wait_until(Duration::from_secs(5), || !h
+            .snapshot()
+            .expect("快照")
+            .damaged
+            .is_empty()),
+        "持续损坏在稳定窗口后进入 damaged"
+    );
+    let snap = h.snapshot().expect("损坏快照");
+    assert!(
+        !snap.list.iter().any(|v| v.name == "s"),
+        "损坏会话不进有效列表"
+    );
+    assert_eq!(snap.damaged.len(), 1, "损坏条目只报告一条");
+    assert_eq!(snap.damaged[0].name, "s");
+    assert_eq!(snap.damaged[0].path, "s/meta.yaml");
+    assert!(snap.damaged[0].error.contains("unknown field"));
+    let version = snap.version;
+    for _ in 0..5 {
+        let again = h.snapshot().expect("重复查询");
+        assert_eq!(again.damaged.len(), 1, "重复查询不做多报");
+        assert_eq!(again.version, version, "未变化的重复查询不提升版本");
+    }
+    std::fs::write(&meta_path, original.as_bytes()).expect("修复 meta");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            let s = h.snapshot().expect("修复后快照");
+            s.damaged.is_empty() && s.list.iter().any(|v| v.name == "s")
+        }),
+        "修复后恢复为有效会话"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：写失败不改读模型；成功写立即更新版本与 done；动作前提的 meta / 写路径读权威新鲜盘面。
+#[test]
+fn write_failures_keep_snapshot_and_actions_read_authoritative_disk() {
+    let root = scratch("fs-history-authority");
+    let h = FsHistory::with_timing(root.clone(), fast_history_timing());
+    h.create(&meta("s")).expect("建 s");
+    let before = h.snapshot().expect("初始快照");
+    let version0 = before.version;
+    std::fs::write(root.join("blocked"), "x").expect("占位文件阻止建目录");
+    assert!(
+        h.create(&meta("blocked")).is_err(),
+        "目标路径被文件占用时建会话失败"
+    );
+    assert!(
+        Arc::ptr_eq(&before, &h.snapshot().expect("失败后快照")),
+        "写失败不改读模型"
+    );
+    assert_eq!(h.snapshot().expect("失败后快照").version, version0);
+    let events = Content::of_events(&[serde_json::json!({"type": "say", "text": "x"})]);
+    assert!(h.append("ghost", &events).is_err());
+    assert!(h.replace("ghost", &events).is_err());
+    assert!(!h.delete("ghost").expect("删不存在"));
+    assert!(h.retire("ghost").expect("墓碑不存在").is_none());
+    assert!(Arc::ptr_eq(&before, &h.snapshot().expect("失败后快照")));
+    assert_eq!(h.snapshot().expect("失败后快照").version, version0);
+
+    h.append(
+        "s",
+        &Content::of_events(&[serde_json::json!({"type": "ended"})]),
+    )
+    .expect("追加 ended");
+    let after_append = h.snapshot().expect("追加后快照");
+    assert!(after_append.version > version0, "成功写后版本提升");
+    assert!(
+        after_append.list.iter().any(|v| v.name == "s" && v.done),
+        "append ended 立即更新 done，不等监视器回灌"
+    );
+    h.replace("s", &events).expect("整体替换");
+    let after_replace = h.snapshot().expect("替换后快照");
+    assert!(after_replace.version > after_append.version);
+    assert!(
+        after_replace.list.iter().any(|v| v.name == "s" && !v.done),
+        "replace 按完整内容重算 done"
+    );
+
+    let s_meta = root.join("s").join("meta.yaml");
+    let mut changed = meta("s");
+    changed.run = RunState::Stopped;
+    changed.task = Some("external".to_string());
+    std::fs::write(&s_meta, yaml_serde::to_string(&changed).expect("序列化")).expect("外部改 meta");
+    let fresh = h.meta("s").expect("权威读 meta");
+    assert_eq!(fresh.run, RunState::Stopped, "动作前提读权威新鲜 meta");
+    assert_eq!(fresh.task.as_deref(), Some("external"));
+
+    write_meta(&root.join("s"), &meta("s2"));
+    std::fs::rename(root.join("s"), root.join("s2")).expect("外部改名");
+    assert!(h.meta("s").is_err(), "旧名读不到");
+    assert_eq!(h.meta("s2").expect("新名权威读取").name, "s2");
+    assert!(h.delete("s2").expect("按名删除"));
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            h.snapshot()
+                .map(|s| s.list.iter().all(|v| v.name != "s2" && v.name != "s"))
+                .unwrap_or(false)
+        }),
+        "删除后读模型不泄漏旧位置的会话"
+    );
+    assert!(h.list().expect("列表").is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：墓碑（内部 retire 与外部移入 .trash）不泄漏子会话；缺 meta 的残目录稳定后只列一次损坏。
+#[test]
+fn retire_tombstone_and_stale_directory_cleanup_never_leak() {
+    let root = scratch("fs-history-tombstone");
+    let h = FsHistory::with_timing(root.clone(), fast_history_timing());
+    h.create(&meta("p")).expect("建父会话");
+    let mut child = meta("p--a");
+    child.parent = Some("p".to_string());
+    h.create(&child).expect("建子会话");
+    assert_eq!(h.list().expect("列表").len(), 2);
+    let handle = h.retire("p").expect("墓碑").expect("盘上有它");
+    let snap = h.snapshot().expect("墓碑后快照");
+    assert!(snap.list.is_empty(), "墓碑立刻从列表消失");
+    assert!(snap.damaged.is_empty(), "墓碑不报损坏");
+    assert!(h.meta("p").is_err());
+    assert!(h.meta("p--a").is_err(), "子会话不泄漏");
+    assert!(h.drop_retired(&handle).expect("清墓碑"));
+
+    h.create(&meta("q")).expect("建 q");
+    assert!(h.list().expect("列表").iter().any(|v| v.name == "q"));
+    let trash = root.join(".trash");
+    std::fs::create_dir_all(&trash).expect("建墓碑区");
+    std::fs::rename(root.join("q"), trash.join("q--ext")).expect("外部移入墓碑");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.snapshot()
+                .map(|s| s.list.iter().all(|v| v.name != "q"))
+                .unwrap_or(false)
+        }),
+        "外部移入墓碑后最终从列表消失"
+    );
+    assert!(
+        h.snapshot().expect("快照").damaged.is_empty(),
+        "墓碑里目录不报损坏"
+    );
+
+    std::fs::create_dir_all(root.join("stray")).expect("造缺 meta 目录");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            let d = h.snapshot().expect("快照").damaged.clone();
+            d.len() == 1 && d[0].name == "stray"
+        }),
+        "缺 meta 的目录稳定后作为损坏条目列出"
+    );
+    assert_eq!(
+        h.snapshot().expect("快照").damaged.len(),
+        1,
+        "重复查询不做多报"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：监视器不可用（目录启动时不存在、重试间隔很长）时周期对账仍吸收新建 / 修改 / 删除。
+#[test]
+fn degraded_watcher_falls_back_to_periodic_reconciliation() {
+    let base = scratch("fs-history-degraded");
+    let root = base.join("session-root");
+    assert!(!root.exists(), "启动时目录还不存在，原生订阅会失败并降级");
+    let mut timing = fast_history_timing();
+    timing.healthy_interval = Duration::from_secs(60);
+    timing.degraded_interval = Duration::from_millis(15);
+    timing.retry_interval = Duration::from_secs(60);
+    let h = FsHistory::with_timing(root.clone(), timing);
+    std::thread::sleep(Duration::from_millis(40));
+    let dir = root.join("late");
+    std::fs::create_dir_all(&dir).expect("建会话根与会话目录");
+    std::fs::write(
+        dir.join("meta.yaml"),
+        yaml_serde::to_string(&meta("late")).expect("序列化"),
+    )
+    .expect("写 meta");
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            h.list()
+                .map(|l| l.iter().any(|v| v.name == "late"))
+                .unwrap_or(false)
+        }),
+        "原生监视不可用时周期对账仍发现新会话"
+    );
+    let mut changed = meta("late");
+    changed.ts = 123;
+    changed.task = Some("degraded".to_string());
+    std::fs::write(
+        dir.join("meta.yaml"),
+        yaml_serde::to_string(&changed).expect("序列化"),
+    )
+    .expect("外部改 meta");
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            h.list()
+                .map(|l| l.iter().any(|v| v.name == "late" && v.ts == 123))
+                .unwrap_or(false)
+        }),
+        "降级周期对账最终吸收 meta 修改"
+    );
+    std::fs::remove_dir_all(&dir).expect("外部删除");
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            h.list()
+                .map(|l| l.iter().all(|v| v.name != "late"))
+                .unwrap_or(false)
+        }),
+        "降级周期对账最终吸收删除"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}

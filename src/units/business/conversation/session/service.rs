@@ -5,7 +5,7 @@
 
 use crate::units::business::conversation::session::ports::HistoryStore;
 use crate::units::business::session_model::api::persist_policy_for;
-use crate::units::business::session_model::api::{DamagedHistoryView, HistoryView, SessionMeta};
+use crate::units::business::session_model::api::{HistorySnapshot, HistoryView, SessionMeta};
 use crate::units::business::transcript::api::{Content, SessionEvent};
 use crate::units::business::turn_state::api::History;
 use std::sync::Arc;
@@ -45,8 +45,8 @@ impl History for SessionService {
         self.store.list()
     }
 
-    fn damaged(&self) -> Vec<DamagedHistoryView> {
-        self.store.damaged()
+    fn snapshot(&self) -> Result<Arc<HistorySnapshot>, String> {
+        self.store.snapshot()
     }
 
     fn meta(&self, name: &str) -> Result<SessionMeta, String> {

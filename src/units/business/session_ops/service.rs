@@ -27,7 +27,9 @@ use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::llm::api::Channel;
 use crate::units::business::provision::api::Provision;
 use crate::units::business::sandbox::api::Executor;
-use crate::units::business::session_model::api::{HistoryView, RunState, ServiceSpec, SessionMeta};
+use crate::units::business::session_model::api::{
+    HistorySnapshot, HistoryView, RunState, ServiceSpec, SessionMeta,
+};
 use crate::units::business::session_ops::api::{
     ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView, FilesRootsView,
     FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation,
@@ -246,4 +248,62 @@ fn guest_assembly_changed(old: &SessionMeta, new: &SessionMeta) -> bool {
         || old.facts.guest != new.facts.guest
         || old.sandbox.pins != new.sandbox.pins
         || agent_modules(old) != agent_modules(new)
+}
+
+/// 目的：在共享快照里沿 `meta.parent` 定位工作根；缺记录或父子成环 = None。
+pub(super) fn snapshot_work_root(snapshot: &HistorySnapshot, sid: &str) -> Option<String> {
+    let mut cur = snapshot.meta(sid)?;
+    let mut guard = 0usize;
+    while let Some(parent) = cur.parent.as_deref() {
+        guard += 1;
+        if guard > 64 {
+            return None;
+        }
+        cur = snapshot.meta(parent)?;
+    }
+    Some(cur.name.clone())
+}
+
+/// 目的：在共享快照里枚举以 `root` 为根的子树（含根），父子关系只认 `meta.parent`。
+pub(super) fn snapshot_subtree(snapshot: &HistorySnapshot, root: &str) -> Vec<String> {
+    let mut out = vec![root.to_string()];
+    let mut i = 0;
+    while i < out.len() {
+        let cur = out[i].clone();
+        for record in snapshot.records.values() {
+            if record.meta.parent.as_deref() == Some(cur.as_str())
+                && !out.iter().any(|x| x == &record.meta.name)
+            {
+                out.push(record.meta.name.clone());
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// 目的：在共享快照里按父链合成会话的生效权限（不再经 `turn.permissions_for` 逐个重读父 meta）。
+pub(super) fn snapshot_permissions(
+    snapshot: &HistorySnapshot,
+    meta: &SessionMeta,
+) -> Result<crate::units::pure::permission::api::PermissionSet, String> {
+    let mut chain = vec![meta.clone()];
+    let mut cur = meta.clone();
+    let mut guard = 0usize;
+    while let Some(parent) = cur.parent.clone() {
+        guard += 1;
+        if guard > 64 {
+            return Err(format!("会话父子关系成环：{}", meta.name));
+        }
+        let pm = snapshot
+            .meta(&parent)
+            .ok_or_else(|| format!("无此会话：{}", parent))?;
+        chain.push(pm.clone());
+        cur = pm.clone();
+    }
+    chain.reverse();
+    crate::units::business::session_model::api::permissions(
+        &chain,
+        &crate::units::pure::permission::api::PermissionDefaults::default(),
+    )
 }

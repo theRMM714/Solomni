@@ -8,7 +8,9 @@ use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::{
     Caller, CommandCall, CommandOps, CommandResult, CommandView, RuntimeOps,
 };
-use crate::units::business::session_model::api::{HistoryView, ServiceSpec, SessionMeta};
+use crate::units::business::session_model::api::{
+    DamagedHistoryView, HistorySnapshot, HistoryView, ServiceSpec, SessionMeta, SessionRecord,
+};
 use crate::units::business::session_ops::api::{
     ConfigAgent, FilesAgentView, FilesRootsView, FilesView, RuntimeReport, SandboxChoices,
     SessionConfig, SessionEdit, SessionOpened, SessionOps, SessionSpec, SessionView, WorkspaceView,
@@ -984,6 +986,30 @@ impl HistoryOps for FakeFaces {
             run: crate::units::business::session_model::api::RunState::Active,
         }])
     }
+    fn snapshot(&self) -> Result<Arc<HistorySnapshot>, String> {
+        let list = HistoryOps::list(self)?;
+        let damaged = vec![DamagedHistoryView {
+            name: "t1".to_string(),
+            path: "t1/meta.yaml".to_string(),
+            error: "unknown field `delegate`".to_string(),
+        }];
+        let mut records = BTreeMap::new();
+        if let Some(view) = list.first() {
+            records.insert(
+                view.name.clone(),
+                SessionRecord {
+                    meta: Arc::new(meta(&view.name)),
+                    view: view.clone(),
+                },
+            );
+        }
+        Ok(Arc::new(HistorySnapshot {
+            version: 1,
+            list,
+            damaged,
+            records,
+        }))
+    }
     fn open(&self, name: &str) -> Result<(SessionMeta, Vec<serde_json::Value>), String> {
         self.guard()?;
         Ok((meta(name), vec![json!({ "type": "line" })]))
@@ -991,15 +1017,6 @@ impl HistoryOps for FakeFaces {
     fn delete(&self, _name: &str) -> Result<bool, String> {
         self.guard()?;
         Ok(true)
-    }
-    fn damaged(&self) -> Vec<crate::units::business::session_model::api::DamagedHistoryView> {
-        vec![
-            crate::units::business::session_model::api::DamagedHistoryView {
-                name: "t1".to_string(),
-                path: "t1/meta.yaml".to_string(),
-                error: "unknown field `delegate`".to_string(),
-            },
-        ]
     }
 }
 

@@ -2,8 +2,9 @@
 //! 管：`HistoryStore` 的契约：建 / 存元信息 / 追加 / 整体替换 / 列 / 列损坏条目 / 读元信息 / 载入 / 删。
 //! 不管：目录布局与原子写（在适配层）；会话状态派生（在 `domain/`）。
 //! 联动：由 `service.rs` 的 `SessionService` 持有（R12），组合根注入具体实现。
-use crate::units::business::session_model::api::{DamagedHistoryView, HistoryView, SessionMeta};
+use crate::units::business::session_model::api::{HistorySnapshot, HistoryView, SessionMeta};
 use crate::units::business::transcript::api::Content;
+use std::sync::Arc;
 
 /// 目的：会话历史端口：一个会话一个目录（meta + 内容日志）。
 ///   日志只追加；fork 只复制前缀，不改写原流水。
@@ -18,10 +19,8 @@ pub trait HistoryStore {
     #[allow(dead_code)]
     fn replace(&self, name: &str, content: &Content) -> Result<(), String>;
     fn list(&self) -> Result<Vec<HistoryView>, String>;
-    /// 目的：列出 meta 读取 / 解析失败而被 `list` 跳过的会话目录；默认空（测试替身无需实现）。
-    fn damaged(&self) -> Vec<DamagedHistoryView> {
-        Vec::new()
-    }
+    /// 目的：一次加载的共享不可变快照（版本 + 有效条目 + 损坏条目 + 按名索引的领域记录）。
+    fn snapshot(&self) -> Result<Arc<HistorySnapshot>, String>;
     /// **只读元信息**（不回放流水）：派发前的运行态判定等"只看身份与运行态"的场合用它，
     /// 免得为查一个字段把整份转录读一遍。
     fn meta(&self, name: &str) -> Result<SessionMeta, String>;

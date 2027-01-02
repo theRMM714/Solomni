@@ -25,7 +25,7 @@
 | `src/units/business/runtime/service/core.rs` | 核心本体 `Core`：注入面字段、21 参构造 `Core::new`、访问器（`registry` / `registry_mut` / `log_handle` / `tools_handle` / …）、`registry_write`、`sync_compact_choice`，以及一批同名薄转发（含 `ambient_workspace`、`reveal_workspace_root`） |
 | `src/units/business/runtime/service/jobs.rs` | 生成中作业的取消表（`JobRegistry`）：同一会话每次生成各持一面旗；停止置位全部、摘旗按身份 |
 | `src/units/business/runtime/service/handle.rs` | 核心手柄 `Handle`：`spawn` 把 `Core` 搬进 `kernel` 的 `Actor`（线程名 `solomni-core`）、`call` / `publish` / `record_notice` / `events` / `allow_tool_cards`，以及 `TurnHost` 的宿主侧实现 |
-| `src/units/business/runtime/service/contracts.rs` | 各入站契约在 `Handle` 上的实现：`SessionOps` / `TurnOps` / `RuntimeOps` / `RegistryOps`（含用户 agent 工具目录 `agent_tools`）/ `HistoryOps`（`list` / `damaged` / `open` / `delete`）/ `ModulesOps` / `LogOps`，每方法一行 `self.call(...)` 或一行转发 |
+| `src/units/business/runtime/service/contracts.rs` | 各入站契约在 `Handle` 上的实现：`SessionOps` / `TurnOps` / `RuntimeOps` / `RegistryOps`（含用户 agent 工具目录 `agent_tools`）/ `HistoryOps`（`list` / `snapshot` / `open` / `delete`）/ `ModulesOps` / `LogOps`，每方法一行 `self.call(...)` 或一行转发 |
 | `src/units/business/runtime/service/activation.rs` | 长步骤两段式的调用方线程侧：补编 `ensure_built`、guest 启动租约 `run_guest_boot` / `ensure_guest`、启用会话 `activate_session` |
 | `src/units/business/runtime/service/control.rs` | 会话子树控制：`stop_tree` 级联停止与 `void_gates` 作废等待中的裁决 |
 | `src/units/business/runtime/service/bridge.rs` | 代理工具的队列桥 `ProxyBridge`（实现 `proxy` 的 `ProxyHost`）、`Core` 的 `proxy_*` 视图族与 `inject_proxy_handler` |
