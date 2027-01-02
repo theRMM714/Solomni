@@ -21,7 +21,7 @@
 
 ## 入站契约与状态归属
 
-- 入站面：`api`（按对外概念分文件：`fence` / `note` / `run` / `types` / `clock` / `control` / `crypto` / `fs` / `host_probe` / `keyring` / `locus` / `process` / `procs` / `reveal` / `lock` / `actor` / `layout` / `name` / `net` / `admit` / `path` / `platform` / `hash` / `path_bridge` / `tty`——见「六、对外面」）、`ports`（`Log`、`HostProbe`、`ToolHandler`、`AskUser`、`PathCodec`、`ProcessRunner`、`SessionHost`、`FenceHost`、`FenceGate`、`UserPath`、`ShellRc`——R12 的例外：全项目共享）、`contracts`（共享形状、围栏描述符、执行回执与回执说明）、`domain`（路径书写、取消表、沙箱模式、回执装配）、`detail`（`clock`、`file_log`、`fs`、`host_probe`、`io`（`env` / `net` / `admit`）、`unpack`、`user_path`、`shell_rc`、`process`、`procs`、`session`、`i18n`、`confine`：门面 + `job` / `ledger` / `paths` / `prep`）。
+- 入站面：`api`（按对外概念分文件：`fence` / `note` / `run` / `types` / `clock` / `control` / `crypto` / `fs` / `host_probe` / `keyring` / `locus` / `process` / `procs` / `reveal` / `lock` / `actor` / `layout` / `name` / `net` / `admit` / `watch` / `path` / `platform` / `hash` / `path_bridge` / `tty`——见「六、对外面」）、`ports`（`Log`、`HostProbe`、`ToolHandler`、`AskUser`、`PathCodec`、`ProcessRunner`、`SessionHost`、`FenceHost`、`FenceGate`、`UserPath`、`ShellRc`——R12 的例外：全项目共享）、`contracts`（共享形状、围栏描述符、执行回执与回执说明）、`domain`（路径书写、取消表、沙箱模式、回执装配）、`detail`（`clock`、`file_log`、`fs`、`host_probe`、`io`（`env` / `net` / `admit` / `watch`）、`unpack`、`user_path`、`shell_rc`、`process`、`procs`、`session`、`i18n`、`confine`：门面 + `job` / `ledger` / `paths` / `prep`）。
 - `AskUser` 是「需要用户裁决的机制请用户裁决」的**唯一**入口（`crates/kernel/src/kernel/ports.rs`），工具执行层、围栏与常驻服务的操作定义差异卡都用它。
   - 形状：`ask(问题) -> 选项 id`，**阻塞**。
   - `halt(为什么)` = 停会话 + 落警告；调用方只在有可回答前端时用它，没有前端按 fail-closed 收场。
@@ -165,6 +165,7 @@
 ## 七、IO 原语（`detail/io`）
 
 - **只有一份实现，不做端口**：出站网络与进程环境落在 `crates/kernel/src/kernel/detail/io/`，单元经 `kernel::api::net` / `kernel::api::env` 取用；平台差异收在 `crates/kernel/src/kernel/detail/io/net/backend/`。判据与理由见 [ports.md](../architecture/ports.md) 的「IO 原语不画端口」。
+- **变更提示**：`crates/kernel/src/kernel/detail/io/watch.rs` 是文件/目录变更提示的唯一实现（`notify` 原生订阅 + 静默防抖 + 最长等待 + 降级周期节拍 + 重试重建 + 取消/Drop 回收），对外经 `kernel::api::watch`；提示只表示“可能变了”，不是事实。原生订阅不可用、报错或溢出（rescan）时 `is_degraded()` 为真并继续按降级间隔发提示，消费方自己做有界对账与恢复。
 - **出站**：ureq 与 reqwest 两条通道共用一份平台 TLS 决策（`crates/kernel/src/kernel/detail/io/net/backend.rs`），连接 / 总超时预算在 `crates/kernel/src/kernel/detail/io/net/outbound.rs`；不判 4xx/5xx 与重试（那是供应商语义，留单元）。
 - **并发准入**：`crates/kernel/src/kernel/detail/io/admit.rs` 管三本账（出站 / 一次性进程 / 回环），交互与后台两条车道、有界排队与结构化拒绝；出站经 `kernel::api::admit` 取名额，进程与回环由机制在调用点内部取，`Permit` / `LoopGuard` 丢掉即还，配额由组合根装一次（`install`）并可热更新。
 - **入站回环**：`crates/kernel/src/kernel/detail/io/net/loopback.rs` 的 `serve(port, max_body, purpose, handler)` 只绑 `127.0.0.1`，请求体超过上限或不是 UTF-8 就直接回 400（handler 见不到坏 body）；端口按 `purpose` 登记（同端口再绑点名先占者），同时在飞请求到上限直接回 503。交出 `Loopback`（`port` / `url` / `stop`，丢掉即收）。呈现层的转录中心与虚拟机的 cloud-init 种子服务都走它，`tiny_http` 的类型不出这一层。
