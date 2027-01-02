@@ -275,7 +275,8 @@ impl SessionOps for FakeCore {
     }
     fn session_views(
         &self,
-        _: &[crate::units::business::session_model::api::HistoryView],
+        _: std::sync::Arc<crate::units::business::session_model::api::HistorySnapshot>,
+        _: Option<&str>,
     ) -> Result<Vec<SessionView>, String> {
         Err("没装会话总览".into())
     }

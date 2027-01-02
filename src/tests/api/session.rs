@@ -48,7 +48,7 @@ fn provider_usage_is_exposed_in_session_view_and_persisted() {
 
     let views = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列表"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("视图");
     let view = views.iter().find(|v| v.sid == sid).expect("会话在视图里");
     let ctx = view.context.expect("单 agent 会话有上下文用量");
@@ -87,7 +87,7 @@ fn provider_usage_is_exposed_in_session_view_and_persisted() {
         .expect("第二轮");
     let views = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列表"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("视图");
     let totals = views
         .iter()
@@ -1075,7 +1075,7 @@ fn session_view_carries_the_sandbox_policy_capabilities() {
         .expect("建本机围栏会话");
     let views = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列历史"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("会话视图");
     let hv = views.iter().find(|v| v.sid == host.sid).expect("宿主视图");
     assert!(
@@ -1090,7 +1090,7 @@ fn session_view_carries_the_sandbox_policy_capabilities() {
     let (plain, _) = faces.session_ops.create_work(none).expect("建无沙箱会话");
     let views = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列历史"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("会话视图");
     let nv = views
         .iter()
@@ -1431,7 +1431,7 @@ fn set_context_docs_action_replaces_the_list_wholesale() {
     let listed = || {
         faces
             .session_ops
-            .session_views(&faces.history.list().expect("列历史"))
+            .session_views(faces.history.snapshot().expect("快照"), None)
             .expect("会话视图")
             .into_iter()
             .find(|v| v.sid == sid)
@@ -1708,7 +1708,7 @@ fn fork_session_copies_message_prefix_and_creates_new_session() {
     );
     let views = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列表"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("视图");
     assert!(
         views.iter().any(|v| v.sid == new_sid && v.worktree),
@@ -1773,7 +1773,7 @@ fn fork_session_without_worktree_copies_only_message_prefix() {
     assert_eq!(new_ids, source_ids);
     let views = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列表"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("视图");
     assert!(
         views.iter().any(|v| v.sid == new_sid && !v.worktree),

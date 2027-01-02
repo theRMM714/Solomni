@@ -323,6 +323,34 @@ pub(crate) fn route_with_transport(
             Err(e) => complaint(400, e),
         },
 
+        "session.state" => {
+            let q = url.split('?').nth(1).unwrap_or("");
+            let mut since: Option<u64> = None;
+            let mut only: Option<String> = None;
+            let mut bad: Option<String> = None;
+            for pair in q.split('&').filter(|p| !p.is_empty()) {
+                let mut kv = pair.splitn(2, '=');
+                match (kv.next(), kv.next()) {
+                    (Some("since"), Some(v)) if !v.is_empty() => match v.parse::<u64>() {
+                        Ok(n) => since = Some(n),
+                        Err(_) => bad = Some("since 必须是历史目录版本号".to_string()),
+                    },
+                    (Some("sid"), Some(v)) if !v.is_empty() => {
+                        only = Some(routes::url_decode(v));
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(e) = bad {
+                complaint(400, e)
+            } else {
+                match session_state_json(faces, since, only.as_deref()) {
+                    Ok(v) => ok_json(v),
+                    Err(e) => complaint(400, e),
+                }
+            }
+        }
+
         // ---- 动作目录与动作分发（唯一路径：声明在 各单元的 commands.yaml） ----
         // 目录：这个调用者此刻能做什么（含可用性）。前端据此渲染，不写第二份动作清单。
         "module.config" => match module_config_json(faces, &id) {
@@ -779,22 +807,59 @@ pub(crate) fn route_with_transport(
     }
 }
 
+/// 目的：会话域轻量读取——同一份 `HistorySnapshot` 产出会话视图与历史目录；`since` 等于目录版本时省略历史载荷。
+/// 约束：无论 `since` 是否相等都先取快照对账；`sessions` 每次按当前运行态与同一快照重算；`sid` 只组装该会话。
+fn session_state_json(
+    faces: &Faces,
+    since: Option<u64>,
+    only: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    let snapshot = faces.history.snapshot()?;
+    let history_version = snapshot.catalog_version;
+    let views = faces
+        .session_ops
+        .session_views(Arc::clone(&snapshot), only)?;
+    let found = only.map(|sid| views.iter().any(|v| v.sid == sid));
+    let known = only.map(|sid| {
+        found.unwrap_or(false)
+            || snapshot.record(sid).is_some()
+            || snapshot.damaged.iter().any(|d| d.name == sid)
+    });
+    let sessions: Vec<serde_json::Value> = views
+        .into_iter()
+        .map(|v| serde_json::to_value(&v).unwrap_or_else(|_| json!({})))
+        .collect();
+    let mut out = json!({
+        "history_version": history_version,
+        "sessions": sessions,
+    });
+    if let Some(sid) = only {
+        out["sid"] = json!(sid);
+        out["found"] = json!(found.unwrap_or(false));
+        out["known"] = json!(known.unwrap_or(false));
+    }
+    if since != Some(history_version) {
+        out["history"] = json!(&snapshot.list);
+        out["history_damaged"] = json!(&snapshot.damaged);
+    }
+    Ok(out)
+}
+
 /// 概览状态：模块清单（含启停有效值）+ 供应商/模型视图 + 核心默认 + 进行中会话与损坏历史（均无密钥）。
 fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, String> {
-    // 清单与每个模块 / 服务的启停一次取齐：这个请求每 3 秒、每条命令、每个 usage 事件都会来，不逐个往返。
+    // 清单与每个模块 / 服务的启停一次取齐：初连、重连与改变登记处的动作才取整份快照，不逐个往返。
     let view = faces.modules.roster_view()?;
     let roster = &view.roster;
     let switches: std::collections::BTreeMap<
         &str,
         &crate::units::business::catalog::modules::api::ModuleSwitch,
     > = view.switches.iter().map(|s| (s.id.as_str(), s)).collect();
-    // 会话形态取落盘 meta（单一真相）：一次取齐有效会话与损坏条目，sessions 与 history 共用。
+    // 会话形态取落盘 meta（单一真相）：一次取齐有效会话与损坏条目，sessions 与 history 共用同一快照。
     let snapshot = faces.history.snapshot()?;
-    let history = snapshot.list.clone();
     // 会话快照带上"当前等用户裁决的那张卡"：它由核心的裁决队给（与推的 decision_card 同一份事实）。
     let sessions: Vec<serde_json::Value> = faces
         .session_ops
-        .session_views(&history)?
+        .session_views(Arc::clone(&snapshot), None)?
         .into_iter()
         .map(|v| serde_json::to_value(&v).unwrap_or_else(|_| json!({})))
         .collect();
@@ -881,9 +946,10 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         },
         // 工作区清单：新建会话时"加入已有工作区"、侧栏分组与删除确认文案都读它（前端不自己拼）。
         "workspaces": faces.session_ops.workspaces()?,
+        "history_version": snapshot.catalog_version,
         "sessions": sessions,
-        "history": history,
-        "history_damaged": snapshot.damaged,
+        "history": &snapshot.list,
+        "history_damaged": &snapshot.damaged,
     }))
 }
 

@@ -70,12 +70,12 @@ fn reads_are_not_queued_behind_a_long_generation() {
     }
     // 生成进行中：两条只读命令都必须立刻返回——这是这次改动的全部意义。
     let t0 = Instant::now();
-    let history = faces.history.list().expect("生成期间读历史");
+    let _history = faces.history.list().expect("生成期间读历史");
     let read = t0.elapsed();
     let t1 = Instant::now();
     let views = faces
         .session_ops
-        .session_views(&history)
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("生成期间读会话视图");
     let view = t1.elapsed();
     assert!(

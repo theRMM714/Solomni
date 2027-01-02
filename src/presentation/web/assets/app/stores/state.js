@@ -22,6 +22,8 @@ export function createState() {
     // 工作区清单（后端按工作区记录给）：新建向导的"加入哪个工作区"、侧栏分组与删除文案都查它。
     workspaces: [],
     history: [],
+    // 历史目录（list + damaged）的版本：会话域端点据此省略未变化的历史载荷，不代表运行态版本。
+    historyVersion: null,
     // 记录损坏被后端跳过的会话（name / path / error）：侧栏两档都在「记录损坏」组里如实列出。
     historyDamaged: [],
     settings: { ...DEFAULT_SETTINGS },
@@ -163,6 +165,7 @@ export function projectSnapshot(state, s) {
   state.workspaces = s.workspaces || [];
   state.history = s.history || [];
   state.historyDamaged = Array.isArray(s.history_damaged) ? s.history_damaged.slice() : [];
+  state.historyVersion = Number.isInteger(s.history_version) ? s.history_version : null;
   state.views = new Map((s.sessions || []).map((v) => [v.sid, v]));
   state.running = new Set(
     [].concat(
@@ -196,6 +199,128 @@ export function projectSnapshot(state, s) {
   state.loaded = true;
   state.loadError = null;
   return opened;
+}
+
+function sameJson(a, b) {
+  if (a === b) return true;
+  try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; }
+}
+
+/**
+ * 目的：把会话域轻量读取的结果只投影到 history / views / running 与已开的会话。
+ * 约束：不覆盖整份登记处与设置；`scopedSid` 只更新那一条会话，不新建/重开它；
+ *   网关按请求代次丢弃乱序响应，这里只处理当前响应。
+ * @returns {{opened: object[], changed: Set<string>, historyChanged: boolean, runningChanged: boolean, pendingChanged: boolean, sidebarViewChanged: boolean, tabsChanged: boolean, gateChanged: Set<string>, chromeChanged: Set<string>, found: boolean, known: boolean, scopedSid: string|null, staleHistory?: boolean}|null}
+ */
+export function projectSessionState(state, s, opts) {
+  const scopedSid = opts && opts.scopedSid ? opts.scopedSid : null;
+  const prevVersion = state.historyVersion;
+  const nextVersion = Number.isInteger(s.history_version) ? s.history_version : prevVersion;
+  if (typeof prevVersion === 'number' && typeof nextVersion === 'number' && nextVersion < prevVersion) return null;
+  if (nextVersion !== prevVersion && !Array.isArray(s.history)) {
+    return {
+      opened: [], changed: new Set(), historyChanged: false, runningChanged: false,
+      pendingChanged: false, sidebarViewChanged: false, tabsChanged: false,
+      gateChanged: new Set(), chromeChanged: new Set(), found: s.found !== false,
+      known: s.known !== false, scopedSid, staleHistory: true,
+    };
+  }
+  state.historyVersion = nextVersion;
+  let historyChanged = false;
+  if (Array.isArray(s.history)) {
+    const nextDamaged = Array.isArray(s.history_damaged) ? s.history_damaged.slice() : [];
+    historyChanged = !sameJson(state.history, s.history) || !sameJson(state.historyDamaged, nextDamaged);
+    state.history = s.history;
+    state.historyDamaged = nextDamaged;
+  }
+  const list = Array.isArray(s.sessions) ? s.sessions : [];
+  const prevViews = state.views instanceof Map ? state.views : new Map();
+  const nextViews = scopedSid ? new Map(prevViews) : new Map();
+  const changed = new Set();
+  const gateChanged = new Set();
+  const chromeChanged = new Set();
+  let runningChanged = false;
+  let pendingChanged = false;
+  let sidebarViewChanged = false;
+  let tabsChanged = false;
+  let found = true;
+  for (const v of list) {
+    if (!v || !v.sid) continue;
+    if (scopedSid && v.sid !== scopedSid) continue;
+    const old = prevViews.get(v.sid);
+    if (!old || !sameJson(old, v)) {
+      changed.add(v.sid);
+      if (!old || !!old.running !== !!v.running) { runningChanged = true; tabsChanged = true; }
+      if (!old || !sameJson(old.pending, v.pending)) { pendingChanged = true; tabsChanged = true; }
+      if (!old || !!old.sandbox_ready !== !!v.sandbox_ready || (old.run || '') !== (v.run || '')) sidebarViewChanged = true;
+      if (!old || !!old.running !== !!v.running || !sameJson(old.pending, v.pending)
+        || (old.run || '') !== (v.run || '') || !sameJson(old.continue || null, v.continue || null)) {
+        gateChanged.add(v.sid);
+      }
+      if (!old || !!old.running !== !!v.running || (old.run || '') !== (v.run || '')
+        || !!old.can_update_task !== !!v.can_update_task
+        || !sameJson(old.continue || null, v.continue || null)) {
+        chromeChanged.add(v.sid);
+      }
+    }
+    nextViews.set(v.sid, v);
+  }
+  if (scopedSid && s.found === false && !list.some((v) => v.sid === scopedSid)) {
+    found = false;
+    const old = prevViews.get(scopedSid);
+    if (old) {
+      nextViews.delete(scopedSid);
+      if (old.running) { runningChanged = true; tabsChanged = true; }
+      if (old.pending) { pendingChanged = true; tabsChanged = true; }
+      if (old.sandbox_ready === false || old.run) sidebarViewChanged = true;
+      gateChanged.add(scopedSid);
+      chromeChanged.add(scopedSid);
+      changed.add(scopedSid);
+    }
+  }
+  if (!scopedSid) {
+    for (const [sid, old] of prevViews) {
+      if (nextViews.has(sid) || !old) continue;
+      if (old.running) { runningChanged = true; tabsChanged = true; }
+      if (old.pending) { pendingChanged = true; tabsChanged = true; }
+      if (old.sandbox_ready === false || old.run) sidebarViewChanged = true;
+      changed.add(sid);
+      gateChanged.add(sid);
+      chromeChanged.add(sid);
+    }
+  }
+  state.views = nextViews;
+  if (scopedSid) {
+    if (!(state.running instanceof Set)) state.running = new Set();
+    if (!found) state.running.delete(scopedSid);
+    else for (const v of list) {
+      if (v.sid !== scopedSid) continue;
+      if (v.running) state.running.add(v.sid); else state.running.delete(v.sid);
+    }
+  } else {
+    state.running = new Set(list.filter((v) => v.running).map((v) => v.sid));
+    for (const h of state.history || []) if (h.running && !state.running.has(h.name)) state.running.add(h.name);
+  }
+  const opened = [];
+  for (const v of list) {
+    if (!v || !v.sid || state.sessions.has(v.sid) || !v.running) continue;
+    if (scopedSid) continue;
+    const h = (state.history || []).find((x) => x.name === v.sid);
+    const cur = newSession(v, h);
+    state.sessions.set(v.sid, cur);
+    opened.push(cur);
+    tabsChanged = true;
+  }
+  for (const sid of changed) {
+    const cur = state.sessions.get(sid);
+    if (!cur) continue;
+    const v = nextViews.get(sid);
+    if (v) align(state, cur, v);
+  }
+  return {
+    opened, changed, historyChanged, runningChanged, pendingChanged, sidebarViewChanged,
+    tabsChanged, gateChanged, chromeChanged, found, known: s.known !== false, scopedSid,
+  };
 }
 
 /**

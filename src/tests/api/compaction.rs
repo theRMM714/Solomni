@@ -646,7 +646,7 @@ fn the_compaction_call_is_counted_in_cumulative_usage() {
         .expect("说一句");
     let totals = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列表"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("视图")
         .into_iter()
         .find(|v| v.sid == sid)
@@ -657,7 +657,7 @@ fn the_compaction_call_is_counted_in_cumulative_usage() {
     faces.turn.compact(&sid).expect("手动压缩");
     let totals = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列表"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("视图")
         .into_iter()
         .find(|v| v.sid == sid)

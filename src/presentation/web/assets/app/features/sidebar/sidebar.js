@@ -69,7 +69,10 @@ export function lampOf(h, live, runningNames) {
   if (h.run === 'archived') return 'archived';
   if (h.run === 'stopped') return 'stop';
   if (live && live.pending) return 'wait';
-  const running = !!(live && live.running) || !!(runningNames && runningNames.has(h.name));
+  // 本页已经收到过运行态事件时，事件事实优先于快照对账副本。
+  const running = live && live.running_known
+    ? !!live.running
+    : (!!(live && live.running) || !!(runningNames && runningNames.has(h.name)));
   return running && !h.done ? 'run' : 'idle';
 }
 

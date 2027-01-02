@@ -90,7 +90,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 ### 驱动与状态归属
 
 - 核心线程持有会话表（`Turn`，`src/units/business/turn_state/domain/live.rs`）；会话状态只被核心线程碰。生成期间会话本体交给工作线程，核心表里只留「生成中」这个事实；所有状态变更仍只发生在核心线程上。
-- `/api/state` 的 `running` 是对账副本（`src/units/business/turn/turn/service/generation/single.rs`）。
+- `/api/state` 与 `/api/session-state` 的 `running` 是对账副本（`src/units/business/turn/turn/service/generation/single.rs`）；事件流仍是实时运行态唯一来路。
 - 节点子会话的收尾交回多节点调度；代理的子会话结束时往父会话写一条结束通知并唤醒父会话。子会话的正文不推给代理父会话：父会话用 `read_session_messages` 主动倒查。
 - 代理会话的工具动作经队列桥回核心线程执行（生产宿主是 `src/units/business/runtime/service/bridge.rs` 的队列桥）。
 - **落盘的运行态**（`meta.yaml` 的 `run` 段）：`active` / `stopped` / `archived`。`stopped` 拒绝派发与唤醒，启用是显式的恢复动作（不产生模型调用）；`archived` 从列表收起、拒绝派发与唤醒，恢复归档翻回 `active`，不唤醒。判据只有一处：`SessionMeta::dispatch_refusal`（`src/units/business/session_model/domain/history.rs`）。

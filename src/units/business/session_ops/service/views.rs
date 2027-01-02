@@ -135,7 +135,11 @@ impl SessionOpsService {
         registry: &dyn Registry,
         sid: &str,
     ) -> Result<SessionView, String> {
-        self.session_views(turn, registry, &self.history_list())
+        let snapshot = self
+            .history
+            .snapshot()
+            .unwrap_or_else(|_| Arc::new(HistorySnapshot::default()));
+        self.session_views(turn, registry, &snapshot, Some(sid))
             .into_iter()
             .find(|v| v.sid == sid)
             .ok_or_else(|| format!("无此会话：{}", sid))
@@ -146,7 +150,8 @@ impl SessionOpsService {
         &self,
         turn: &Turn,
         registry: &dyn Registry,
-        history: &[HistoryView],
+        snapshot: &HistorySnapshot,
+        only: Option<&str>,
     ) -> Vec<SessionView> {
         // 在表里的会话 + **正在生成的会话**（后者对象在工作线程上，但它确实存在、也确实在跑）。
         // 漏掉它们会让界面以为会话不见了。
@@ -160,21 +165,14 @@ impl SessionOpsService {
             .sessions_iter()
             .map(|(sid, _s)| (sid.clone(), false))
             .chain(running)
+            .filter(|(sid, _)| only.is_none_or(|want| want == sid))
             .collect();
-        // 同一会话的权限、用量、工作区、工作树、父会话与约定文档都取这一次加载的共享快照，不再逐个重读 meta。
-        let snapshot = self
-            .history
-            .snapshot()
-            .unwrap_or_else(|_| Arc::new(HistorySnapshot::default()));
         // 思考视图按**工作根**算一次、整棵子树复用（同一条工作里所有会话共享一个档位）。
         let mut thinking_cache: BTreeMap<String, ThinkingView> = BTreeMap::new();
         listed
             .into_iter()
             .map(|(sid, done)| {
-                let entry = history
-                    .iter()
-                    .find(|h| h.name == sid)
-                    .or_else(|| snapshot.record(&sid).map(|r| &r.view));
+                let entry = snapshot.record(&sid).map(|r| &r.view);
                 let meta = snapshot.meta(&sid);
                 let agent = entry.map(|h| h.agent.clone()).unwrap_or_default();
                 // 运行态取落盘事实（不在内存里留影子状态）；拿不到（生成中 / 未落盘）按正常运行。
@@ -216,12 +214,12 @@ impl SessionOpsService {
                         Some(m) => {
                             let parent = m.parent.as_ref().and_then(|p| {
                                 snapshot.meta(p).and_then(|pm| {
-                                    snapshot_permissions(&snapshot, pm)
+                                    snapshot_permissions(snapshot, pm)
                                         .ok()
                                         .map(|ep| ep.profile.as_str().to_string())
                                 })
                             });
-                            match snapshot_permissions(&snapshot, m) {
+                            match snapshot_permissions(snapshot, m) {
                                 Ok(p) => (
                                     p.profile.as_str().to_string(),
                                     p.profile.label().to_string(),
@@ -235,18 +233,18 @@ impl SessionOpsService {
                     };
                 let shell = turn.shell_view(&sid);
                 // 约定文档名单是工作根会话级事实：子会话与工作根共享同一份名单。
-                let context_docs = snapshot_work_root(&snapshot, &sid)
+                let context_docs = snapshot_work_root(snapshot, &sid)
                     .and_then(|root| snapshot.meta(&root).map(|m| m.context_docs.clone()))
                     .unwrap_or_default();
                 // 累计用量是这条会话自己的账面：生成中对象在工作线程上，视图把这次生成已发生的真实调用增量叠在 meta 累计上；
                 // 交回时 put_single 把增量并进 meta 并摘掉它，所以回合末不重复。
                 let mut usage_totals = meta.map(|m| m.usage_totals).unwrap_or_default();
                 usage_totals.add(turn.live_usage(&sid));
-                let thinking = match snapshot_work_root(&snapshot, &sid) {
+                let thinking = match snapshot_work_root(snapshot, &sid) {
                     Some(root) => thinking_cache
                         .entry(root.clone())
                         .or_insert_with(|| {
-                            self.thinking_view_for_root_snapshot(registry, &root, &snapshot)
+                            self.thinking_view_for_root_snapshot(registry, &root, snapshot)
                         })
                         .clone(),
                     None => ThinkingView {

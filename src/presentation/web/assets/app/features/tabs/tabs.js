@@ -47,6 +47,7 @@ function tabPendingDeep(sid, seen) {
 
 /// 关闭一个标签视图：连同它的后代视图一起关（只关视图，不删会话数据）。
 function closeView(sid) {
+  if (app.invalidateSessionReads) app.invalidateSessionReads();
   const doomed = new Set([sid]);
   let grew = true;
   while (grew) {

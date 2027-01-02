@@ -185,7 +185,7 @@ impl SessionMeta {
 }
 
 /// 目的：历史列表条目。
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct HistoryView {
     pub name: String,
     /// 目的：根 agent 名（界面展示用；会话不再有类型）。
@@ -217,7 +217,7 @@ pub struct HistoryView {
 }
 
 /// 目的：历史列表里一条 meta 读取 / 解析失败的会话记录（列表跳过它，界面按它提示）。
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct DamagedHistoryView {
     /// 目的：会话目录名。
     pub name: String,
@@ -243,6 +243,8 @@ pub struct HistorySnapshot {
     /// 目的：会话所有者每次成功写盘或外部对账发现可见变化时单调递增的版本号。
     #[allow(dead_code)]
     pub version: u64,
+    /// 目的：公共历史输出（`list` 与 `damaged`）的版本；只有这两份内容变化才递增，供会话域读取端点按 `since` 省略未变化的载荷。
+    pub catalog_version: u64,
     /// 目的：有效会话视图（按 `ts` 倒序，与原 `list()` 次序一致）。
     pub list: Vec<HistoryView>,
     /// 目的：meta 读取 / 解析失败且已稳定确认的损坏条目（按目录名排序）。

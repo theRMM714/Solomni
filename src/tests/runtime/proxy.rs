@@ -683,7 +683,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     // 读模型：形态与运行态都如实给出（前端据此渲染代理会话、标出暂停 / 关闭）。
     let views = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列表"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("视图");
     let v = views
         .iter()
@@ -902,7 +902,7 @@ pub(crate) fn proxy_session_exposes_context_usage() {
         .expect("代理一轮");
     let views = faces
         .session_ops
-        .session_views(&faces.history.list().expect("列表"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("视图");
     let view = views
         .iter()

@@ -15,7 +15,14 @@ impl InMemoryHistory {
             hide_meta: std::sync::atomic::AtomicBool::new(false),
             retired: Mutex::new(std::collections::BTreeSet::new()),
             notes: Mutex::new(BTreeMap::new()),
+            snapshot_reads: std::sync::atomic::AtomicU64::new(0),
         }
+    }
+
+    /// 目的：读取 `snapshot()` 累计调用次数（测试断言同一请求只取一次快照）。
+    pub(crate) fn snapshot_reads(&self) -> u64 {
+        self.snapshot_reads
+            .load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// 目的：注入失败：全部 HistoryStore 方法一律返回该原因（端口契约测试用）。
@@ -118,6 +125,8 @@ impl HistoryStore for InMemoryHistory {
             .collect())
     }
     fn snapshot(&self) -> Result<Arc<HistorySnapshot>, String> {
+        self.snapshot_reads
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let list = self.list()?;
         let damaged = Vec::new();
         let metas = self.metas.lock().expect("锁");
@@ -135,6 +144,7 @@ impl HistoryStore for InMemoryHistory {
         }
         Ok(Arc::new(HistorySnapshot {
             version: 0,
+            catalog_version: 0,
             list,
             damaged,
             records,

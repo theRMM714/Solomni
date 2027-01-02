@@ -122,6 +122,12 @@ const sandbox = {
         }),
       };
     }
+    if (u.indexOf("/api/session-state") === 0) {
+      return {
+        ok: true,
+        json: async () => ({ history_version: 0, sessions: [] }),
+      };
+    }
     if (u.indexOf("/api/history/") === 0) {
       // **合流**：盘上转录 + 事件台上它之外的尾巴 + 合流时的头部序号（水位）。
       return {

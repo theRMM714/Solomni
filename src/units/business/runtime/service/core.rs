@@ -766,9 +766,13 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn session_views(&self, history: &[HistoryView]) -> Vec<SessionView> {
+    pub fn session_views(
+        &self,
+        snapshot: &HistorySnapshot,
+        only: Option<&str>,
+    ) -> Vec<SessionView> {
         self.session_ops
-            .session_views(&self.turn, self.registry.as_ref(), history)
+            .session_views(&self.turn, self.registry.as_ref(), snapshot, only)
     }
 
     /// 目的：薄转发到 `work` 的会话树只读投影（给定会话所在树）。

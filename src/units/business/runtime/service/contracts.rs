@@ -116,9 +116,13 @@ impl SessionOps for Handle {
         self.call(move |core| Ok(core.session_exists(&sid)))
     }
 
-    fn session_views(&self, history: &[HistoryView]) -> Result<Vec<SessionView>, String> {
-        let history = history.to_vec();
-        self.call(move |core| Ok(core.session_views(&history)))
+    fn session_views(
+        &self,
+        snapshot: std::sync::Arc<HistorySnapshot>,
+        only: Option<&str>,
+    ) -> Result<Vec<SessionView>, String> {
+        let only = only.map(str::to_string);
+        self.call(move |core| Ok(core.session_views(&snapshot, only.as_deref())))
     }
 
     fn runtime_report(&self, sandbox: &SandboxDecl) -> Result<RuntimeReport, String> {

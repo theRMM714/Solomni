@@ -270,7 +270,7 @@ fn lines_of(events: &[SessionEvent]) -> Vec<LineView> {
 fn views_of(faces: &Faces) -> Vec<crate::units::business::session_ops::api::SessionView> {
     faces
         .session_ops
-        .session_views(&faces.history.list().expect("列表"))
+        .session_views(faces.history.snapshot().expect("快照"), None)
         .expect("视图")
 }
 

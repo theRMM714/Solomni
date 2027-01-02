@@ -37,12 +37,16 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod session_state;
+
 // ---------- 假入站面 ----------
 /// 假入站面：不碰核心、不起线程。`fail` 一注入，所有能力一律失败（用来验错误路径）。
 #[derive(Default)]
 struct FakeFaces {
     fail: Option<String>,
     running: AtomicBool,
+    /// 目的：测试外部会话目录新增：下一次快照多一条记录并推进目录版本。
+    added_history: AtomicBool,
 }
 
 impl FakeFaces {
@@ -50,6 +54,7 @@ impl FakeFaces {
         FakeFaces {
             fail: fail.map(|s| s.to_string()),
             running: AtomicBool::new(false),
+            added_history: AtomicBool::new(false),
         }
     }
 
@@ -386,7 +391,11 @@ fn fake_ops(fail: Option<&str>) -> Faces {
 
 /// 目的：同上，但用调用方给的写面事件台（测试要自己播种一条唤醒长轮询）。
 fn fake_ops_on(fail: Option<&str>, bus: Arc<dyn Events>) -> Faces {
-    let f = Arc::new(FakeFaces::new(fail));
+    faces_of_fake(Arc::new(FakeFaces::new(fail)), fail, bus)
+}
+
+/// 目的：把自定义 FakeFaces 包成 Faces（测试要在两次请求之间改运行态标记）。
+fn faces_of_fake(f: Arc<FakeFaces>, fail: Option<&str>, bus: Arc<dyn Events>) -> Faces {
     Faces {
         session_ops: f.clone(),
         turn: f.clone(),
@@ -631,10 +640,16 @@ impl SessionOps for FakeFaces {
         self.guard()?;
         Ok(true)
     }
-    fn session_views(&self, history: &[HistoryView]) -> Result<Vec<SessionView>, String> {
+    fn session_views(
+        &self,
+        snapshot: Arc<HistorySnapshot>,
+        only: Option<&str>,
+    ) -> Result<Vec<SessionView>, String> {
         self.guard()?;
-        Ok(history
+        Ok(snapshot
+            .list
             .iter()
+            .filter(|h| only.is_none_or(|sid| sid == h.name))
             .map(|h| SessionView {
                 context_docs: Vec::new(),
                 usage_totals: Default::default(),
@@ -656,7 +671,7 @@ impl SessionOps for FakeFaces {
                 },
                 permission_narrowed: false,
                 permission_parent: None,
-                running: false,
+                running: self.running.load(Ordering::Relaxed),
                 can_update_task: false,
                 run: h.run.as_str().to_string(),
                 pending: None,
@@ -987,7 +1002,23 @@ impl HistoryOps for FakeFaces {
         }])
     }
     fn snapshot(&self) -> Result<Arc<HistorySnapshot>, String> {
-        let list = HistoryOps::list(self)?;
+        let mut list = HistoryOps::list(self)?;
+        let added = self.added_history.load(Ordering::SeqCst);
+        if added {
+            list.push(HistoryView {
+                name: "ext".to_string(),
+                agent: "single".to_string(),
+                ts: 2,
+                done: false,
+                sandbox: SandboxDecl::host(),
+                facts: Default::default(),
+                access: Default::default(),
+                parent: None,
+                workspace: None,
+                workspace_missing: false,
+                run: crate::units::business::session_model::api::RunState::Active,
+            });
+        }
         let damaged = vec![DamagedHistoryView {
             name: "t1".to_string(),
             path: "t1/meta.yaml".to_string(),
@@ -1004,7 +1035,8 @@ impl HistoryOps for FakeFaces {
             );
         }
         Ok(Arc::new(HistorySnapshot {
-            version: 1,
+            version: if added { 2 } else { 1 },
+            catalog_version: if added { 2 } else { 1 },
             list,
             damaged,
             records,
@@ -1672,6 +1704,7 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/ws", "", 200, "\"boot_id\""),
         ("GET", "/api/dirs?path=.", "", 200, "\"path\""),
         ("GET", "/api/state", "", 200, "\"modules\""),
+        ("GET", "/api/session-state", "", 200, "\"history_version\""),
         ("GET", "/api/modules/demo/config", "", 200, "\"groups\""),
         ("GET", "/api/residents/demo/svc", "", 200, "\"service\""),
         (
