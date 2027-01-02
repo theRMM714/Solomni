@@ -1,9 +1,8 @@
-/* 目的：整页重画的编排——renderAll 一次刷标签 / 转录 / 裁决门 / 输入区，只读条单独一段。
- * 管：renderAll / renderReadonly 的调用顺序；不改任何会话内容。
+/* 目的：整页重画的编排——renderAll 一次刷标签 / 主区 / 裁决门 / 流程，只读条单独一段。
+ * 管：renderAll / renderReadonly 的调用顺序；主区四态经晚绑定的 app.renderMain 收口；不改任何会话内容。
  * 不管：各块的内部渲染（标签、转录、裁决门、输入区、工作卡各在自己模块）。
  * 联动：app.activeSession 给当前会话；工作卡经 app.loadWork 晚绑定拉取；恢复动作走 app 上的入口。 */
 
-import { renderStream } from './stream.js';
 import { renderGate } from './cards.js';
 import { isBusy } from '../../stores/sessions.js';
 
@@ -14,7 +13,7 @@ const $ = (sel) => doc.querySelector(sel);
 
 function renderAll() {
   const s = app.activeSession();
-  app.renderTabs(); renderStream(); renderGate(s); app.renderFlow(s); app.syncComposer(s);
+  app.renderTabs(); app.renderMain(); renderGate(s); app.renderFlow(s);
   if (s && s.workDirty) { s.workDirty = false; app.loadWork(s.sid, true); }
 }
 

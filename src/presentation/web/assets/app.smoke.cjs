@@ -16,6 +16,8 @@ const consoleErrors = [];
 const filesBySid = new Map();
 // 执行环境候选的临时覆盖（仅向导拒因用例用，用完清空，避免污染其它用例）。
 let tiersStub = null;
+// 首屏四态：boot 后、首次 /api/state 返回前的同步窗口（loading 态）。
+let mainBootLoading = false;
 // /api/state 的桩：**在跑的会话由后端会话表给**（前端不再从事件流里造会话）。
 // smoke-w 一开始就在跑：启动时的状态刷新据此建标签页并补盘上转录，随后轮询把实时行接上。
 const stateStub = {
@@ -257,8 +259,31 @@ try {
   sandbox.api = main.context.api;
   sandbox.ui = main.context.ui;
   sandbox.$ = (sel) => sandbox.document.querySelector(sel);
+  // 主区四态（一）：未收到快照 → composer / 分隔条隐藏、加载占位可见。
+  const composerBoot = els.get('#composer');
+  const splitterBoot = els.get('#composer-splitter');
+  const streamBoot = els.get('#stream');
+  const loadingWrap = ((streamBoot && streamBoot.children) || []).find((c) => c.className === 'empty');
+  const loadingTip = loadingWrap && (loadingWrap.children || [])[0];
+  mainBootLoading = !!(composerBoot && composerBoot.classList.contains('hidden')
+    && splitterBoot && splitterBoot.classList.contains('hidden')
+    && loadingWrap && loadingTip && String(loadingTip.textContent || '').length > 0);
 } catch (e) { loadErrors.push("boot error: " + e.message); }
 setTimeout(async () => {
+  // 主区四态（二）：首次快照到达且无活动会话 → 空态可见、输入区隐藏。
+  let mainEmptyRule = false;
+  if (!loadErrors.length) {
+    try {
+      const composer = els.get('#composer');
+      const splitter = els.get('#composer-splitter');
+      const streamHtml = String((els.get('#stream') || {}).innerHTML || '');
+      mainEmptyRule = !!(composer && composer.classList.contains('hidden')
+        && splitter && splitter.classList.contains('hidden')
+        && streamHtml.indexOf('class="empty"') >= 0);
+      if (!mainEmptyRule) loadErrors.push('空态主区检查：composer=' + (composer && composer.className)
+        + ' splitter=' + (splitter && splitter.className) + ' stream=' + streamHtml.slice(0, 100));
+    } catch (e) { loadErrors.push('空态主区检查失败：' + e.message); }
+  }
   // 正向观察面：自研居中弹窗真的渲染出来（只断言"原生没被调用"是不够的——那样全删掉也能过）。
   let rendered = false;
   let tierWarned = false;
@@ -1963,7 +1988,80 @@ setTimeout(async () => {
       delete sandbox.__mcpPosted;
     }
   }
+  // 主区四态（三）（四）：首次快照失败 → 错误态可见、输入区隐藏；点重试再发 /api/state；成功后打开会话 → 输入区可见。
+  let mainErrorRetry = false;
+  let mainSessionShown = false;
+  if (!loadErrors.length) {
+    try {
+      const originalFetch = sandbox.fetch;
+      let stateCalls = 0;
+      // 前面的用例改写过 stateStub.sessions；重试成功的快照要带回一条在跑的会话，供「打开会话」一态使用。
+      stateStub.sessions = [{ sid: "smoke-w", running: true }];
+      // 只读条用例把 #composer 的 classList 换成只记调用的桩；四态要读真实显隐，先恢复成改 className 的桩。
+      for (const id of ['#composer', '#composer-splitter']) {
+        const node = els.get(id);
+        if (!node) continue;
+        node.classList = {
+          add(c) { if (!node.className.split(/\s+/).includes(c)) node.className = (node.className + ' ' + c).trim(); },
+          remove(c) { node.className = node.className.split(/\s+/).filter((x) => x && x !== c).join(' '); },
+          contains(c) { return node.className.split(/\s+/).includes(c); },
+        };
+      }
+      sandbox.fetch = async (url, init) => {
+        if (String(url).indexOf('/api/state') === 0) {
+          stateCalls += 1;
+          if (stateCalls === 1) return { ok: false, status: 503, json: async () => ({ error: '状态服务暂不可用' }) };
+        }
+        return originalFetch(url, init);
+      };
+      try {
+        const r = await vm.runInNewContext(`(async function () {
+          state.sessions.clear();
+          state.activeSid = null;
+          state.loaded = false;
+          state.loadError = null;
+          renderMain();
+          let failed = false;
+          try { await refreshState(); } catch (e) { failed = true; }
+          const streamBox = document.querySelector('#stream');
+          const callout = (streamBox.children || []).find(function (n) { return String(n.className || '').indexOf('callout-error') >= 0; });
+          const findRetry = function (n) {
+            if (n.tag === 'button' && String(n.textContent) === '重试') return n;
+            for (const c of (n.children || [])) { const b = findRetry(c); if (b) return b; }
+            return null;
+          };
+          const retry = callout ? findRetry(callout) : null;
+          const hasHidden = function (sel) {
+            return String(document.querySelector(sel).className || '').split(/\\s+/).indexOf('hidden') >= 0;
+          };
+          const hiddenAll = ['#composer', '#composer-splitter', '#readonly-bar', '#session-status'].every(hasHidden);
+          const errShown = !!(callout && retry && hiddenAll && state.loadError === '状态服务暂不可用');
+          if (retry) retry.onclick();
+          await new Promise(function (resolve) {
+            const t0 = Date.now();
+            (function wait() {
+              if (state.loaded || Date.now() - t0 > 300) resolve();
+              else setTimeout(wait, 5);
+            })();
+          });
+          const loaded = state.loaded === true && state.loadError === null;
+          const emptyAfterRetry = String(document.querySelector('#stream').innerHTML || '').indexOf('class="empty"') >= 0;
+          state.activeSid = 'smoke-w';
+          renderAll();
+          const sessionShown = !hasHidden('#composer') && !hasHidden('#composer-splitter');
+          return { failed: failed, errShown: errShown, loaded: loaded, emptyAfterRetry: emptyAfterRetry, sessionShown: sessionShown };
+        })()`, sandbox);
+        mainErrorRetry = r.failed && r.errShown && stateCalls === 2 && r.loaded && r.emptyAfterRetry;
+        mainSessionShown = r.sessionShown;
+        if (!mainErrorRetry) loadErrors.push('错误态与重试检查：' + JSON.stringify(r) + ' stateCalls=' + stateCalls);
+        if (!mainSessionShown) loadErrors.push('会话主区检查：' + JSON.stringify(r));
+      } finally {
+        sandbox.fetch = originalFetch;
+      }
+    } catch (e) { loadErrors.push('错误态与重试检查失败：' + e.message); }
+  }
   const ok = alerts.length === 0 && loadErrors.length === 0 && rendered && tierWarned && identityKept && mcpUxRules
+    && mainBootLoading && mainEmptyRule && mainErrorRetry && mainSessionShown
     && pollConn === "已连接" && pollApplied && hydratedHistory && liveReplaced && liveClearedOnIdle && toolReasoningRendered
     && snapshotApplies && readonlyRule && continueBarRules
     && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && nestedScroll && nestedRestore && pendingReplaced && noticeRow && modalDismiss && runningRules && atMenuRefetches && slashMenu
@@ -1977,6 +2075,7 @@ setTimeout(async () => {
     console.log("流式 Markdown:", liveMarkdown, "| 运行态归一（事件为准 / 快照只对账）:", runningRules, "| @ 菜单每次重拉:", atMenuRefetches, "| / 命令菜单:", slashMenu);
     console.log("向导代理形态:", wizardProxy, "| 字段帮助:", wizardHelp, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules, "| 档位刷新:", statusbarRefresh, "| 连接三态:", connUiRules, "| 重连复位:", reconnectReset, "| 思维链滚动:", cotScrollRules);
     console.log("应用侧 console.error:", JSON.stringify(consoleErrors.slice(0, 3)));
+    console.log("主区四态：首屏加载=" + mainBootLoading + " 空态=" + mainEmptyRule + " 错误重试=" + mainErrorRetry + " 会话输入区=" + mainSessionShown);
     console.log("loadErrors:", JSON.stringify(loadErrors));
   }
   console.log(ok ? "FRONTEND-INIT-OK" : "FRONTEND-INIT-FAIL");

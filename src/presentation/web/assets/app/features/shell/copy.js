@@ -10,4 +10,8 @@ export const shellCopy = {
   fenced: '宿主回退在围栏下不可授权（',
   fencedTail: '）；工具调用会问是否本次无围栏跑。',
   absent: '宿主 PATH 也没有：',
+  loadingTip: '正在加载工作区…',
+  loadErrorTitle: '主区加载失败',
+  loadErrorFallback: '暂时无法读取页面状态',
+  retry: '重试',
 };
