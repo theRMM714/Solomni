@@ -609,3 +609,91 @@ impl crate::units::business::catalog::secrets::ports::SecretStore for CountingFi
     }
     fn invalidate(&self) {}
 }
+
+/// 目的：常驻服务并发 race 用的信任读栅栏（读先取旧值再阻塞；写照常发布）。
+struct ResidentReadGate {
+    state: Mutex<(bool, bool)>,
+    cv: std::sync::Condvar,
+}
+
+/// 目的：带一次性读栅栏的常驻服务信任存储替身（读先取旧值再阻塞，写照常落盘）。
+pub(crate) struct GatedServiceTrust {
+    inner: InMemoryServiceTrust,
+    gate: Arc<ResidentReadGate>,
+    block_next: std::sync::atomic::AtomicBool,
+}
+
+/// 目的：构造常驻服务信任读 race 替身。
+pub(crate) fn gated_service_trust() -> GatedServiceTrust {
+    GatedServiceTrust {
+        inner: InMemoryServiceTrust::new(),
+        gate: Arc::new(ResidentReadGate {
+            state: Mutex::new((false, false)),
+            cv: std::sync::Condvar::new(),
+        }),
+        block_next: std::sync::atomic::AtomicBool::new(false),
+    }
+}
+
+/// 目的：构造一份带指定模块服务操作批准记录的信任快照（供外部变化预检回归）。
+pub(crate) fn service_trust_approving(
+    module: &str,
+    name: &str,
+    op: &Operation,
+) -> crate::units::business::residents::domain::trust::ServiceTrust {
+    let mut trust = crate::units::business::residents::domain::trust::ServiceTrust::default();
+    trust
+        .approve(module, name, std::slice::from_ref(op))
+        .expect("批准测试操作");
+    trust
+}
+
+impl GatedServiceTrust {
+    /// 目的：让下一次信任读在取到旧值后阻塞（只消费一次）。
+    pub(crate) fn arm(&self) {
+        self.block_next
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    /// 目的：等待读线程进入阻塞。
+    pub(crate) fn wait_entered(&self) {
+        let mut s = self.gate.state.lock().expect("锁");
+        while !s.0 {
+            s = self.gate.cv.wait(s).expect("锁");
+        }
+    }
+    /// 目的：放行被阻塞的读线程。
+    pub(crate) fn release(&self) {
+        let mut s = self.gate.state.lock().expect("锁");
+        s.1 = true;
+        self.gate.cv.notify_all();
+    }
+}
+
+impl crate::units::business::residents::ports::ServiceTrustStore for GatedServiceTrust {
+    fn load(
+        &self,
+    ) -> Result<crate::units::business::residents::domain::trust::ServiceTrust, String> {
+        let out = self.inner.load();
+        if self
+            .block_next
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            let mut s = self.gate.state.lock().expect("锁");
+            s.0 = true;
+            self.gate.cv.notify_all();
+            while !s.1 {
+                s = self.gate.cv.wait(s).expect("锁");
+            }
+        }
+        out
+    }
+    fn save(
+        &self,
+        state: &crate::units::business::residents::domain::trust::ServiceTrust,
+    ) -> Result<(), String> {
+        self.inner.save(state)
+    }
+    fn watch_roots(&self) -> Vec<PathBuf> {
+        self.inner.watch_roots()
+    }
+}

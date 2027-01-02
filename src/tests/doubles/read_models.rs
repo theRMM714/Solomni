@@ -80,6 +80,147 @@ pub(crate) fn modules_model_service(tag: &str) -> ModulesModelFixture {
     }
 }
 
+/// 目的：阻塞读构建的栅栏（先读旧值再等放行），用于验证并发写发布不会被旧构建覆盖。
+pub(crate) struct ReadBarrier {
+    state: std::sync::Mutex<(bool, bool)>,
+    cv: std::sync::Condvar,
+}
+
+impl ReadBarrier {
+    fn new() -> ReadBarrier {
+        ReadBarrier {
+            state: std::sync::Mutex::new((false, false)),
+            cv: std::sync::Condvar::new(),
+        }
+    }
+    fn wait_entered(&self) {
+        let mut s = self.state.lock().expect("锁");
+        while !s.0 {
+            s = self.cv.wait(s).expect("锁");
+        }
+    }
+    fn release(&self) {
+        let mut s = self.state.lock().expect("锁");
+        s.1 = true;
+        self.cv.notify_all();
+    }
+}
+
+/// 目的：带一次性读栅栏的模块信任存储（读先取旧值再阻塞，写照常落盘发布）。
+pub(crate) struct GatedModuleTrust {
+    inner: Arc<dyn crate::units::business::catalog::modules::ports::ModuleTrustStore + Send + Sync>,
+    barrier: Arc<ReadBarrier>,
+    block_next: AtomicBool,
+}
+
+impl GatedModuleTrust {
+    fn new(
+        inner: Arc<
+            dyn crate::units::business::catalog::modules::ports::ModuleTrustStore + Send + Sync,
+        >,
+    ) -> GatedModuleTrust {
+        GatedModuleTrust {
+            inner,
+            barrier: Arc::new(ReadBarrier::new()),
+            block_next: AtomicBool::new(false),
+        }
+    }
+    pub(crate) fn arm(&self) {
+        self.block_next.store(true, Ordering::SeqCst);
+    }
+    pub(crate) fn wait_entered(&self) {
+        self.barrier.wait_entered();
+    }
+    pub(crate) fn release(&self) {
+        self.barrier.release();
+    }
+}
+
+impl crate::units::business::catalog::modules::ports::ModuleTrustStore for GatedModuleTrust {
+    fn load(
+        &self,
+    ) -> Result<crate::units::business::catalog::modules::domain::trust::ModuleTrust, String> {
+        let out = self.inner.load();
+        if self.block_next.swap(false, Ordering::SeqCst) {
+            let mut s = self.barrier.state.lock().expect("锁");
+            s.0 = true;
+            self.barrier.cv.notify_all();
+            while !s.1 {
+                s = self.barrier.cv.wait(s).expect("锁");
+            }
+        }
+        out
+    }
+    fn save(
+        &self,
+        state: &crate::units::business::catalog::modules::domain::trust::ModuleTrust,
+    ) -> Result<(), String> {
+        self.inner.save(state)
+    }
+    fn watch_roots(&self) -> Vec<PathBuf> {
+        self.inner.watch_roots()
+    }
+}
+
+/// 目的：模块读模型并发 race 夹具（信任读可被栅栏阻塞，写仍可发布）。
+pub(crate) fn modules_race_service(tag: &str) -> (ModulesModelFixture, Arc<GatedModuleTrust>) {
+    let root = crate::tests::scratch(&format!("modules-race-{tag}"));
+    let modules_dir = root.join("modules");
+    let home_dir = root.join("data/.home");
+    std::fs::create_dir_all(&modules_dir).expect("建模块源目录");
+    std::fs::create_dir_all(&home_dir).expect("建登记处目录");
+    let content: Arc<dyn crate::units::resource::content::api::Content + Send + Sync> = Arc::new(
+        crate::units::resource::content::service::ContentService::new(
+            &root,
+            Box::new(crate::units::resource::content::detail::FsContentFs),
+        ),
+    );
+    let source = Arc::new(
+        crate::units::business::catalog::modules::detail::FsModules::new(
+            modules_dir.clone(),
+            crate::units::pure::tool_names::api::names(),
+            crate::units::business::catalog::modules::api::reserved_names(),
+            content,
+        ),
+    );
+    let home: Arc<dyn crate::units::resource::home::api::Home> = Arc::new(
+        crate::units::resource::home::service::HomeService::new(Box::new(
+            crate::units::resource::home::detail::FsHome::new(home_dir.clone()),
+        )),
+    );
+    let state: Arc<
+        dyn crate::units::business::catalog::modules::ports::ModuleStateStore + Send + Sync,
+    > = Arc::new(
+        crate::units::business::catalog::modules::detail::YamlModuleState::new(Arc::clone(&home)),
+    );
+    let inner_trust: Arc<
+        dyn crate::units::business::catalog::modules::ports::ModuleTrustStore + Send + Sync,
+    > = Arc::new(
+        crate::units::business::catalog::modules::detail::YamlModuleTrust::new(Arc::clone(&home)),
+    );
+    let trust = Arc::new(GatedModuleTrust::new(inner_trust));
+    let service = crate::units::business::catalog::modules::service::ModulesService::with_timing(
+        source,
+        state,
+        Arc::clone(&trust)
+            as Arc<
+                dyn crate::units::business::catalog::modules::ports::ModuleTrustStore + Send + Sync,
+            >,
+        Arc::new(crate::units::business::catalog::modules::detail::FsConfigStore),
+        test_modules_timing_fast(),
+    )
+    .expect("装配模块并发夹具");
+    (
+        ModulesModelFixture {
+            root,
+            modules_dir,
+            home_dir,
+            service: Arc::new(service),
+        },
+        trust,
+    )
+}
+
 /// 目的：模块写失败用例夹具（可注入状态 / 信任落盘失败）。
 pub(crate) struct ModulesModelFailFixture {
     pub root: PathBuf,

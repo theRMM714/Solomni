@@ -12,6 +12,6 @@
 | `src/units/business/catalog/secrets/api.rs` | 统一管理 API（`SecretOps`，含 vault 版本 / 错误与显式 `reload`）与视图；未注入时的空实现 `NoSecrets` |
 | `src/units/business/catalog/secrets/domain.rs` | 纯值：owner、条目键、vault 状态（含 `Stale`）与存储错误分类（含 `Stale` / `Missing`） |
 | `src/units/business/catalog/secrets/ports.rs` | 存储端口（`SecretStore`：load / save / unlock / reload / recovery / fingerprint / invalidate） |
-| `src/units/business/catalog/secrets/service.rs` | 状态、值缓存、读 / 写前磁盘指纹核对与失效、显式 reload、同锁状态视图（`vault_state` / `module_secrets_view`）、按模块解析 / 脱敏、供应商 key（实现 `SecretOps`） |
+| `src/units/business/catalog/secrets/service.rs` | 状态、值缓存、首启 load 后摘要绑定、读 / 写前磁盘指纹核对与失效、显式 reload、同锁状态视图（`vault_state` / `module_secrets_view`）、只用于脱敏的旧值集合、按模块解析 / 脱敏、供应商 key（实现 `SecretOps`） |
 | `src/units/business/catalog/secrets/detail.rs` | 机制实现入口（只有组合根能构造） |
 | `src/units/business/catalog/secrets/detail/vault.rs` | 加密 vault 文件（`secrets.vault`）、keychain / 恢复口令、磁盘指纹新鲜度校验与拒绝旧信封覆盖、显式 reload、原子写 |

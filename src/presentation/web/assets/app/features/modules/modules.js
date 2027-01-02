@@ -237,7 +237,8 @@ function openServiceDetail(svc, deps) {
       approve.onclick = async () => {
         status.textContent = '确认中…';
         try {
-          await api('POST', app.commandUrl('control_resident'), { module: svc.module, name: svc.name, action: 'approve' });
+          await c.mutate('control_resident', { module: svc.module, name: svc.name, action: 'approve' });
+          if (c.syncResidentsBaseline) c.syncResidentsBaseline();
           status.textContent = '已确认当前操作定义';
           if (reload) await reload();
           await load();
@@ -248,7 +249,8 @@ function openServiceDetail(svc, deps) {
       keep.onclick = async () => {
         status.textContent = '保存中…';
         try {
-          await api('POST', app.commandUrl('control_resident'), { module: svc.module, name: svc.name, action: 'keep_old' });
+          await c.mutate('control_resident', { module: svc.module, name: svc.name, action: 'keep_old' });
+          if (c.syncResidentsBaseline) c.syncResidentsBaseline();
           status.textContent = '已保留旧清单';
           if (reload) await reload();
           await load();

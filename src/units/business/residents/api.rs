@@ -170,6 +170,7 @@ pub struct ServiceDetail {
     pub module: String,
     pub name: String,
     pub adapter: String,
+    pub definition_changed: bool,
     pub state: ServiceState,
     pub reason: String,
     pub approval: ApprovalState,
@@ -211,6 +212,7 @@ impl ServiceDetail {
             "module": self.module,
             "name": self.name,
             "adapter": self.adapter,
+            "definition_changed": self.definition_changed,
             "state": self.state.label(),
             "reason": self.reason,
             "approval": self.approval.label(),
@@ -444,6 +446,10 @@ pub trait ResidentOps: Send + Sync {
         module: &str,
         name: &str,
     ) -> Result<ServiceDetail, String>;
+    /// 目的：撤销模块信任前权威预检常驻服务定义并返回最新版本；失败则不进入模块撤销。
+    fn prepare_module_cleanup(&self) -> Result<u64, String> {
+        Ok(self.residents_version())
+    }
     /// 目的：清掉一个模块的全部服务信任记录（撤销模块信任时调用；幂等）。
     fn forget_module(&self, expected_version: u64, module: &str) -> Result<(), String> {
         let _ = (expected_version, module);

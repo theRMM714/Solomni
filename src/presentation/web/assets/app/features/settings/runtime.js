@@ -7,11 +7,12 @@ import { settingsCopy } from './copy.js';
 
 let doc, api, ui, state;
 let field;
+let admissionBox = null;
 /** 挂载：把本功能的入口登记到 app；跨功能调用一律经 app 晚绑定。 */
 export function mount(root, deps) {
   ({ doc, api, ui, state } = deps);
   ({ field } = ui);
-  Object.assign(root, { buildGeneratePage, buildSandboxPage, buildResourcesPage });
+  Object.assign(root, { buildGeneratePage, buildSandboxPage, buildResourcesPage, refreshAdmission });
 }
 
 /// 1 页：生成与上下文。
@@ -54,6 +55,12 @@ function toolStatusBox() {
   return box;
 }
 
+/// 目的：把最新 admission 状态重绘进已打开的资源页诊断框。
+function refreshAdmission() {
+  if (!admissionBox) return;
+  admissionBox.textContent = admissionStatus().textContent;
+}
+
 /// 并发准入现状：三条闸的计数、峰值、拒绝数，以及最近几条拒绝。
 function admissionStatus() {
   const box = doc.createElement('div');
@@ -83,7 +90,8 @@ function buildResourcesPage(c, f) {
   c.body.appendChild(f.perOwner.wrap);
   c.body.appendChild(f.loopback.wrap);
   c.body.appendChild(ui.sectionTitle('准入状态'));
-  c.body.appendChild(admissionStatus());
+  admissionBox = admissionStatus();
+  c.body.appendChild(admissionBox);
   c.body.appendChild(ui.sectionTitle('外部工具', settingsCopy.externalTools));
   c.body.appendChild(f.qemuPath.wrap);
   c.body.appendChild(f.virtiofsdPath.wrap);

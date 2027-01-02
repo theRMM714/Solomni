@@ -332,7 +332,6 @@ pub(crate) fn route_with_transport(
             let mut since_workspace: Option<u64> = None;
             let mut since_registry: Option<u64> = None;
             let mut since_modules: Option<u64> = None;
-            let mut since_residents: Option<u64> = None;
             let mut bad: Option<String> = None;
             for pair in q.split('&').filter(|p| !p.is_empty()) {
                 let mut kv = pair.splitn(2, '=');
@@ -359,22 +358,13 @@ pub(crate) fn route_with_transport(
                     Some("since_modules") => {
                         since_modules = parse(kv.next(), "since_modules", &mut bad)
                     }
-                    Some("since_residents") => {
-                        since_residents = parse(kv.next(), "since_residents", &mut bad)
-                    }
                     _ => {}
                 }
             }
             if let Some(e) = bad {
                 complaint(400, e)
             } else {
-                match domain_state_json(
-                    faces,
-                    since_workspace,
-                    since_registry,
-                    since_modules,
-                    since_residents,
-                ) {
+                match domain_state_json(faces, since_workspace, since_registry, since_modules) {
                     Ok(v) => ok_json(v),
                     Err(e) => complaint(400, e),
                 }
@@ -1090,14 +1080,13 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
     }))
 }
 
-/// 非会话域轻量读取：工作区 / 登记处 / 模块三域各按共享快照版本对账；未变区段按 since 省略，错误态与版本始终下发。
+/// 非会话域轻量读取：工作区 / 登记处 / 模块三域按共享快照版本对账，未变区段按 since 省略；常驻服务 / MCP 连接视图依赖运行态、模块与 vault，版本不能覆盖这些变化，因此每次下发。
 /// 约束：字段名与 `/api/state` 同形；不做 ETag / 304；同一域版本 / 错误 / 数据来自同一快照。
 fn domain_state_json(
     faces: &Faces,
     since_workspace: Option<u64>,
     since_registry: Option<u64>,
     since_modules: Option<u64>,
-    since_residents: Option<u64>,
 ) -> Result<serde_json::Value, String> {
     let modules_state = faces.modules.state()?;
     let registry_state = faces.registry.state()?;
@@ -1112,6 +1101,8 @@ fn domain_state_json(
         "registry_error": registry_state.error.clone(),
         "modules_version": modules_state.version,
         "modules_error": modules_state.error.clone(),
+        "services": services_list,
+        "mcp_connections": connections_list,
         "residents_version": residents_version,
         "residents_error": residents_error,
         "vault": vault.status,
@@ -1119,10 +1110,6 @@ fn domain_state_json(
         "vault_error": vault.error,
         "admission": crate::kernel::api::admit::snapshot(),
     });
-    if since_residents != Some(residents_version) {
-        out["services"] = json!(services_list);
-        out["mcp_connections"] = json!(connections_list);
-    }
     if since_workspace != Some(workspace_state.version) {
         out["workspaces"] = json!(workspace_state.workspaces);
     }

@@ -246,7 +246,10 @@ pub fn action_and_print(
             2
         }
         Err(e) => {
-            emit(&format!("[错误] {}", e));
+            let detail =
+                crate::units::business::catalog::modules::api::version_conflict_message(&e)
+                    .unwrap_or(e.as_str());
+            emit(&format!("[错误] {}", detail));
             1
         }
     }

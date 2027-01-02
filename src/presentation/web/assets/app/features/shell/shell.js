@@ -211,15 +211,13 @@ function refreshDomainState() {
   const sw = Number.isInteger(state.workspaceVersion) ? state.workspaceVersion : null;
   const sr = Number.isInteger(state.registryVersion) ? state.registryVersion : null;
   const sm = Number.isInteger(state.modulesVersion) ? state.modulesVersion : null;
-  const sd = Number.isInteger(state.residentsVersion) ? state.residentsVersion : null;
-  const key = 'domain|' + sw + '|' + sr + '|' + sm + '|' + sd + '|' + epoch;
+  const key = 'domain|' + sw + '|' + sr + '|' + sm + '|' + epoch;
   if (domainInflight.has(key)) return domainInflight.get(key).promise;
   const seq = ++domainReqSeq;
   const params = [];
   if (sw != null) params.push('since_workspace=' + sw);
   if (sr != null) params.push('since_registry=' + sr);
   if (sm != null) params.push('since_modules=' + sm);
-  if (sd != null) params.push('since_residents=' + sd);
   const url = '/api/domain-state' + (params.length ? '?' + params.join('&') : '');
   const promise = (async () => {
     const data = await api('GET', url, null, { timeoutMs: SESSION_STATE_TIMEOUT_MS });
@@ -249,6 +247,7 @@ function applyDomainState(res) {
   }
   const modulesChanged = modules ? modules.check() : false;
   if ((res.modules || res.errors || res.services || res.vault) && modules && modulesChanged) modules.notify();
+  if (res.admission && app.refreshAdmission) app.refreshAdmission();
   renderDomainErrorBanner();
 }
 

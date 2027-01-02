@@ -149,6 +149,8 @@ s.projectSnapshot(st4, { workspace_version: 1, registry_version: 2, modules_vers
 check(st4.residentsVersion === 4 && st4.services.length === 1 && st4.mcp_connections.length === 1 && st4.vault === 'unlocked' && st4.vaultVersion === 2, '整份快照种下常驻服务 / 连接 / vault 域');
 const residentSame = s.projectDomainState(st4, { residents_version: 4, residents_error: null, vault: 'unlocked', vault_version: 2, vault_error: null });
 check(!residentSame.services && st4.services.length === 1 && st4.mcp_connections.length === 1, '常驻服务同版本且省略区段时保留当前数据');
+const residentViewChanged = s.projectDomainState(st4, { residents_version: 4, residents_error: null, services: [{ module: 'm', name: 's', state: 'ready' }], mcp_connections: [{ id: 'c', key_configured: false }], vault: 'unlocked', vault_version: 2, vault_error: null });
+check(residentViewChanged.services && st4.residentsVersion === 4 && st4.services[0].state === 'ready' && st4.mcp_connections[0].key_configured === false, '定义版本不变但运行态 / vault 配置变化时同版本视图区段仍更新');
 const residentChanged = s.projectDomainState(st4, { residents_version: 5, residents_error: '连接登记非法', services: [], mcp_connections: [{ id: 'c2' }], vault: 'stale', vault_version: 3, vault_error: 'vault 外部修改', admission: null });
 check(residentChanged.services && residentChanged.vault && st4.residentsVersion === 5 && st4.services.length === 0 && st4.mcp_connections[0].id === 'c2', '常驻服务高版本区段替换数据并标变化');
 check(st4.residentsError === '连接登记非法' && residentChanged.errors, '常驻服务错误态随快照更新并触发错误横幅');

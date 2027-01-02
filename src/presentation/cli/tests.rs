@@ -1009,3 +1009,44 @@ fn cli_resident_and_mcp_actions_inject_current_residents_version() {
         ]
     );
 }
+
+/// 目的：CLI 错误展示剥离内部版本冲突标记，与 Web complaint 的人读文案一致。
+#[test]
+fn cli_action_error_strips_internal_version_conflict_marker() {
+    use crate::units::business::runtime::api::{
+        Caller, CommandCall, CommandOps, CommandResult, action_and_print,
+    };
+    use crate::units::business::turn::turn::api::Output;
+    struct Fail;
+    impl CommandOps for Fail {
+        fn list(
+            &self,
+            _caller: &Caller,
+            _sid: Option<&str>,
+        ) -> Result<Vec<crate::units::business::runtime::api::CommandView>, String> {
+            Ok(Vec::new())
+        }
+        fn execute(&self, _call: CommandCall) -> Result<CommandResult, String> {
+            Err("[version_conflict] 模块版本已变化（当前 2，调用方 1）：请刷新后重试".to_string())
+        }
+    }
+    let mut lines = Vec::new();
+    let code = action_and_print(
+        &Fail,
+        crate::units::business::i18n::api::Lang::source(),
+        false,
+        CommandCall {
+            id: "set_module_enabled".to_string(),
+            args: serde_json::json!({}),
+            caller: Caller::User,
+            out: Output::Final,
+        },
+        &mut |line| lines.push(line.to_string()),
+    );
+    assert_eq!(code, 1);
+    assert_eq!(
+        lines,
+        vec!["[错误] 模块版本已变化（当前 2，调用方 1）：请刷新后重试".to_string()]
+    );
+    assert!(!lines[0].contains("[version_conflict]"));
+}

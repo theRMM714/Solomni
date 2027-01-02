@@ -42,6 +42,8 @@ pub(crate) struct ResidentsSnapshot {
 
 pub(super) struct ResidentsModelState {
     pub(super) snapshot: Option<Arc<ResidentsSnapshot>>,
+    /// 目的：每次写发布 / 外部变化发布 / 错误态发布递增；读构建完成后据此丢弃被并发发布覆盖的旧结果。
+    pub(super) generation: u64,
     pub(super) loading: bool,
     pub(super) reconciled_epoch: u64,
     pub(super) last_reconcile: Instant,
@@ -160,10 +162,16 @@ impl ResidentsService {
             state.loading = true;
             let base = state.snapshot.clone();
             let captured_epoch = epoch;
+            let captured_generation = state.generation;
             drop(state);
             let built = self.load_and_build();
             let mut st = self.lock_model();
             st.loading = false;
+            if st.generation != captured_generation {
+                // 构建期间写线程 / preflight 已发布新快照：丢弃旧构建，重试读取最新快照。
+                self.wake.notify_all();
+                continue;
+            }
             st.reconciled_epoch = captured_epoch;
             st.last_reconcile = Instant::now();
             let result = match built {
@@ -180,11 +188,13 @@ impl ResidentsService {
                         let mut next = next;
                         next.version = version;
                         st.snapshot = Some(Arc::new(next));
+                        st.generation = st.generation.wrapping_add(1);
                     } else if let Some(b) = base.as_ref() {
                         if b.module_version != next.module_version {
                             let mut updated = (**b).clone();
                             updated.module_version = next.module_version;
                             st.snapshot = Some(Arc::new(updated));
+                            st.generation = st.generation.wrapping_add(1);
                         } else {
                             st.snapshot = Some(Arc::clone(b));
                         }
@@ -211,6 +221,7 @@ impl ResidentsService {
                         next.version = base.version + 1;
                         next.error = Some(e);
                         st.snapshot = Some(Arc::new(next));
+                        st.generation = st.generation.wrapping_add(1);
                     } else {
                         st.snapshot = Some(Arc::clone(&base));
                     }
@@ -222,46 +233,73 @@ impl ResidentsService {
         }
     }
 
+    /// 目的：权威读信任 / 连接登记并校验；外部合法变化先发布新快照（返回 true），非法 / 错误停写。
+    pub(super) fn preflight_authoritative(&self) -> Result<(Arc<ResidentsSnapshot>, bool), String> {
+        loop {
+            let base = self.snapshot()?;
+            let captured_generation = {
+                let st = self.lock_model();
+                if st.snapshot.as_ref().map(|s| s.version) != Some(base.version) {
+                    continue;
+                }
+                st.generation
+            };
+            let trust = match self.trust_store.load() {
+                Ok(v) => v,
+                Err(e) => {
+                    let _ = self.snapshot();
+                    return Err(format!(
+                        "常驻服务信任文件非法，已拒绝写入（当前配置未被覆盖）：{e}"
+                    ));
+                }
+            };
+            let book = match &self.connection_store {
+                Some(store) => match store.load() {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let _ = self.snapshot();
+                        return Err(format!(
+                            "MCP 连接登记文件非法，已拒绝写入（当前配置未被覆盖）：{e}"
+                        ));
+                    }
+                },
+                None => ConnectionBook::new(),
+            };
+            let module_version = validate_connections(&self.modules, &book)?;
+            let disk = make_snapshot(trust, book, module_version, base.version);
+            let mut st = self.lock_model();
+            if st.generation != captured_generation {
+                continue;
+            }
+            let cur = st.snapshot.as_ref().expect("已装载快照");
+            if cur.error.is_some() || cur.trust != disk.trust || cur.book != disk.book {
+                let mut next = disk;
+                next.version = cur.version + 1;
+                st.pending_invalid = None;
+                st.snapshot = Some(Arc::new(next));
+                st.generation = st.generation.wrapping_add(1);
+                st.reconciled_epoch = self.hint_epoch.load(Ordering::Acquire);
+                st.last_reconcile = Instant::now();
+                return Ok((
+                    Arc::clone(st.snapshot.as_ref().expect("已发布新快照")),
+                    true,
+                ));
+            }
+            return Ok((Arc::clone(cur), false));
+        }
+    }
+
     /// 目的：写前直接从权威盘面读信任 / 连接登记并校验；外部变化先发布新快照再报冲突；错误态停写。
     pub(super) fn preflight_write(
         &self,
         expected_version: u64,
     ) -> Result<Arc<ResidentsSnapshot>, String> {
-        let trust = match self.trust_store.load() {
-            Ok(v) => v,
-            Err(e) => {
-                let _ = self.snapshot();
-                return Err(format!(
-                    "常驻服务信任文件非法，已拒绝写入（当前配置未被覆盖）：{e}"
-                ));
-            }
-        };
-        let book = match &self.connection_store {
-            Some(store) => match store.load() {
-                Ok(v) => v,
-                Err(e) => {
-                    let _ = self.snapshot();
-                    return Err(format!(
-                        "MCP 连接登记文件非法，已拒绝写入（当前配置未被覆盖）：{e}"
-                    ));
-                }
-            },
-            None => ConnectionBook::new(),
-        };
-        let module_version = validate_connections(&self.modules, &book)?;
-        let base = self.snapshot()?;
-        let disk = make_snapshot(trust, book, module_version, base.version);
-        if base.error.is_some() || base.trust != disk.trust || base.book != disk.book {
-            let mut next = disk;
-            next.version = base.version + 1;
-            let mut st = self.lock_model();
-            st.pending_invalid = None;
-            st.snapshot = Some(Arc::new(next));
+        let (base, refreshed) = self.preflight_authoritative()?;
+        if refreshed {
             return Err(
                 crate::units::business::catalog::modules::api::version_conflict(format!(
                     "常驻服务 / MCP 连接定义已变化（当前 {}，调用方 {}）：请刷新后重试",
-                    base.version + 1,
-                    expected_version
+                    base.version, expected_version
                 )),
             );
         }
@@ -273,7 +311,13 @@ impl ResidentsService {
                 )),
             );
         }
-        Ok(Arc::clone(&base))
+        Ok(base)
+    }
+
+    /// 目的：撤销模块信任前的常驻服务权威预检（外部合法变化先刷新版本；非法则阻止进入模块撤销）。
+    pub(super) fn prepare_cleanup_version(&self) -> Result<u64, String> {
+        let (snap, _) = self.preflight_authoritative()?;
+        Ok(snap.version)
     }
 
     pub(super) fn publish_write(
@@ -287,10 +331,26 @@ impl ResidentsService {
         next.error = None;
         let mut st = self.lock_model();
         st.snapshot = Some(Arc::new(next));
+        st.generation = st.generation.wrapping_add(1);
         st.pending_invalid = None;
         st.reconciled_epoch = self.hint_epoch.load(Ordering::Acquire);
         st.last_reconcile = Instant::now();
         Arc::clone(st.snapshot.as_ref().expect("已发布新快照"))
+    }
+
+    /// 目的：测试用——直接走写发布路径推进版本（用于验证读构建不会覆盖并发写快照）。
+    #[cfg(test)]
+    pub(crate) fn race_publish_snapshot(&self) -> Arc<ResidentsSnapshot> {
+        let base = {
+            let st = self.lock_model();
+            Arc::clone(st.snapshot.as_ref().expect("常驻服务初始快照已装载"))
+        };
+        self.publish_write(
+            &base,
+            base.trust.clone(),
+            base.book.clone(),
+            base.module_version,
+        )
     }
 
     pub(super) fn current_snapshot(&self) -> Arc<ResidentsSnapshot> {

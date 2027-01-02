@@ -5,7 +5,7 @@
 
 use super::prelude::*;
 use crate::units::business::catalog::modules::api::ConfigType;
-use crate::units::business::catalog::secrets::api::{SecretOwner, SecretStatus};
+use crate::units::business::catalog::secrets::api::{SecretOwner, SecretStatus, VaultError};
 
 /// 目的：一个声明了 `token` 字段的模块（只声明标识与 env 名，值永不进清单）。
 fn demo_modules() -> Vec<Module> {
@@ -438,4 +438,280 @@ pub(crate) fn vault_connection_and_module_views_share_one_fingerprint_and_snapsh
         &s.owner,
         SecretOwner::Module(id) if id == "demo"
     )));
+}
+
+#[test]
+pub(crate) fn first_bootstrap_vault_external_change_or_delete_before_first_write_is_stale() {
+    // 首启自动创建后，首次写前外部替换 vault：load 之后记录的摘要必须能识别变化。
+    let root = crate::tests::scratch("vault-bootstrap-replaced");
+    let home = home_docs(&root);
+    let ops = real_secret_ops(&root, TestVaultKey::new());
+    assert!(
+        root.join("data")
+            .join(".home")
+            .join("secrets.vault")
+            .exists()
+    );
+    let other_root = crate::tests::scratch("vault-bootstrap-other");
+    let other = real_secret_ops(&other_root, TestVaultKey::new());
+    other
+        .set(&module_owner(), "token", "external-other-secret")
+        .expect("外部 vault 置值");
+    let external = home_docs(&other_root)
+        .read(Doc::Secrets)
+        .expect("读外部 vault")
+        .expect("外部 vault 文件");
+    home.write(Doc::Secrets, &external)
+        .expect("外部替换首启 vault");
+    assert_eq!(ops.status(), SecretStatus::Stale);
+    assert!(
+        ops.set(&module_owner(), "token", "first-write").is_err(),
+        "首启后外部替换也必须拒绝首次写"
+    );
+    assert_eq!(
+        home.read(Doc::Secrets).expect("读回").expect("仍有文件"),
+        external,
+        "不得用旧信封覆盖外部 vault"
+    );
+
+    // 首启自动创建后，首次写前删除 vault：必须失效，且不隐式重建。
+    let root2 = crate::tests::scratch("vault-bootstrap-deleted");
+    let ops2 = real_secret_ops(&root2, TestVaultKey::new());
+    let vault_path = root2.join("data").join(".home").join("secrets.vault");
+    assert!(vault_path.exists());
+    std::fs::remove_file(&vault_path).expect("外部删除首启 vault");
+    assert_eq!(ops2.status(), SecretStatus::Stale);
+    assert!(
+        ops2.set(&module_owner(), "token", "first-write").is_err(),
+        "外部删除后必须拒绝首次写"
+    );
+    assert!(!vault_path.exists(), "失败写不得重建被删除的 vault");
+}
+
+#[test]
+pub(crate) fn stale_vault_redacts_old_module_and_connection_secrets() {
+    let root = crate::tests::scratch("vault-stale-redact");
+    let home = home_docs(&root);
+    let ops = real_secret_ops(&root, TestVaultKey::new());
+    ops.set(&module_owner(), "token", "module-old-secret")
+        .expect("置模块旧值");
+    ops.set(
+        &SecretOwner::Connection("remote".to_string()),
+        "api_key",
+        "connection-old-secret",
+    )
+    .expect("置连接旧值");
+    let other_root = crate::tests::scratch("vault-stale-redact-other");
+    let other = real_secret_ops(&other_root, TestVaultKey::new());
+    other
+        .set(&module_owner(), "token", "new-vault-secret")
+        .expect("外部 vault");
+    let external = home_docs(&other_root)
+        .read(Doc::Secrets)
+        .expect("读外部 vault")
+        .expect("外部 vault 文件");
+    home.write(Doc::Secrets, &external).expect("外部替换 vault");
+    let view = ops.vault_state();
+    assert_eq!(view.status, SecretStatus::Stale);
+    let error = view.error.unwrap_or_default();
+    assert!(
+        !error.contains("module-old-secret") && !error.contains("connection-old-secret"),
+        "错误不得含旧密钥：{}",
+        error
+    );
+    assert!(ops.resolve("demo").is_err(), "失效后不返回旧 env");
+    let redacted_module = ops
+        .redact("demo", "回执里出现 module-old-secret 这个旧值")
+        .expect("失效后仍脱敏模块旧值");
+    assert_eq!(redacted_module, "回执里出现 *** 这个旧值");
+    let redacted_conn = ops
+        .redact_connection("remote", "回执里出现 connection-old-secret 这个旧值")
+        .expect("失效后仍脱敏连接旧值");
+    assert_eq!(redacted_conn, "回执里出现 *** 这个旧值");
+    assert!(
+        !redacted_module.contains("module-old-secret")
+            && !redacted_conn.contains("connection-old-secret")
+    );
+}
+
+#[derive(Default)]
+struct RaceSecretStore {
+    values: Mutex<VaultEntries>,
+    fingerprint: Mutex<Option<String>>,
+    block_unlock: Mutex<bool>,
+    unlock_error: Mutex<Option<VaultError>>,
+    init_error: Mutex<Option<VaultError>>,
+    gate: Mutex<Gate>,
+    cv: std::sync::Condvar,
+    fingerprint_reads: std::sync::atomic::AtomicUsize,
+}
+
+#[derive(Default)]
+struct Gate {
+    entered: bool,
+    release: bool,
+}
+
+impl RaceSecretStore {
+    fn new(values: VaultEntries, fingerprint: &str) -> RaceSecretStore {
+        RaceSecretStore {
+            values: Mutex::new(values),
+            fingerprint: Mutex::new(Some(fingerprint.to_string())),
+            ..Default::default()
+        }
+    }
+    fn set_fingerprint(&self, value: &str) {
+        *self.fingerprint.lock().expect("锁") = Some(value.to_string());
+    }
+    fn set_values(&self, values: VaultEntries) {
+        *self.values.lock().expect("锁") = values;
+    }
+    fn set_unlock_error(&self, error: VaultError) {
+        *self.unlock_error.lock().expect("锁") = Some(error);
+    }
+    fn set_init_error(&self, error: VaultError) {
+        *self.init_error.lock().expect("锁") = Some(error);
+    }
+    fn block_next_unlock(&self) {
+        *self.block_unlock.lock().expect("锁") = true;
+    }
+    fn wait_unlock_entered(&self) {
+        let mut g = self.gate.lock().expect("锁");
+        while !g.entered {
+            g = self.cv.wait(g).expect("锁");
+        }
+    }
+    fn release_unlock(&self) {
+        let mut g = self.gate.lock().expect("锁");
+        g.release = true;
+        self.cv.notify_all();
+    }
+}
+
+impl crate::units::business::catalog::secrets::ports::SecretStore for RaceSecretStore {
+    fn load(&self) -> Result<VaultEntries, VaultError> {
+        Ok(self.values.lock().expect("锁").clone())
+    }
+    fn save(&self, values: &VaultEntries) -> Result<(), VaultError> {
+        *self.values.lock().expect("锁") = values.clone();
+        Ok(())
+    }
+    fn unlock(&self, _passphrase: &str) -> Result<VaultEntries, VaultError> {
+        let should_block = {
+            let mut b = self.block_unlock.lock().expect("锁");
+            let v = *b;
+            *b = false;
+            v
+        };
+        if should_block {
+            let mut g = self.gate.lock().expect("锁");
+            g.entered = true;
+            self.cv.notify_all();
+            while !g.release {
+                g = self.cv.wait(g).expect("锁");
+            }
+        }
+        if let Some(error) = self.unlock_error.lock().expect("锁").clone() {
+            return Err(error);
+        }
+        Ok(self.values.lock().expect("锁").clone())
+    }
+    fn init_with_passphrase(&self, _passphrase: &str) -> Result<VaultEntries, VaultError> {
+        if let Some(error) = self.init_error.lock().expect("锁").clone() {
+            return Err(error);
+        }
+        Ok(self.values.lock().expect("锁").clone())
+    }
+    fn set_recovery(&self, _passphrase: &str) -> Result<(), VaultError> {
+        Ok(())
+    }
+    fn clear_recovery(&self) -> Result<(), VaultError> {
+        Ok(())
+    }
+    fn fingerprint(&self) -> Result<Option<String>, VaultError> {
+        self.fingerprint_reads
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(self.fingerprint.lock().expect("锁").clone())
+    }
+    fn tracks_fingerprint(&self) -> bool {
+        true
+    }
+    fn invalidate(&self) {}
+}
+
+#[test]
+pub(crate) fn unlock_and_init_failure_preserves_normal_unlocked_cache() {
+    let store = Arc::new(RaceSecretStore::new(token_entry("keep-secret"), "fp-1"));
+    let modules = test_modules(Arc::new(VecSource(demo_modules())));
+    let ops = crate::entry::assembly::secrets_with(modules, store.clone()).expect("装密钥面");
+    assert_eq!(ops.status(), SecretStatus::Unlocked);
+    let before = ops.vault_state();
+    store.set_unlock_error(VaultError::Locked);
+    let err = ops.unlock("wrong").expect_err("错误口令应失败");
+    assert!(!err.contains("keep-secret"));
+    assert_eq!(
+        ops.status(),
+        SecretStatus::Unlocked,
+        "失败不得把已解锁缓存清成 Locked"
+    );
+    assert_eq!(
+        ops.resolve("demo").expect("旧缓存仍可用"),
+        vec![("DEMO_TOKEN".to_string(), "keep-secret".to_string())]
+    );
+    let after_unlock = ops.vault_state();
+    assert_eq!(after_unlock.version, before.version, "失败不推进成功版本");
+    store.set_init_error(VaultError::AlreadyInitialized);
+    let err = ops
+        .init_with_passphrase("pw")
+        .expect_err("已存在时初始化失败");
+    assert!(!err.contains("keep-secret"));
+    assert_eq!(ops.status(), SecretStatus::Unlocked);
+    assert_eq!(
+        ops.resolve("demo").expect("初始化失败后旧缓存仍可用"),
+        vec![("DEMO_TOKEN".to_string(), "keep-secret".to_string())]
+    );
+    assert_eq!(ops.vault_state().version, before.version);
+}
+
+#[test]
+pub(crate) fn blocked_unlock_does_not_let_read_sync_invalidate_in_flight_write() {
+    let store = Arc::new(RaceSecretStore::new(token_entry("old-secret"), "fp-1"));
+    let modules = test_modules(Arc::new(VecSource(demo_modules())));
+    let ops = crate::entry::assembly::secrets_with(modules, store.clone()).expect("装密钥面");
+    let before = ops.vault_state();
+    assert_eq!(before.status, SecretStatus::Unlocked);
+    store.set_values(token_entry("new-secret"));
+    store.block_next_unlock();
+    let worker = Arc::clone(&ops);
+    let join = std::thread::spawn(move || worker.unlock("pw"));
+    store.wait_unlock_entered();
+    // 解锁在途时外部盘面变化：读路径不得趁写线程释放锁时把缓存打成 Stale。
+    store.set_fingerprint("fp-2");
+    store
+        .fingerprint_reads
+        .store(0, std::sync::atomic::Ordering::SeqCst);
+    let during = ops.vault_state();
+    assert_eq!(
+        during.status,
+        SecretStatus::Unlocked,
+        "在途解锁期间读视图不得误判失效"
+    );
+    assert_eq!(during.version, before.version);
+    assert_eq!(during.error, None);
+    assert_eq!(
+        store
+            .fingerprint_reads
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "在途写期间读路径跳过外部摘要校验"
+    );
+    store.release_unlock();
+    join.join().expect("线程").expect("解锁应成功");
+    let after = ops.vault_state();
+    assert_eq!(after.status, SecretStatus::Unlocked);
+    assert_eq!(after.version, before.version + 1);
+    assert_eq!(
+        ops.resolve("demo").expect("新缓存"),
+        vec![("DEMO_TOKEN".to_string(), "new-secret".to_string())]
+    );
 }

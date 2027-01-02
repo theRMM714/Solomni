@@ -6,6 +6,65 @@
 use super::*;
 
 impl Handle {
+    /// 目的：untrust_module 动作：先权威预检常驻服务定义，再撤销模块信任、停止服务并清理批准记录（冲突有界重试）。
+    pub(super) fn untrust_module_action(
+        &self,
+        args: &serde_json::Value,
+    ) -> Result<CommandResult, String> {
+        let s = |k: &str| {
+            args.get(k)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        };
+        let id = s("module");
+        let expected = args
+            .get("expected_version")
+            .and_then(|v| v.as_u64())
+            .ok_or_else(|| "缺少 expected_version：请先读取模块当前版本后重试".to_string())?;
+        // 先权威预检常驻服务定义（外部变化刷新版本 / 文件非法则拒绝），避免模块已不可信但信任记录清不掉。
+        let mut residents_version = self.residents.prepare_module_cleanup()?;
+        // 先收集它的常驻服务：撤销之后清单里就看不到这个模块了。
+        let roster = self.modules.roster();
+        let services: Vec<String> = roster
+            .modules
+            .iter()
+            .find(|m| m.manifest.id == id)
+            .map(|m| m.manifest.services.keys().cloned().collect())
+            .unwrap_or_default();
+        self.modules.untrust_module(expected, &id)?;
+        for name in services {
+            let _ = self.residents.stop(&id, &name);
+        }
+        // 撤销模块信任后它的常驻服务批准记录一起清掉：重新信任时要重新确认操作定义。
+        let mut cleaned = false;
+        for _ in 0..3 {
+            match self.residents.forget_module(residents_version, &id) {
+                Ok(()) => {
+                    cleaned = true;
+                    break;
+                }
+                Err(e)
+                    if crate::units::business::catalog::modules::api::version_conflict_message(
+                        &e,
+                    )
+                    .is_some() =>
+                {
+                    let next = self.residents.residents_version();
+                    if next == residents_version {
+                        return Err(e);
+                    }
+                    residents_version = next;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        if !cleaned {
+            return Err("常驻服务批准记录清理未收敛：请刷新后重试".to_string());
+        }
+        Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
+    }
+
     /// 目的：control_resident 动作：start / stop / enable / disable / approve / keep_old。
     /// 错误：动作名不在表内、服务未运行 / 刷新验证失败 / 落盘失败等（来自 residents 的如实原因）。
     pub(super) fn control_resident_action(
