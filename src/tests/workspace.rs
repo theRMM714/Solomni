@@ -9,5 +9,6 @@ mod external;
 mod filter;
 mod identity;
 mod ignore;
+mod model;
 pub(crate) mod support;
 mod work;

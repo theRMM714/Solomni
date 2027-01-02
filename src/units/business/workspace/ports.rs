@@ -5,8 +5,11 @@
 //! 联动：本端口只由 `service.rs` 持有（R12）；实现见 `detail/fs_workspace.rs`。
 
 use crate::units::business::workbench::api::{WorkFiles, WorkRoots, WorkUsage};
-use crate::units::business::workspace::domain::entity::{WorkSnip, WorkspaceTop};
+use crate::units::business::workspace::domain::entity::{
+    WorkSnip, WorkspaceSnapshot, WorkspaceTop,
+};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// 目的：工作区**台账与目录**端口——一个工作区的记录、共享区、版本库与挂在它下面的会话树。
 /// 约束：本单元只说"哪个工作区、哪棵树、哪些 agent"，不碰路径拼接细节；**只有 `service.rs` 持有它**（R12）。
@@ -18,6 +21,8 @@ pub trait WorkspaceStore {
     }
     /// 目的：清点全部工作区（按标识稳定排序；坏记录如实报错）。
     fn list(&self) -> Result<Vec<WorkspaceTop>, String>;
+    /// 目的：版本化共享不可变快照（记录 / 树名目录索引 / 根失联 / 损坏记录与版本）；读侧复用，扫描由实现合并。
+    fn snapshot(&self) -> Result<Arc<WorkspaceSnapshot>, String>;
     /// 目的：读一个工作区的记录。
     /// 错误：不存在时如实报错（调用方据此区分"新建"与"加入已有"）。
     fn read(&self, workspace: &str) -> Result<WorkspaceTop, String>;
@@ -87,6 +92,7 @@ pub trait WorkspaceStore {
     fn shared_lock_path(&self, top: &WorkspaceTop) -> Result<Option<PathBuf>, String>;
     /// 目的：外部根是否失联（记录还在，但目录被移走 / 删除 / 不再是目录）：清单据此标记失联态。
     /// 约束：产品内共享区与记录不存在都回 false（后者是会话级的 workspace_missing，另一回事）。
+    #[allow(dead_code)]
     fn root_missing(&self, workspace: &str) -> bool;
     /// 目的：共享区的本机落点路径（外部根 = 根本身且要判存在；产品内 = `<工作区>/work`）。
     /// 约束：外部根被移走 / 删除时如实报错（与共享区操作同一判据）；调用方拿它寻址（如「在文件夹显示」）。

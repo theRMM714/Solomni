@@ -3,9 +3,12 @@
 //! 不管：版本库提交语义（在 versions 单元）与会话 meta 的读写（在 session）；策略语义（在 workbench）。
 //! 联动：由 workspace 的 service.rs 持有（R12）；布局见 docs/session/session-model.md；写盘一律经内核的文件事务。
 
+use super::workspace_model::{WorkspaceModel, WorkspaceTiming, read_record};
 use crate::kernel::api::fs::{self, Expect};
 use crate::units::business::workbench::api::{AreaUsage, WorkFiles, WorkRoots, WorkUsage};
-use crate::units::business::workspace::domain::entity::{WorkSnip, WorkspaceTop};
+use crate::units::business::workspace::domain::entity::{
+    WorkSnip, WorkspaceSnapshot, WorkspaceTop,
+};
 use crate::units::business::workspace::domain::topology;
 use crate::units::business::workspace::ports::WorkspaceStore;
 use crate::units::pure::layout::api as layout;
@@ -66,14 +69,22 @@ pub struct FsWorkspace {
     usage: Mutex<HashMap<String, (Instant, WorkUsage)>>,
     /// 缓存时长（测试可缩短；产品固定 `USAGE_TTL`）。
     usage_ttl: Duration,
+    /// 工作区记录 / 树名目录索引的共享不可变快照读模型。
+    model: WorkspaceModel,
 }
 
 impl FsWorkspace {
     pub fn new(workspaces: PathBuf) -> FsWorkspace {
+        Self::with_timing(workspaces, WorkspaceTiming::default())
+    }
+
+    /// 目的：测试可缩短对账 / 防抖节拍的构造（产品走默认 `WorkspaceTiming`）。
+    pub(crate) fn with_timing(workspaces: PathBuf, timing: WorkspaceTiming) -> FsWorkspace {
         FsWorkspace {
-            roots: workspaces,
+            roots: workspaces.clone(),
             usage: Mutex::new(HashMap::new()),
             usage_ttl: USAGE_TTL,
+            model: WorkspaceModel::new(workspaces, timing),
         }
     }
 
@@ -135,29 +146,12 @@ impl WorkspaceStore for FsWorkspace {
         Ok(list)
     }
 
+    fn snapshot(&self) -> Result<Arc<WorkspaceSnapshot>, String> {
+        self.model.snapshot()
+    }
+
     fn read(&self, workspace: &str) -> Result<WorkspaceTop, String> {
-        let path = topology::meta_file(&self.dir(workspace));
-        let text = std::fs::read_to_string(&path).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                format!("没有这个工作区：{}", workspace)
-            } else {
-                format!("读工作区记录失败（{}）：{}", path.display(), e)
-            }
-        })?;
-        let top: WorkspaceTop = yaml_serde::from_str(&text)
-            .map_err(|e| format!("工作区记录格式不对（{}）：{}", path.display(), e))?;
-        if let Some(root) = &top.root
-            && !root.is_absolute()
-        {
-            return Err(format!("工作区根不是绝对路径：{}", root.display()));
-        }
-        if top.id != workspace {
-            return Err(format!(
-                "工作区记录与目录名不一致（{} 里写的是 {}）",
-                workspace, top.id
-            ));
-        }
-        Ok(top)
+        read_record(&self.dir(workspace), workspace)
     }
 
     fn exists(&self, workspace: &str) -> bool {
@@ -170,9 +164,11 @@ impl WorkspaceStore for FsWorkspace {
         let text =
             yaml_serde::to_string(top).map_err(|e| format!("工作区记录序列化失败：{}", e))?;
         let path = topology::meta_file(&dir);
-        fs::write(None, &path, text.as_bytes(), Expect::Any)
-            .map(|_| ())
-            .map_err(|fault| format!("写工作区记录失败（{}）：{}", path.display(), fault.message))
+        fs::write(None, &path, text.as_bytes(), Expect::Any).map_err(|fault| {
+            format!("写工作区记录失败（{}）：{}", path.display(), fault.message)
+        })?;
+        self.model.apply_upsert(top);
+        Ok(())
     }
 
     fn prepare(&self, top: &WorkspaceTop, store: bool) -> Result<(), String> {
@@ -200,7 +196,9 @@ impl WorkspaceStore for FsWorkspace {
     fn remove(&self, workspace: &str) -> Result<(), String> {
         // 只删产品自己建的目录；外部根是用户的，永远不碰。
         fs::remove_tree(&self.dir(workspace))
-            .map_err(|fault| format!("删工作区目录失败（{}）：{}", workspace, fault.message))
+            .map_err(|fault| format!("删工作区目录失败（{}）：{}", workspace, fault.message))?;
+        self.model.apply_remove(workspace);
+        Ok(())
     }
 
     fn trees(&self, workspace: &str) -> Result<Vec<String>, String> {
@@ -245,6 +243,7 @@ impl WorkspaceStore for FsWorkspace {
             solomni_work::endpoint::install_shims(&sandbox)
                 .map_err(|e| format!("安装会话 work 端点入口失败：{e}"))?;
         }
+        self.model.apply_tree(&top.id, tree, true);
         Ok(())
     }
 
@@ -272,6 +271,7 @@ impl WorkspaceStore for FsWorkspace {
             }
         }
         if leftovers.is_empty() {
+            self.model.apply_tree(&top.id, tree, false);
             Ok(())
         } else {
             Err(format!("会话树 {tree} 未清干净：{}", leftovers.join("；")))
@@ -447,7 +447,10 @@ impl WorkspaceStore for FsWorkspace {
     }
 
     fn root_missing(&self, workspace: &str) -> bool {
-        let Ok(top) = self.read(workspace) else {
+        let Ok(snapshot) = self.model.snapshot() else {
+            return false;
+        };
+        let Ok(top) = snapshot.read(workspace) else {
             return false;
         };
         let Some(root) = top.root.as_ref() else {

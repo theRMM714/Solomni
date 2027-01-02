@@ -107,4 +107,6 @@ pub(crate) struct InMemoryWorkspace {
     /// 目的：每个工作区下已铺的会话树名（内存里没有目录，用清单顶）。
     pub(crate) trees: Mutex<BTreeMap<String, Vec<String>>>,
     pub(crate) fail: Option<String>,
+    /// 目的：工作区读模型版本：内存写路径成功后提升，供快照与领域同步用例观察。
+    pub(crate) version: std::sync::atomic::AtomicU64,
 }

@@ -583,7 +583,7 @@ impl Lifecycle {
     /// 目的：删工作区的**调用方线程**账：工作区名 + 它底下所有顶层会话（每棵树的根）。
     ///  原来这段读盘在核心线程上（`Core::delete_workspace` 调 `history_list`），挪到调用方线程。
     pub(crate) fn workspace_delete_view(&self, id: &str) -> Result<(String, Vec<String>), String> {
-        let top = self.workspace.top(id)?;
+        let top = self.workspace.fresh_top(id)?;
         let roots: Vec<String> = self
             .history_list()
             .into_iter()
