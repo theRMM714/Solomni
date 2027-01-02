@@ -12,7 +12,7 @@
 
 ## 入站契约与状态归属
 
-- 入站面：`api::ModulesOps`（只读面：`roster` / `module_enabled` / `service_enabled`）+ `api::Modules`（用例面：再加 `set_module_enabled` / `set_service_enabled` / `trust_module` / `untrust_module`）；同一处还重导出入口判定 `EntryProblem` / `MissingEntry` / `missing_entries_for` / `runs_on_target` 与 `source_dir`（实现在 `src/units/business/catalog/modules/domain/entry.rs`）。
+- 入站面：`api::ModulesOps`（只读面：`roster` / `roster_view`（清单 + 每个模块与服务的有效启停，一次核心往返）/ `module_enabled`）+ `api::Modules`（用例面：再加 `service_enabled` / `set_module_enabled` / `set_service_enabled` / `trust_module` / `untrust_module`）；同一处还重导出入口判定 `EntryProblem` / `MissingEntry` / `missing_entries_for` / `runs_on_target` 与 `source_dir`（实现在 `src/units/business/catalog/modules/domain/entry.rs`）。
 - 出站端口：`ModuleSource`、`ModuleStateStore` 与 `ModuleTrustStore` **只由 `service.rs` 持有**（R12）。
 - 信任语义：模块分两类——`bundled`（随包，编译期由 `build.rs` 扫 `modules/*/module.yaml` 生成名单，`domain/trust.rs::is_bundled` 判定）与第三方。随包模块直接可信；第三方模块默认只进 `Roster.pending`，只有 `ModuleTrust` 里记着**同一个 id + 同一个 version** 时才进 `Roster.modules`。信任绑版本，模块升级 / 改版本后自动回到 `pending`；`untrust_module` 撤销信任，随包模块不允许撤销。agent、工具面与常驻服务只看 `Roster.modules`，构建入口是例外（用户点名的显式动作，可编 `pending` 模块）。
 - 启停语义：有效值 = 用户覆盖（`data/.home/` 的 `modules.yaml`）?? 作者默认（`module.yaml` 顶层 `enabled` 与 `services.<名>.enabled`）；**模块停用 ⇒ 它的服务一律有效地停用**（`src/units/business/catalog/modules/domain/state.rs`）。

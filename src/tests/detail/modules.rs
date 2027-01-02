@@ -756,3 +756,96 @@ fn runtime_packages_install_is_idempotent_and_remove_refuses_live_users() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+/// 目的：清单扫描缓存必须跟得上真实目录——放入即出现、改清单即生效、移走即消失，不靠重启。
+fn roster_follows_the_modules_dir_without_a_restart() {
+    use crate::tests::doubles::assembly::test_modules;
+    let root = scratch("modules-scan-cache");
+    let dir = root.join("modules");
+    let content = content_at(&root);
+    let modules = test_modules(Arc::new(FsModules::new(
+        dir.clone(),
+        crate::units::pure::tool_names::api::names(),
+        crate::units::business::catalog::modules::api::reserved_names(),
+        content,
+    )));
+    let ids = |modules: &dyn crate::units::business::catalog::modules::api::Modules| {
+        modules
+            .roster()
+            .modules
+            .iter()
+            .map(|m| m.manifest.id.clone())
+            .collect::<Vec<_>>()
+    };
+    let pending = |modules: &dyn crate::units::business::catalog::modules::api::Modules| {
+        modules
+            .roster()
+            .pending
+            .iter()
+            .map(|m| m.manifest.id.clone())
+            .collect::<Vec<_>>()
+    };
+    let put = |folder: &str, yaml: &str| {
+        let d = dir.join(folder);
+        std::fs::create_dir_all(&d).expect("建模块目录");
+        std::fs::write(d.join("module.yaml"), yaml).expect("写清单");
+    };
+    assert!(ids(modules.as_ref()).is_empty(), "目录还不存在 = 空清单");
+
+    put("a", "id: a\nversion: 0.1.0\nbrief: 甲\nsystem: s\n");
+    let roster = modules.roster();
+    assert_eq!(
+        roster
+            .pending
+            .iter()
+            .map(|m| m.manifest.id.clone())
+            .collect::<Vec<_>>(),
+        vec!["a"],
+        "放入即出现：第三方模块先出现在待信任（拒收：{:?}）",
+        roster.rejected
+    );
+    assert!(roster.modules.is_empty(), "未信任前不进可用清单");
+    modules.trust_module("a").expect("信任");
+    assert_eq!(ids(modules.as_ref()), vec!["a"], "信任后进入可用清单");
+
+    // 改 module.yaml：目录条目没变，只有文件内容变了——清单与启停都要跟着变。
+    put(
+        "a",
+        "id: a\nversion: 0.1.0\nbrief: 改过的甲\nsystem: s\nenabled: false\n",
+    );
+    let roster = modules.roster();
+    assert_eq!(
+        roster.modules[0].manifest.brief, "改过的甲",
+        "改了清单要重新解析"
+    );
+    assert!(!modules.module_enabled("a"), "作者默认改为停用");
+
+    put("b", "id: b\nversion: 0.1.0\nbrief: 乙\nsystem: s\n");
+    assert_eq!(ids(modules.as_ref()), vec!["a"], "已信任的不受影响");
+    assert_eq!(
+        pending(modules.as_ref()),
+        vec!["b"],
+        "再放一个即出现在待信任"
+    );
+
+    std::fs::write(dir.join("b").join("module.yaml"), "id: 坏\n").expect("写坏清单");
+    let roster = modules.roster();
+    assert_eq!(ids(modules.as_ref()), vec!["a"], "改坏即退出可用清单");
+    assert!(pending(modules.as_ref()).is_empty(), "也退出待信任");
+    assert_eq!(
+        roster.rejected.len(),
+        1,
+        "并留下拒收原因：{:?}",
+        roster.rejected
+    );
+
+    std::fs::remove_dir_all(dir.join("a")).expect("移出");
+    std::fs::remove_dir_all(dir.join("b")).expect("移出");
+    let roster = modules.roster();
+    assert!(
+        roster.modules.is_empty() && roster.pending.is_empty() && roster.rejected.is_empty(),
+        "移出即消失"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
