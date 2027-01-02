@@ -62,6 +62,18 @@ impl FsHistory {
         }
     }
 
+    /// 目的：测试观察提示队列 epoch（确定性等待原生订阅启动或新 hint 到达）。
+    #[cfg(test)]
+    pub(crate) fn hint_epoch(&self) -> u64 {
+        self.model.hint_epoch()
+    }
+
+    /// 目的：测试判断当前提示 epoch 已对账且无构建在途。
+    #[cfg(test)]
+    pub(crate) fn hints_settled(&self) -> bool {
+        self.model.hints_settled()
+    }
+
     /// 顶层会话目录里专放子会话的那一层。
     const CHILDREN: &'static str = "children";
 

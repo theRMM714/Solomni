@@ -88,11 +88,14 @@ pub(crate) fn fs_history_io() -> Arc<dyn HistoryIo> {
     Arc::new(FsHistoryIo)
 }
 
+const MAX_HINT_PATHS: usize = 256;
+
 #[derive(Default)]
 struct HintQueue {
     epoch: u64,
     full: bool,
     paths: BTreeSet<PathBuf>,
+    structural_paths: BTreeSet<PathBuf>,
 }
 
 pub(crate) struct HistoryModel {
@@ -111,7 +114,8 @@ struct ModelState {
     catalog_generation: u64,
     loading: bool,
     reconciled_epoch: u64,
-    last_reconcile: Instant,
+    /// 目的：最近一次真实全量构建成功的时间；局部构建不推进它，保证持续局部 hint 不会饿死周期全量对账。
+    last_full_reconcile: Instant,
 }
 
 struct InternalSnapshot {
@@ -181,13 +185,18 @@ impl HistoryModel {
                 if hint.full || hint.paths.is_empty() {
                     q.full = true;
                     q.paths.clear();
+                    q.structural_paths.clear();
                 } else {
                     for path in &hint.paths {
                         q.paths.insert(path.clone());
                     }
-                    if q.paths.len() > 256 {
+                    for path in &hint.structural_paths {
+                        q.structural_paths.insert(path.clone());
+                    }
+                    if q.paths.len() > MAX_HINT_PATHS {
                         q.full = true;
                         q.paths.clear();
+                        q.structural_paths.clear();
                     }
                 }
             },
@@ -202,12 +211,26 @@ impl HistoryModel {
                 catalog_generation: 0,
                 loading: false,
                 reconciled_epoch: 0,
-                last_reconcile: Instant::now(),
+                last_full_reconcile: Instant::now(),
             }),
             wake: Condvar::new(),
             hints,
             watch,
         }
+    }
+
+    /// 目的：测试观察提示队列当前 epoch（等待原生订阅启动/新 hint 到达）。
+    #[cfg(test)]
+    pub(crate) fn hint_epoch(&self) -> u64 {
+        self.hints.lock().unwrap_or_else(|e| e.into_inner()).epoch
+    }
+
+    /// 目的：测试判断当前 hint epoch 是否已完成对账且没有构建在途。
+    #[cfg(test)]
+    pub(crate) fn hints_settled(&self) -> bool {
+        let state = self.lock();
+        let epoch = self.hints.lock().unwrap_or_else(|e| e.into_inner()).epoch;
+        !state.loading && state.reconciled_epoch == epoch
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, ModelState> {
@@ -236,8 +259,8 @@ impl HistoryModel {
                     .values()
                     .any(|p| now.duration_since(p.first_seen) >= self.timing.stable_window)
             });
-            let periodic =
-                snapshot_present && now.duration_since(state.last_reconcile) >= self.interval();
+            let periodic = snapshot_present
+                && now.duration_since(state.last_full_reconcile) >= self.interval();
             let dirty = hint_epoch != state.reconciled_epoch;
             let due = !snapshot_present || dirty || periodic || pending_due;
             if !due {
@@ -252,13 +275,14 @@ impl HistoryModel {
                 state = waited.0;
                 continue;
             }
-            let (captured_epoch, captured_full, captured_paths) = {
+            let (captured_epoch, captured_full, captured_paths, captured_structural_paths) = {
                 let mut q = self.hints.lock().unwrap_or_else(|e| e.into_inner());
                 let epoch = q.epoch;
                 let full = q.full;
                 let paths = std::mem::take(&mut q.paths);
+                let structural_paths = std::mem::take(&mut q.structural_paths);
                 q.full = false;
-                (epoch, full, paths)
+                (epoch, full, paths, structural_paths)
             };
             let local = snapshot_present
                 && !periodic
@@ -270,14 +294,19 @@ impl HistoryModel {
             drop(state);
             loop {
                 let build_now = Instant::now();
+                let mut used_local = false;
                 let built_result = if local {
                     match self.build_incremental(
                         base.as_deref(),
                         &captured_paths,
+                        &captured_structural_paths,
                         pending_due,
                         build_now,
                     ) {
-                        Some(built) => Ok(built),
+                        Some(built) => {
+                            used_local = true;
+                            Ok(built)
+                        }
                         None => self.build(base.as_deref(), build_now),
                     }
                 } else {
@@ -330,7 +359,9 @@ impl HistoryModel {
                 );
                 let public = Arc::clone(&internal.public);
                 st.snapshot = Some(Arc::new(internal));
-                st.last_reconcile = Instant::now();
+                if !used_local {
+                    st.last_full_reconcile = Instant::now();
+                }
                 st.reconciled_epoch = captured_epoch;
                 st.loading = false;
                 self.wake.notify_all();
@@ -502,6 +533,7 @@ impl HistoryModel {
         &self,
         base: Option<&InternalSnapshot>,
         paths: &BTreeSet<PathBuf>,
+        structural_paths: &BTreeSet<PathBuf>,
         pending_due: bool,
         now: Instant,
     ) -> Option<Built> {
@@ -515,7 +547,14 @@ impl HistoryModel {
         }
         let mut changes: BTreeMap<PathBuf, LocalChanges> = BTreeMap::new();
         for path in paths {
-            let (dir, kind) = classify_local_path(&self.dir, path, &known_dirs)?;
+            let Some((dir, kind)) = classify_local_path(&self.dir, path, &known_dirs) else {
+                // Windows 在会话目录内创建/改名临时文件时可能只更新目录元数据；已知目录的普通提示忽略，
+                // 结构事件里的目录路径（增删/重命名）仍必须全量兜底。
+                if !structural_paths.contains(path) && known_dirs.contains(path) {
+                    continue;
+                }
+                return None;
+            };
             let change = changes.entry(dir).or_default();
             match kind {
                 LocalKind::Meta => change.meta = true,
@@ -739,16 +778,42 @@ fn apply_invalid_meta(
     }
 }
 
+/// 目的：把会话文件或其内部原子写临时文件名归到目标种类；未知命名返回 None 让调用方全量兜底。
+/// 约束：`crates/fs` 的原子写临时名是 `.<目标>.solomni-<pid>-<n>.tmp`；本函数按同一形状严格识别，
+///   但仍只是路径提示，随后必须重读目标内容。若外部进程也使用同形状临时名，路径上无法区分，
+///   这是已记录的性能边界：仍按局部候选重读目标，不会绕过内容事实；其它未知临时名全量。
+fn classify_session_file(name: &str) -> Option<LocalKind> {
+    match name {
+        "meta.yaml" => Some(LocalKind::Meta),
+        "transcript.jsonl" => Some(LocalKind::Transcript),
+        _ => {
+            let rest = name.strip_prefix('.')?;
+            let (target, tail) = rest.split_once(".solomni-")?;
+            let kind = match target {
+                "meta.yaml" => LocalKind::Meta,
+                "transcript.jsonl" => LocalKind::Transcript,
+                _ => return None,
+            };
+            let tail = tail.strip_suffix(".tmp")?;
+            let (pid, seq) = tail.split_once('-')?;
+            if pid.is_empty()
+                || seq.is_empty()
+                || !pid.bytes().all(|b| b.is_ascii_digit())
+                || !seq.bytes().all(|b| b.is_ascii_digit())
+            {
+                return None;
+            }
+            Some(kind)
+        }
+    }
+}
+
 fn classify_local_path(
     root: &Path,
     path: &Path,
     known_dirs: &BTreeSet<PathBuf>,
 ) -> Option<(PathBuf, LocalKind)> {
-    let kind = match path.file_name()?.to_str()? {
-        "meta.yaml" => LocalKind::Meta,
-        "transcript.jsonl" => LocalKind::Transcript,
-        _ => return None,
-    };
+    let kind = classify_session_file(path.file_name()?.to_str()?)?;
     let rel = path.strip_prefix(root).ok()?;
     let mut normal = 0usize;
     for comp in rel.components() {

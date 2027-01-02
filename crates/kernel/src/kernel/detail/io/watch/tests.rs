@@ -328,7 +328,7 @@ fn native_watch_emits_hint_after_a_real_write() {
 }
 
 #[test]
-fn coalesces_accepted_paths_and_structurally_full_events() {
+fn coalesces_accepted_paths_and_keeps_structural_markers() {
     let options = WatchOptions {
         recursive: true,
         debounce: Duration::from_millis(20),
@@ -386,6 +386,8 @@ fn coalesces_accepted_paths_and_structurally_full_events() {
     assert!(
         wait_hint(&records, |h| {
             !h.full
+                && !h.structural
+                && h.structural_paths.is_empty()
                 && h.paths
                     == vec![
                         root.join("a").join("meta.yaml"),
@@ -403,8 +405,13 @@ fn coalesces_accepted_paths_and_structurally_full_events() {
         ),
     );
     assert!(
-        wait_hint(&records, |h| h.full),
-        "通过过滤的结构目录变化必须发全量信号"
+        wait_hint(&records, |h| {
+            !h.full
+                && h.structural
+                && h.paths == vec![root.join("new-session")]
+                && h.structural_paths == vec![root.join("new-session")]
+        }),
+        "结构事件保留标志与路径，由消费方判定是否可局部化"
     );
     records.lock().expect("锁").clear();
     send(
@@ -482,6 +489,43 @@ fn periodic_ticks_emit_full_hints() {
     assert!(
         wait_hint(&records, |h| h.full),
         "健康周期节拍也必须发全量提示"
+    );
+    watch.cancel();
+}
+
+#[test]
+fn path_batch_overflow_falls_back_to_full_hint() {
+    let options = WatchOptions {
+        recursive: true,
+        debounce: Duration::from_millis(40),
+        max_debounce: Duration::from_millis(80),
+        healthy_interval: Duration::from_secs(5),
+        degraded_interval: Duration::from_millis(20),
+        retry_interval: Duration::from_millis(30),
+    };
+    let (backend, sink, _attempts) = FakeBackend::new(0);
+    let records: Arc<Mutex<Vec<WatchHint>>> = Arc::new(Mutex::new(Vec::new()));
+    let root = PathBuf::from("/tmp/solomni-overflow-watch");
+    let watch = spawn_watch(root.clone(), options, recording_hint(&records), backend);
+    assert!(
+        wait_hint(&records, |h| h.full) && wait_until(Duration::from_secs(2), || sink_ready(&sink)),
+        "订阅建立后全量提示"
+    );
+    records.lock().expect("锁").clear();
+    for i in 0..300 {
+        send(
+            &sink,
+            Signal::Event(
+                Event::new(notify::EventKind::Modify(notify::event::ModifyKind::Data(
+                    notify::event::DataChange::Any,
+                )))
+                .add_path(root.join(format!("session-{i}")).join("meta.yaml")),
+            ),
+        );
+    }
+    assert!(
+        wait_hint(&records, |h| h.full && h.paths.is_empty()),
+        "待合并路径超过上限必须清空路径并升级为全量提示"
     );
     watch.cancel();
 }

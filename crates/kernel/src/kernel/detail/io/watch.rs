@@ -47,10 +47,14 @@ impl Default for WatchOptions {
 /// 目的：一次防抖合并后的变更提示；只表示“可能变了”，不是内容事实。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WatchHint {
-    /// 目的：消费方必须全量对账（周期、后端错误、溢出/rescan、无路径、结构/目录变化等）；为真时 paths 可忽略。
+    /// 目的：消费方必须全量对账（周期、后端错误、溢出/rescan、无路径事件、路径批次超限等）；为真时 paths 可忽略。
     pub full: bool,
+    /// 目的：本批次包含结构事件（Create / Remove / Rename / 未知 Any·Other）；此时 paths 仍保留，消费方自行判定结构变化是否可局部化（目录/未知路径仍须全量兜底）。
+    pub structural: bool,
     /// 目的：本次窗口内通过过滤并去重排序的原生事件路径，可用于局部刷新；路径缺失或无法识别时消费方仍须全量对账。
     pub paths: Vec<PathBuf>,
+    /// 目的：paths 中由结构事件产生的子集；消费方据此区分目录结构变化与普通元数据/文件变化。
+    pub structural_paths: Vec<PathBuf>,
 }
 
 impl WatchHint {
@@ -58,17 +62,43 @@ impl WatchHint {
     pub fn full() -> WatchHint {
         WatchHint {
             full: true,
+            structural: false,
             paths: Vec::new(),
+            structural_paths: Vec::new(),
         }
     }
     /// 目的：构造局部路径提示；paths 为空时升级为全量信号，避免产生无信息的提示。
-    pub fn paths(mut paths: Vec<PathBuf>) -> WatchHint {
+    pub fn paths(paths: Vec<PathBuf>) -> WatchHint {
+        WatchHint::changes(paths, false)
+    }
+    /// 目的：构造路径提示并标记本批次是否含结构事件；paths 为空时升级为全量信号。
+    pub fn changes(paths: Vec<PathBuf>, structural: bool) -> WatchHint {
+        let structural_paths = if structural {
+            paths.clone()
+        } else {
+            Vec::new()
+        };
+        WatchHint::changes_with_paths(paths, structural_paths)
+    }
+    /// 目的：构造带逐路径结构子集的提示；structural_paths 是 paths 的子集且保持排序去重。
+    pub fn changes_with_paths(
+        mut paths: Vec<PathBuf>,
+        mut structural_paths: Vec<PathBuf>,
+    ) -> WatchHint {
         paths.sort();
         paths.dedup();
+        structural_paths.sort();
+        structural_paths.dedup();
+        structural_paths.retain(|p| paths.binary_search(p).is_ok());
         if paths.is_empty() {
             WatchHint::full()
         } else {
-            WatchHint { full: false, paths }
+            WatchHint {
+                full: false,
+                structural: !structural_paths.is_empty(),
+                paths,
+                structural_paths,
+            }
         }
     }
 }
@@ -132,7 +162,8 @@ pub struct Watch {
 
 impl Watch {
     /// 目的：对 `root` 启动路径感知变更提示；提示（含路径）只表示“可能变了”，不是事实。
-    /// 参数：`on_hint` 收到 `WatchHint`：周期 / 错误 / 溢出 / 无路径 / 结构变化为 `full: true`，其余为防抖合并去重后的候选路径；
+    /// 参数：`on_hint` 收到 `WatchHint`：周期 / 错误 / 溢出 / 无路径 / 路径批次超限为 `full: true`；
+    ///   其余为防抖合并去重后的候选路径，结构事件另带 `structural: true` 且仍保留路径；
     ///   回调只从监听线程调用，必须快速返回且不得阻塞或反向丢弃本句柄。
     /// 约束：即使原生订阅不可用，也会按 `degraded_interval` 持续发提示；`cancel` 或 Drop 会等待监听线程退出。
     pub fn start<F>(root: PathBuf, options: WatchOptions, on_hint: F) -> Watch
@@ -143,8 +174,8 @@ impl Watch {
     }
 
     /// 目的：只对 `filter` 认可的路径事件发提示（目录 / 文件精确过滤，避免工作树内普通文件变更触发全量对账）。
-    /// 参数：`filter` 接收事件路径；全部路径被拒的事件不入防抖；无路径事件、周期、rescan/后端错误与通过过滤的结构变化发 `full: true`；
-    ///   通过过滤的普通修改路径合并去重后作为局部候选；提示仍不是事实，消费方无法明确局部化时必须全量兜底。
+    /// 参数：`filter` 接收事件路径；全部路径被拒的事件不入防抖；无路径事件、周期、rescan/后端错误与路径批次超限发 `full: true`；
+    ///   通过过滤的结构/普通修改路径合并去重后作为候选并带 `structural` 标志；提示仍不是事实，消费方无法明确局部化时必须全量兜底。
     pub fn start_filtered<F, P>(
         root: PathBuf,
         options: WatchOptions,
@@ -202,6 +233,8 @@ fn spawn_watch<B: Backend>(
     spawn_watch_filtered(root, options, None, on_hint, backend)
 }
 
+const MAX_PENDING_PATHS: usize = 256;
+
 fn is_structural(kind: &notify::EventKind) -> bool {
     matches!(
         kind,
@@ -245,6 +278,7 @@ fn spawn_watch_filtered<B: Backend>(
             let mut first_event_at: Option<Instant> = None;
             let mut pending_full = false;
             let mut pending_paths: BTreeSet<PathBuf> = BTreeSet::new();
+            let mut pending_structural_paths: BTreeSet<PathBuf> = BTreeSet::new();
             loop {
                 if thread_stop.load(Ordering::Acquire) {
                     break;
@@ -258,6 +292,7 @@ fn spawn_watch_filtered<B: Backend>(
                             thread_degraded.store(false, Ordering::Release);
                             pending_full = false;
                             pending_paths.clear();
+                            pending_structural_paths.clear();
                             debounce_deadline = None;
                             first_event_at = None;
                             on_hint(&WatchHint::full());
@@ -279,12 +314,15 @@ fn spawn_watch_filtered<B: Backend>(
                     first_event_at = None;
                     let full = pending_full || pending_paths.is_empty();
                     let batch: Vec<PathBuf> = pending_paths.iter().cloned().collect();
+                    let structural_batch: Vec<PathBuf> =
+                        pending_structural_paths.iter().cloned().collect();
                     pending_full = false;
                     pending_paths.clear();
+                    pending_structural_paths.clear();
                     if full {
                         on_hint(&WatchHint::full());
                     } else {
-                        on_hint(&WatchHint::paths(batch));
+                        on_hint(&WatchHint::changes_with_paths(batch, structural_batch));
                     }
                     let interval = if degraded_now {
                         degraded_interval
@@ -296,6 +334,7 @@ fn spawn_watch_filtered<B: Backend>(
                 if now >= next_periodic {
                     pending_full = false;
                     pending_paths.clear();
+                    pending_structural_paths.clear();
                     debounce_deadline = None;
                     first_event_at = None;
                     on_hint(&WatchHint::full());
@@ -323,6 +362,7 @@ fn spawn_watch_filtered<B: Backend>(
                             first_event_at = None;
                             pending_full = false;
                             pending_paths.clear();
+                            pending_structural_paths.clear();
                             watcher = None;
                             degraded_now = true;
                             thread_degraded.store(true, Ordering::Release);
@@ -342,11 +382,23 @@ fn spawn_watch_filtered<B: Backend>(
                         if !event.paths.is_empty() && accepted.is_empty() {
                             continue;
                         }
-                        if event.paths.is_empty() || is_structural(&event.kind) {
+                        if event.paths.is_empty() {
                             pending_full = true;
                             pending_paths.clear();
+                            pending_structural_paths.clear();
                         } else if !pending_full {
-                            pending_paths.extend(accepted);
+                            let structural_kind = is_structural(&event.kind);
+                            for path in accepted {
+                                if structural_kind {
+                                    pending_structural_paths.insert(path.clone());
+                                }
+                                pending_paths.insert(path);
+                            }
+                            if pending_paths.len() > MAX_PENDING_PATHS {
+                                pending_paths.clear();
+                                pending_structural_paths.clear();
+                                pending_full = true;
+                            }
                         }
                         let t = Instant::now();
                         let start = *first_event_at.get_or_insert(t);
@@ -358,6 +410,7 @@ fn spawn_watch_filtered<B: Backend>(
                         first_event_at = None;
                         pending_full = false;
                         pending_paths.clear();
+                        pending_structural_paths.clear();
                         watcher = None;
                         degraded_now = true;
                         thread_degraded.store(true, Ordering::Release);

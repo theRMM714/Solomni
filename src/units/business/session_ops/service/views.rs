@@ -204,6 +204,14 @@ impl SessionOpsService {
         };
         // 思考视图按**工作根**算一次、整棵子树复用（同一条工作里所有会话共享一个档位）。
         let mut thinking_cache: BTreeMap<String, ThinkingView> = BTreeMap::new();
+        // 执行环境就绪与能力按 (策略, 目标) / 策略在请求内缓存，避免同一 VM guest 每会话重复探测与读设置。
+        let mut readiness_cache: Vec<(
+            String,
+            crate::units::pure::exec_model::api::TargetSpec,
+            bool,
+            Vec<String>,
+        )> = Vec::new();
+        let mut sandbox_caps_cache: BTreeMap<String, Vec<String>> = BTreeMap::new();
         listed
             .into_iter()
             .map(|(sid, done)| {
@@ -220,18 +228,40 @@ impl SessionOpsService {
                     .map(|h| h.sandbox.clone())
                     .unwrap_or_else(crate::units::business::sandbox::api::SandboxDecl::host);
                 let facts = entry.map(|h| h.facts.clone()).unwrap_or_default();
-                let readiness = self.policies.readiness(&sandbox, &sandbox.target(&facts));
-                let sandbox_capabilities: Vec<String> = self
-                    .policies
-                    .of(&sandbox.policy)
-                    .map(|p| {
-                        p.decl()
-                            .capabilities
-                            .iter()
-                            .map(|c| c.id().to_string())
-                            .collect()
+                let target = sandbox.target(&facts);
+                let (sandbox_ready, sandbox_missing) = if let Some((_, _, ready, missing)) =
+                    readiness_cache.iter().find(|(policy, cached, _, _)| {
+                        *policy == sandbox.policy && *cached == target
+                    }) {
+                    (*ready, missing.clone())
+                } else {
+                    let readiness = self.policies.readiness(&sandbox, &target);
+                    let ready = readiness.ready();
+                    let missing: Vec<String> =
+                        readiness.missing().iter().map(|s| s.to_string()).collect();
+                    readiness_cache.push((
+                        sandbox.policy.clone(),
+                        target.clone(),
+                        ready,
+                        missing.clone(),
+                    ));
+                    (ready, missing)
+                };
+                let sandbox_capabilities: Vec<String> = sandbox_caps_cache
+                    .entry(sandbox.policy.clone())
+                    .or_insert_with(|| {
+                        self.policies
+                            .of(&sandbox.policy)
+                            .map(|p| {
+                                p.decl()
+                                    .capabilities
+                                    .iter()
+                                    .map(|c| c.id().to_string())
+                                    .collect()
+                            })
+                            .unwrap_or_default()
                     })
-                    .unwrap_or_default();
+                    .clone();
                 let can_update_task = false;
                 // 待裁决：**判据只有队本身**（核心各关卡与工具级确认排在同一条队上）——
                 // 正在生成的会话（对象在工作线程手里）照样取得到；推的卡片事件与它是同一份。
@@ -324,8 +354,8 @@ impl SessionOpsService {
                     agent,
                     done,
                     sandbox: sandbox.policy.clone(),
-                    sandbox_ready: readiness.ready(),
-                    sandbox_missing: readiness.missing().iter().map(|s| s.to_string()).collect(),
+                    sandbox_ready,
+                    sandbox_missing,
                     sandbox_capabilities,
                     permission_profile,
                     permission_label,
