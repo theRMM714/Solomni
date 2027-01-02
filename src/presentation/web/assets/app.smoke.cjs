@@ -1832,8 +1832,16 @@ setTimeout(async () => {
         if (!d) return { ok: false, status: 404, json: async () => ({ error: '无此连接' }) };
         return { ok: true, json: async () => ({ connection: d }) };
       }
+      if (u.indexOf('/api/residents/') === 0) {
+        return { ok: true, json: async () => ({ service: { state: '运行中', approval: '待确认', approval_code: 'pending', changes: [], approved: [], discovered: [], declared: [], rejected: [] } }) };
+      }
       if (u.indexOf('/api/commands/upsert_mcp_connection') === 0 || u.indexOf('/api/commands/control_mcp_connection') === 0) {
         posted.push({ url: u, body: JSON.parse((init && init.body) || '{}') });
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      if (u.indexOf('/api/commands/control_resident') === 0) {
+        posted.push({ url: u, body: JSON.parse((init && init.body) || '{}') });
+        vm.runInNewContext('state.residentsVersion = (state.residentsVersion || 0) + 1;', sandbox);
         return { ok: true, json: async () => ({ ok: true }) };
       }
       return originalFetch(url, init);
@@ -1999,9 +2007,60 @@ setTimeout(async () => {
         const pickerText = text(picker);
         const pickerOk = pickerText.indexOf('待确认') >= 0 && pickerText.indexOf('模型看不到') >= 0 && pickerText.indexOf('确认 pending-one') >= 0;
         ui.closeModal();
-        return { inlineOk: inlineOk, autoOk: autoOk, disabledOk: disabledOk, failOk: failOk, editOk: editOk, formOk: formOk, cardOk: cardOk, pickerOk: pickerOk };
+
+        // 模块操作定义弹层：确认 / 保留经弹层 ctx.mutate 带打开时 residents 基线，不裸 POST。
+        state.residentsVersion = 21; state.residentsError = null;
+        posted.length = 0; msgs.length = 0;
+        const mctx = { body: document.createElement('div'), setMsg: function () {}, onModulesChange: function () { return function () {}; }, residentsBase: { version: 21, error: null }, syncResidentsBaseline: function () { return this.residentsBase; }, mutate: async function () { throw new Error('module page ctx must not be used'); } };
+        renderModulesPanel(mctx,
+          [{ id: 'demo', version: '1', brief: '模块', enabled: true, permissions: null, services: [{ name: 'svc', enabled: true }] }],
+          [{ module: 'demo', name: 'svc', adapter: 'fake', state: '运行中', approval: '待确认', approval_code: 'pending' }],
+          async function () {}, [], null, 1);
+        const defBtn = byText(mctx.body, '操作定义');
+        if (defBtn) defBtn.onclick();
+        await wait(40);
+        const modModal = document.querySelector('#modal-root');
+        const approveDef = byText(modModal, '确认新定义');
+        if (approveDef) await approveDef.onclick();
+        await wait(30);
+        const keepDef = byText(modModal, '保留旧清单');
+        if (keepDef) await keepDef.onclick();
+        await wait(30);
+        const residentPosts = posted.filter(function (p) { return p.url.indexOf('/api/commands/control_resident') >= 0; });
+        const moduleDetailOk = residentPosts.length >= 2 &&
+          residentPosts[0].body.action === 'approve' && residentPosts[0].body.expected_version === 21 &&
+          residentPosts[1].body.action === 'keep_old' && residentPosts[1].body.expected_version === 22;
+        ui.closeModal();
+
+        // 连续两次 MCP 动作成功：每次成功后同步 residentsBase，第二次必须带新版本。
+        state.mcp_connections = [readyConn]; state.residentsVersion = 31; state.residentsError = null;
+        const seqCalls = [];
+        const ctxSeq = {
+          body: document.createElement('div'),
+          setMsg: function (t, err) { msgs.push({ t: t, err: !!err }); },
+          onRegistryChange: function () { return function () {}; },
+          onModulesChange: function () { return function () {}; },
+          registerConflictReload: function () {},
+          residentsBase: { version: 31, error: null },
+          syncResidentsBaseline: function () { this.residentsBase = { version: state.residentsVersion, error: state.residentsError }; return this.residentsBase; },
+          mutate: async function (action, body) {
+            seqCalls.push({ action: action, base: this.residentsBase && this.residentsBase.version, body: body });
+            state.residentsVersion = (state.residentsVersion || 0) + 1;
+            return { ok: true };
+          },
+        };
+        mcpPage(ctxSeq);
+        const toggleSeq = byText(ctxSeq.body, '禁用');
+        if (toggleSeq) await toggleSeq.onclick();
+        const stopSeq = byText(ctxSeq.body, '停止');
+        if (stopSeq) await stopSeq.onclick();
+        const consecutiveOk = seqCalls.length === 2 &&
+          seqCalls[0].action === 'control_mcp_connection' && seqCalls[1].action === 'control_mcp_connection' &&
+          seqCalls[0].base === 31 && seqCalls[1].base === 32;
+        ui.closeModal();
+        return { inlineOk: inlineOk, autoOk: autoOk, disabledOk: disabledOk, failOk: failOk, editOk: editOk, formOk: formOk, cardOk: cardOk, pickerOk: pickerOk, moduleDetailOk: moduleDetailOk, consecutiveOk: consecutiveOk };
       })()`, sandbox);
-      mcpUxRules = !!(r.inlineOk && r.autoOk && r.disabledOk && r.failOk && r.editOk && r.formOk && r.cardOk && r.pickerOk);
+      mcpUxRules = !!(r.inlineOk && r.autoOk && r.disabledOk && r.failOk && r.editOk && r.formOk && r.cardOk && r.pickerOk && r.moduleDetailOk && r.consecutiveOk);
       if (!mcpUxRules) loadErrors.push('MCP 连接 UX 检查：' + JSON.stringify(r));
     } catch (e) { loadErrors.push('MCP 连接 UX 检查失败：' + e.message); }
     finally {

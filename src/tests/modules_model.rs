@@ -332,12 +332,12 @@ fn external_config_changes_advance_snapshot_and_stale_config_write_is_rejected()
         .expect("模块私有区");
     std::fs::create_dir_all(&private).expect("建私有区");
     let config_path = private.join("config.json");
+    let before = fx.service.version();
     std::fs::write(
         &config_path,
         r#"{"version":1,"values":{"provider":"brave"}}"#,
     )
     .expect("外部写配置");
-    let before = fx.service.version();
     assert!(
         wait_until(|| fx.service.version() > before
             && fx
@@ -384,6 +384,57 @@ fn external_config_changes_advance_snapshot_and_stale_config_write_is_rejected()
         .save_config(latest, "ext", &patch)
         .expect("刷新后重试成功");
     let _ = std::fs::remove_dir_all(&fx.root);
+}
+
+/// 目的：读构建阻塞期间写线程发布新快照；旧构建回来后必须丢弃重试，版本与内容不能回退。
+#[test]
+fn concurrent_read_build_is_discarded_when_write_publishes_newer_snapshot() {
+    let (fx, trust) = crate::tests::doubles::read_models::modules_race_service("read-build");
+    let yaml = [
+        "id: ext",
+        "version: 0.1.0",
+        "brief: 外部模块",
+        "system: 用法：ext",
+    ]
+    .join("\n");
+    put_module(&fx.modules_dir, "ext", &yaml);
+    assert!(wait_until(|| fx
+        .service
+        .state_view()
+        .roster
+        .pending
+        .iter()
+        .any(|m| m.manifest.id == "ext")));
+    let base = fx.service.version();
+    std::thread::sleep(Duration::from_millis(90));
+    trust.arm();
+    let svc = std::sync::Arc::clone(&fx.service);
+    let reader = std::thread::spawn(move || svc.state_view());
+    trust.wait_entered();
+    fx.service.trust_module(base, "ext").expect("写信任发布");
+    let written = fx.service.version();
+    assert!(written > base);
+    trust.release();
+    let read = reader.join().expect("线程");
+    assert_eq!(read.version, written, "旧读构建不得覆盖并发写发布的版本");
+    assert!(
+        read.roster.modules.iter().any(|m| m.manifest.id == "ext"),
+        "读取结果必须包含并发写发布后的已信任模块"
+    );
+    assert!(
+        !read.roster.pending.iter().any(|m| m.manifest.id == "ext"),
+        "旧构建不得把模块写回待信任"
+    );
+    let final_view = fx.service.state_view();
+    assert_eq!(final_view.version, written);
+    assert!(
+        final_view
+            .roster
+            .modules
+            .iter()
+            .any(|m| m.manifest.id == "ext"),
+        "最终读取保持写发布内容"
+    );
 }
 
 /// 目的：外部把 config.json 写坏时稳定窗口后进入 modules_error 并升版本；写拒绝，修复自动清错。

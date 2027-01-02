@@ -334,31 +334,7 @@ impl Handle {
                 self.modules.trust_module(expected, &s("module"))?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
-            "untrust_module" => {
-                let id = s("module");
-                let expected = args
-                    .get("expected_version")
-                    .and_then(|v| v.as_u64())
-                    .ok_or_else(|| {
-                        "缺少 expected_version：请先读取模块当前版本后重试".to_string()
-                    })?;
-                // 先收集它的常驻服务：撤销之后清单里就看不到这个模块了。
-                let roster = self.modules.roster();
-                let services: Vec<String> = roster
-                    .modules
-                    .iter()
-                    .find(|m| m.manifest.id == id)
-                    .map(|m| m.manifest.services.keys().cloned().collect())
-                    .unwrap_or_default();
-                self.modules.untrust_module(expected, &id)?;
-                for name in services {
-                    let _ = self.residents.stop(&id, &name);
-                }
-                // 撤销模块信任后它的常驻服务批准记录一起清掉：重新信任时要重新确认操作定义。
-                let residents_version = self.residents.residents_version();
-                self.residents.forget_module(residents_version, &id)?;
-                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
-            }
+            "untrust_module" => self.untrust_module_action(args),
             "control_resident" => self.control_resident_action(args),
             "upsert_mcp_connection" => self.upsert_mcp_connection_action(args),
             "remove_mcp_connection" => self.remove_mcp_connection_action(args),

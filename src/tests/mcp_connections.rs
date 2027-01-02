@@ -12,7 +12,7 @@ use crate::units::business::residents::api::{
 };
 use crate::units::business::residents::ports::{
     ConnectionAdapter, ConnectionLaunchSpec, ConnectionRefs, ConnectionStore, OperationsRefresh,
-    ServiceInstance,
+    ServiceInstance, ServiceTrustStore,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -1087,6 +1087,20 @@ pub(crate) fn external_definition_change_does_not_restart_running_connection_unt
     );
     assert!(detail.definition_changed, "视图标记待应用");
     assert!(detail.reason.contains("定义已变更"), "{}", detail.reason);
+    let version_before_confirm = residents.residents_version();
+    let err = residents
+        .connection_approve_operations(version_before_confirm, "remote")
+        .expect_err("旧运行实例不得确认新定义");
+    assert!(err.contains("定义已变更"), "{}", err);
+    let err = residents
+        .connection_keep_old_operations(version_before_confirm, "remote")
+        .expect_err("旧运行实例不得把旧清单保留写入新定义");
+    assert!(err.contains("定义已变更"), "{}", err);
+    assert_eq!(
+        residents.residents_version(),
+        version_before_confirm,
+        "定义已变更的拒绝不得推进基线版本"
+    );
     assert_eq!(
         conn.calls().iter().filter(|c| *c == "stop").count(),
         stops_before,
@@ -1109,4 +1123,113 @@ pub(crate) fn external_definition_change_does_not_restart_running_connection_unt
         .connection_call("remote", "echo", &serde_json::json!({}), None)
         .expect("显式重启后按新定义调用");
     assert!(receipt.ok);
+}
+
+#[test]
+pub(crate) fn residents_state_view_reflects_runtime_and_vault_changes_without_definition_version_change()
+ {
+    let (residents, _conn, secrets, _home) =
+        yaml_residents_harness("mcp-conn-view-runtime", vec![echo_op("回显")]);
+    let version = residents.residents_version();
+    let before = residents.residents_state().expect("定义状态视图");
+    assert_eq!(before.version, version);
+    assert!(before.error.is_none());
+    assert_eq!(before.connections.len(), 1);
+    assert_eq!(before.connections[0].state, ServiceState::Stopped);
+    assert!(before.connections[0].key_configured);
+
+    residents
+        .connection_start("remote", "L1")
+        .expect("启动连接");
+    let started = residents.residents_state().expect("启动后的视图");
+    assert_eq!(started.version, version, "运行态变化不推进定义版本");
+    assert_eq!(started.connections[0].state, ServiceState::Ready);
+
+    residents.connection_stop("remote").expect("停止连接");
+    let stopped = residents.residents_state().expect("停止后的视图");
+    assert_eq!(stopped.version, version, "停止不推进定义版本");
+    assert_eq!(stopped.connections[0].state, ServiceState::Stopped);
+
+    // vault 配置变化：清连接密钥不推进定义版本，但连接视图必须反映 key_configured=false。
+    secrets.clear_connection_key("remote").expect("清连接 key");
+    let cleared = residents.residents_state().expect("清 key 后的视图");
+    assert_eq!(cleared.version, version, "vault 配置变化不推进定义版本");
+    assert!(!cleared.connections[0].key_configured);
+}
+
+/// 目的：常驻定义读构建阻塞期间写发布推进 generation；旧构建返回必须丢弃，版本不回退。
+#[test]
+fn concurrent_residents_read_build_is_discarded_by_newer_publish() {
+    let modules = test_modules(Arc::new(VecSource(vec![])));
+    let secrets = crate::entry::assembly::secrets_with(
+        Arc::clone(&modules),
+        Arc::new(InMemorySecretStore::new()),
+    )
+    .expect("装密钥面");
+    let trust = Arc::new(gated_service_trust());
+    let service = crate::entry::assembly::residents(
+        vec![],
+        modules,
+        secrets,
+        Arc::new(RecordingFence::new()),
+        Arc::clone(&trust) as Arc<dyn ServiceTrustStore + Send + Sync>,
+    )
+    .expect("装常驻面");
+    let service = with_fast_residents_timing(service).expect("缩短对账节拍");
+    let concrete = Arc::new(service);
+    let base = concrete.residents_version();
+    std::thread::sleep(Duration::from_millis(120));
+    trust.arm();
+    let reader_service = Arc::clone(&concrete);
+    let reader = std::thread::spawn(move || reader_service.residents_state());
+    trust.wait_entered();
+    let published = concrete.race_publish_snapshot();
+    let written = published.version;
+    assert!(written > base);
+    trust.release();
+    let read = reader.join().expect("线程").expect("读视图");
+    assert_eq!(read.version, written, "旧读构建不得覆盖并发写发布的版本");
+    assert_eq!(concrete.residents_version(), written);
+    let final_view = concrete.residents_state().expect("最终读视图");
+    assert_eq!(final_view.version, written);
+}
+
+/// 目的：撤销模块信任前的常驻权威预检在外部合法变化时先刷新版本并允许随后清理，非法文件则在进入模块撤销前拒绝。
+#[test]
+fn resident_cleanup_preflight_refreshes_external_trust_and_refuses_invalid() {
+    let (residents, _conn, _secrets, home) =
+        yaml_residents_harness("mcp-conn-cleanup-preflight", vec![echo_op("旧")]);
+    let base = residents.residents_version();
+    let trust_store = yaml_service_trust_store(Arc::clone(&home));
+    let trust = service_trust_approving("demo", "echo", &echo_op("外部"));
+    trust_store.save(&trust).expect("外部写信任文件");
+    let refreshed = residents
+        .prepare_module_cleanup()
+        .expect("权威预检刷新合法外部变化");
+    assert!(refreshed > base, "外部信任变化先推进常驻版本");
+    assert_eq!(residents.residents_version(), refreshed);
+    assert!(
+        trust_store
+            .load()
+            .expect("读回")
+            .approval("demo", "echo")
+            .is_some()
+    );
+    residents
+        .forget_module(refreshed, "demo")
+        .expect("刷新后的版本可清理信任");
+    assert!(
+        trust_store
+            .load()
+            .expect("读回")
+            .approval("demo", "echo")
+            .is_none()
+    );
+    assert!(residents.residents_version() > refreshed);
+    home.write(Doc::ServicesTrust, "services: [oops")
+        .expect("写坏信任文件");
+    let err = residents
+        .prepare_module_cleanup()
+        .expect_err("非法常驻文件必须阻止后续模块撤销");
+    assert!(err.contains("services-trust.yaml"), "{}", err);
 }

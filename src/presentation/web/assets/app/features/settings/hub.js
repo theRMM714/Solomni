@@ -247,6 +247,7 @@ function mcpPage(c) {
     }));
   }
   function renderList() {
+    if (c.syncResidentsBaseline) c.syncResidentsBaseline();
     listWrap.innerHTML = '';
     renderVaultNotice();
     const list = state.mcp_connections || [];
@@ -288,6 +289,7 @@ function mcpPage(c) {
       toggle.onclick = async () => {
         try {
           await c.mutate('control_mcp_connection', { id: item.id, action: item.enabled ? 'disable' : 'enable' });
+          if (c.syncResidentsBaseline) c.syncResidentsBaseline();
         } catch (e) { c.setMsg(e.message, true); }
       };
       acts.appendChild(toggle);
@@ -296,6 +298,7 @@ function mcpPage(c) {
       runBtn.onclick = async () => {
         try {
           await c.mutate('control_mcp_connection', { id: item.id, action: running ? 'stop' : 'start' });
+          if (c.syncResidentsBaseline) c.syncResidentsBaseline();
         } catch (e) { c.setMsg(e.message, true); }
       };
       acts.appendChild(runBtn);
@@ -309,8 +312,11 @@ function mcpPage(c) {
       del.onclick = async () => {
         const ok = await ui.confirmBox('删除 MCP 连接 ' + item.id, '删除会停掉实例、清掉操作信任记录与加密 vault 里的密钥；仍被 agent 引用时会被拒绝。继续？', '删除');
         if (!ok) return;
-        try { await c.mutate('remove_mcp_connection', { id: item.id }); c.setMsg('已删除 ' + item.id); }
-        catch (e) { c.setMsg(e.message, true); }
+        try {
+          await c.mutate('remove_mcp_connection', { id: item.id });
+          if (c.syncResidentsBaseline) c.syncResidentsBaseline();
+          c.setMsg('已删除 ' + item.id);
+        } catch (e) { c.setMsg(e.message, true); }
       };
       acts.appendChild(del);
       row.appendChild(main); row.appendChild(acts);
@@ -325,7 +331,7 @@ function mcpPage(c) {
     const text = state.vaultError || '密钥库已锁定：涉密写入已停用，请显式解锁或重新读取后再继续。';
     box.appendChild(ui.callout({ tone: 'warn', title: state.vault === 'stale' ? '密钥库已失效' : '密钥库不可用', text }));
     const reload = btn('重新读取密钥库', 'btn');
-    reload.onclick = async () => { try { await c.mutate('reload_secrets', {}); c.setMsg('已重新读取密钥库'); renderList(); } catch (e) { c.setMsg(e.message, true); } };
+    reload.onclick = async () => { try { await c.mutate('reload_secrets', {}); if (c.syncResidentsBaseline) c.syncResidentsBaseline(); c.setMsg('已重新读取密钥库'); renderList(); } catch (e) { c.setMsg(e.message, true); } };
     box.appendChild(reload);
     bannerWrap.appendChild(box);
   }
@@ -357,6 +363,7 @@ async function afterMcpSaved(id, enabled, editing, c) {
   if (c.setMsg) c.setMsg(fillCopy(mcpCopy.autoStarting, { id }));
   try {
     await c.mutate('control_mcp_connection', { id, action: 'start' });
+    if (c.syncResidentsBaseline) c.syncResidentsBaseline();
   } catch (e) {
     if (c.setMsg) c.setMsg(fillCopy(mcpCopy.autoStartFailed, { id, why: e.message }), true);
     return;
@@ -439,6 +446,7 @@ function openMcpEditor(existing, c) {
       try {
         await m.mutate('upsert_mcp_connection', payload);
       } catch (e) { m.setMsg(e.message, true); return; }
+      if (c && c.syncResidentsBaseline) c.syncResidentsBaseline();
       m.close();
       await afterMcpSaved(id, enabledNow, editing, c);
     };
@@ -505,6 +513,7 @@ async function openMcpDetail(id, c, opts) {
     approve.onclick = async () => {
       try {
         await m.mutate('control_mcp_connection', { id, action: 'approve' });
+        if (c && c.syncResidentsBaseline) c.syncResidentsBaseline();
         const msg = mcpConfirmSuccessMessage(id);
         if (c && typeof c.setMsg === 'function') c.setMsg(msg); else m.setMsg(msg);
         if (typeof o.onChanged === 'function') o.onChanged();
@@ -518,6 +527,7 @@ async function openMcpDetail(id, c, opts) {
       keep.onclick = async () => {
         try {
           await m.mutate('control_mcp_connection', { id, action: 'keep_old' });
+          if (c && c.syncResidentsBaseline) c.syncResidentsBaseline();
           const msg = mcpKeepOldMessage(id);
           if (c && typeof c.setMsg === 'function') c.setMsg(msg); else m.setMsg(msg);
           if (typeof o.onChanged === 'function') o.onChanged();

@@ -342,6 +342,33 @@ if (!loadErrors.length) {
     const logs = nodes.filter((n) => n.className === "cfg-log");
     return nums.length >= 6 && !!title && !!admit && logs.length >= 1;
   });
+
+  // ⑥之三 准入诊断不再冻结：admission 更新后重绘已打开资源页。
+  check("设置中心：资源页准入诊断随 admission 重绘", () => {
+    const a1 = {
+      outbound: { resource: "outbound", active: 1, queued: 0, peak: 1, refused: 0 },
+      processes: { resource: "processes", active: 2, queued: 0, peak: 2, refused: 0 },
+      loopback: { resource: "loopback", active: 0, queued: 0, peak: 0, refused: 0 },
+      recent: [],
+    };
+    const a2 = {
+      outbound: { resource: "outbound", active: 7, queued: 3, peak: 9, refused: 2 },
+      processes: { resource: "processes", active: 1, queued: 0, peak: 1, refused: 0 },
+      loopback: { resource: "loopback", active: 0, queued: 0, peak: 0, refused: 0 },
+      recent: [{ resource: "outbound", owner: "w", reason: "queue-full" }],
+    };
+    sandbox.state.admission = a1;
+    vm.runInNewContext("openSettingsHub('generate')", sandbox);
+    const page = openPage("resources");
+    let text = walk(page, []).map((n) => String(n.textContent || "")).join(" ");
+    if (text.indexOf("进行中 1") < 0) return false;
+    sandbox.state.admission = a2;
+    vm.runInNewContext("refreshAdmission()", sandbox);
+    text = walk(page, []).map((n) => String(n.textContent || "")).join(" ");
+    return text.indexOf("进行中 7") >= 0 && text.indexOf("排队 3") >= 0 &&
+      text.indexOf("峰值 9") >= 0 && text.indexOf("拒绝 2") >= 0 && text.indexOf("最近拒绝") >= 0;
+  });
+
   // ⑥之一 并发准入五项随保存提交：默认 8/2、8/4、16 原样进 payload。
   check("设置中心：资源页保存提交并发准入五项", () => {
     const original = sandbox.fetch;

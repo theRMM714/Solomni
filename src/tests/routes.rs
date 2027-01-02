@@ -38,6 +38,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod domain_state;
+mod fake_residents;
 mod fake_secrets;
 mod session_state;
 
@@ -49,7 +50,9 @@ struct FakeFaces {
     running: AtomicBool,
     /// 目的：测试外部会话目录新增：下一次快照多一条记录并推进目录版本。
     added_history: AtomicBool,
-    /// 目的：状态端点每请求应只取一次常驻定义视图 / vault 状态视图。
+    /// 目的：状态端点每请求应只取一次常驻定义视图 / vault 状态视图；运行态与连接配置可在测试中切换。
+    service_live: AtomicBool,
+    connection_key_configured: AtomicBool,
     residents_state_calls: std::sync::atomic::AtomicUsize,
     vault_state_calls: std::sync::atomic::AtomicUsize,
 }
@@ -62,6 +65,8 @@ impl FakeFaces {
             added_history: AtomicBool::new(false),
             residents_state_calls: std::sync::atomic::AtomicUsize::new(0),
             vault_state_calls: std::sync::atomic::AtomicUsize::new(0),
+            service_live: AtomicBool::new(false),
+            connection_key_configured: AtomicBool::new(true),
         }
     }
 
@@ -70,141 +75,6 @@ impl FakeFaces {
             Some(m) => Err(m.clone()),
             None => Ok(()),
         }
-    }
-}
-
-impl crate::units::business::residents::api::ResidentOps for FakeFaces {
-    fn residents_state_with_vault(
-        &self,
-        _vault: &crate::units::business::catalog::secrets::api::VaultStateView,
-    ) -> Result<crate::units::business::residents::api::ResidentsStateView, String> {
-        self.residents_state_calls.fetch_add(1, Ordering::SeqCst);
-        self.residents_state()
-    }
-
-    fn services(&self) -> Result<Vec<crate::units::business::residents::api::ServiceView>, String> {
-        self.guard()?;
-        Ok(Vec::new())
-    }
-    fn start(
-        &self,
-        _m: &str,
-        _n: &str,
-        _l: &str,
-    ) -> Result<Vec<crate::units::business::residents::api::Operation>, String> {
-        self.guard()?;
-        Ok(Vec::new())
-    }
-    fn stop(&self, _m: &str, _n: &str) -> Result<(), String> {
-        self.guard()
-    }
-    fn call(
-        &self,
-        _m: &str,
-        _n: &str,
-        _op: &str,
-        _a: &serde_json::Value,
-        _ask: Option<&dyn crate::kernel::ports::AskUser>,
-    ) -> Result<crate::units::business::residents::api::Receipt, String> {
-        self.guard()?;
-        Ok(crate::units::business::residents::api::Receipt {
-            ok: true,
-            output: String::new(),
-        })
-    }
-    fn reap(&self, _l: &str) -> Result<(), String> {
-        self.guard()
-    }
-    fn service_detail(
-        &self,
-        module: &str,
-        name: &str,
-    ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
-        self.guard()?;
-        Ok(crate::units::business::residents::api::ServiceDetail {
-            module: module.to_string(),
-            name: name.to_string(),
-            adapter: "fake".to_string(),
-            state: crate::units::business::residents::api::ServiceState::Stopped,
-            reason: String::new(),
-            approval: crate::units::business::residents::api::ApprovalState::Unconfirmed,
-            refresh_problem: None,
-            approved: Vec::new(),
-            discovered: Vec::new(),
-            declared: Vec::new(),
-            changes: Vec::new(),
-            candidate_digest: None,
-            rejected: Vec::new(),
-        })
-    }
-    fn approve_operations(
-        &self,
-        _expected: u64,
-        module: &str,
-        name: &str,
-    ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
-        self.service_detail(module, name)
-    }
-    fn connections(
-        &self,
-    ) -> Result<Vec<crate::units::business::residents::api::ConnectionView>, String> {
-        self.guard()?;
-        Ok(vec![
-            crate::units::business::residents::api::ConnectionView {
-                id: "pending-one".to_string(),
-                definition_changed: false,
-                transport: "http".to_string(),
-                target: "https://mcp.example/rpc".to_string(),
-                enabled: true,
-                key_configured: true,
-                auth: "bearer".to_string(),
-                header: String::new(),
-                timeout_secs: 60,
-                state: crate::units::business::residents::api::ServiceState::Ready,
-                reason: String::new(),
-                operations: Vec::new(),
-                approval: crate::units::business::residents::api::ApprovalState::Pending,
-                refresh_problem: None,
-            },
-        ])
-    }
-
-    fn connection_detail(
-        &self,
-        id: &str,
-    ) -> Result<crate::units::business::residents::api::ConnectionDetail, String> {
-        self.guard()?;
-        Ok(crate::units::business::residents::api::ConnectionDetail {
-            id: id.to_string(),
-            definition_changed: false,
-            transport: "http".to_string(),
-            target: "https://mcp.example/rpc".to_string(),
-            enabled: true,
-            key_configured: false,
-            auth: "none".to_string(),
-            header: String::new(),
-            timeout_secs: 60,
-            state: crate::units::business::residents::api::ServiceState::Stopped,
-            reason: String::new(),
-            approval: crate::units::business::residents::api::ApprovalState::Unconfirmed,
-            refresh_problem: None,
-            approved: Vec::new(),
-            discovered: Vec::new(),
-            changes: Vec::new(),
-            candidate_digest: None,
-            rejected: Vec::new(),
-        })
-    }
-    fn keep_old_operations(
-        &self,
-        _expected: u64,
-        module: &str,
-        name: &str,
-    ) -> Result<crate::units::business::residents::api::ServiceDetail, String> {
-        self.service_detail(module, name)
-    }
-    fn forget_module(&self, _expected: u64, _m: &str) -> Result<(), String> {
-        self.guard()
     }
 }
 

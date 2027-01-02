@@ -64,6 +64,8 @@ pub(crate) struct ModulesSnapshot {
 
 struct ModelState {
     snapshot: Option<Arc<ModulesSnapshot>>,
+    /// 目的：每次写发布 / 外部变化发布 / 错误态发布递增；读构建完成后据此丢弃被并发发布覆盖的旧结果。
+    generation: u64,
     loading: bool,
     reconciled_epoch: u64,
     last_reconcile: Instant,
@@ -142,6 +144,7 @@ impl ModulesService {
             timing,
             inner: Mutex::new(ModelState {
                 snapshot: Some(Arc::new(snapshot)),
+                generation: 0,
                 loading: false,
                 reconciled_epoch: 0,
                 last_reconcile: Instant::now(),
@@ -253,10 +256,16 @@ impl ModulesService {
             state.loading = true;
             let base = state.snapshot.clone();
             let captured_epoch = epoch;
+            let captured_generation = state.generation;
             drop(state);
             let built = self.load_and_build(base.as_deref());
             let mut st = self.lock();
             st.loading = false;
+            if st.generation != captured_generation {
+                // 构建期间写线程 / 外部变化发布已推进快照：丢弃旧构建，重试读取最新快照。
+                self.wake.notify_all();
+                continue;
+            }
             st.reconciled_epoch = captured_epoch;
             st.last_reconcile = Instant::now();
             let mut published = false;
@@ -278,6 +287,7 @@ impl ModulesService {
                         let mut next = next;
                         next.version = version;
                         st.snapshot = Some(Arc::new(next));
+                        st.generation = st.generation.wrapping_add(1);
                         published = true;
                     } else {
                         st.snapshot = Some(Arc::clone(base.as_ref().expect("已有快照")));
@@ -304,6 +314,7 @@ impl ModulesService {
                         next.version = base.version + 1;
                         next.error = Some(e);
                         st.snapshot = Some(Arc::new(next));
+                        st.generation = st.generation.wrapping_add(1);
                         published = true;
                     } else {
                         st.snapshot = Some(Arc::clone(&base));
@@ -390,6 +401,7 @@ impl ModulesService {
             let mut next = next;
             next.version = version;
             st.snapshot = Some(Arc::new(next));
+            st.generation = st.generation.wrapping_add(1);
             st.pending_invalid = None;
             st.reconciled_epoch = self.hint_epoch.load(Ordering::Acquire);
             st.last_reconcile = Instant::now();
@@ -427,6 +439,7 @@ impl ModulesService {
         );
         next.version = cur.version + 1;
         st.snapshot = Some(Arc::new(next));
+        st.generation = st.generation.wrapping_add(1);
         st.pending_invalid = None;
         st.reconciled_epoch = self.hint_epoch.load(Ordering::Acquire);
         st.last_reconcile = Instant::now();
@@ -447,6 +460,7 @@ impl ModulesService {
         );
         next.version = cur.version + 1;
         st.snapshot = Some(Arc::new(next));
+        st.generation = st.generation.wrapping_add(1);
         st.pending_invalid = None;
         st.reconciled_epoch = self.hint_epoch.load(Ordering::Acquire);
         st.last_reconcile = Instant::now();
@@ -475,6 +489,7 @@ impl ModulesService {
         );
         next.version = cur.version + 1;
         st.snapshot = Some(Arc::new(next));
+        st.generation = st.generation.wrapping_add(1);
         st.pending_invalid = None;
         st.reconciled_epoch = self.hint_epoch.load(Ordering::Acquire);
         st.last_reconcile = Instant::now();

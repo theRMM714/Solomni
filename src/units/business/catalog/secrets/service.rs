@@ -15,6 +15,10 @@ use zeroize::Zeroizing;
 struct State {
     status: SecretStatus,
     values: VaultEntries,
+    /// 目的：在途显式写 / 解锁 / 恢复口令操作的计数；期间读路径不得用磁盘摘要打断并发布失效态。
+    in_flight: usize,
+    /// 目的：只用于脱敏的已知秘密值（含失效前 / 轮换前仍可能被运行实例持有的旧值；不用于 env / 密钥返回 / 写盘）。
+    redact_values: VaultEntries,
     reason: Option<String>,
     version: u64,
     fingerprint: Option<String>,
@@ -33,18 +37,27 @@ impl SecretsService {
         modules: Arc<dyn Modules + Send + Sync>,
         store: Arc<dyn SecretStore + Send + Sync>,
     ) -> Result<SecretsService, String> {
+        let loaded = store.load();
+        // 首启 load 可能初始化 vault 并写出文件；摘要必须在 load 之后取，才能覆盖随后的外部修改 / 删除。
         let fingerprint = store.fingerprint().ok().flatten();
-        let state = match store.load() {
-            Ok(values) => State {
-                status: SecretStatus::Unlocked,
-                values,
-                reason: None,
-                version: 1,
-                fingerprint,
-            },
+        let state = match loaded {
+            Ok(values) => {
+                let redact_values = values.clone();
+                State {
+                    status: SecretStatus::Unlocked,
+                    values,
+                    in_flight: 0,
+                    redact_values,
+                    reason: None,
+                    version: 1,
+                    fingerprint,
+                }
+            }
             Err(error) => State {
                 status: SecretStatus::Locked,
                 values: VaultEntries::new(),
+                in_flight: 0,
+                redact_values: VaultEntries::new(),
                 reason: Some(Self::error_text(&error)),
                 version: 1,
                 fingerprint,
@@ -175,7 +188,7 @@ impl SecretsService {
 
     /// 目的：读路径核对磁盘摘要；外部变化立即清掉内存密钥并进入 Stale，绝不自动解密/重载。
     fn sync_external(&self, state: &mut State) {
-        if !self.store.tracks_fingerprint() {
+        if state.in_flight > 0 || !self.store.tracks_fingerprint() {
             return;
         }
         let now = match self.store.fingerprint() {
@@ -258,6 +271,19 @@ impl SecretsService {
         state.version = state.version.saturating_add(1);
     }
 
+    /// 目的：标记一次在途磁盘操作（reload 等）；读路径此时跳过外部摘要校验。
+    fn begin_io(&self) {
+        let mut state = self.state.lock().expect("锁");
+        state.in_flight = state.in_flight.saturating_add(1);
+    }
+
+    /// 目的：把已确认的值记入只用于脱敏的旧值集合（含历史 / 失效前值）。
+    fn remember_redaction(state: &mut State, values: &VaultEntries) {
+        for (key, value) in values {
+            state.redact_values.insert(key.clone(), value.clone());
+        }
+    }
+
     /// 目的：写回整表（先落盘成功再更新缓存；失败保持原状态）。
     fn persist(&self, state: &mut State, values: VaultEntries) -> Result<(), String> {
         if let Err(error) = self.store.save(&values) {
@@ -266,6 +292,7 @@ impl SecretsService {
             }
             return Err(Self::error_text(&error));
         }
+        Self::remember_redaction(state, &values);
         state.values = values;
         self.reconcile_after_success(state);
         Ok(())
@@ -363,9 +390,13 @@ impl SecretOps for SecretsService {
     }
 
     fn reload(&self) -> Result<(), String> {
-        match self.store.reload() {
+        self.begin_io();
+        let result = self.store.reload();
+        let mut state = self.state.lock().expect("锁");
+        state.in_flight = state.in_flight.saturating_sub(1);
+        match result {
             Ok(values) => {
-                let mut state = self.state.lock().expect("锁");
+                Self::remember_redaction(&mut state, &values);
                 state.values = values;
                 state.status = SecretStatus::Unlocked;
                 state.reason = None;
@@ -373,7 +404,6 @@ impl SecretOps for SecretsService {
                 Ok(())
             }
             Err(error) => {
-                let mut state = self.state.lock().expect("锁");
                 self.mark_failure(&mut state, &error);
                 Err(Self::error_text(&error))
             }
@@ -381,18 +411,33 @@ impl SecretOps for SecretsService {
     }
 
     fn unlock(&self, passphrase: &str) -> Result<(), String> {
-        match self.store.unlock(passphrase) {
+        {
+            let mut state = self.state.lock().expect("锁");
+            self.sync_external(&mut state);
+            state.in_flight = state.in_flight.saturating_add(1);
+        }
+        let result = self.store.unlock(passphrase);
+        let mut state = self.state.lock().expect("锁");
+        state.in_flight = state.in_flight.saturating_sub(1);
+        match result {
             Ok(values) => {
-                let mut state = self.state.lock().expect("锁");
                 state.status = SecretStatus::Unlocked;
+                Self::remember_redaction(&mut state, &values);
                 state.values = values;
                 state.reason = None;
                 self.reconcile_after_success(&mut state);
                 Ok(())
             }
             Err(error) => {
-                let mut state = self.state.lock().expect("锁");
-                self.mark_failure(&mut state, &error);
+                if matches!(error, VaultError::Stale | VaultError::Missing) {
+                    self.mark_failure(&mut state, &error);
+                } else {
+                    // 正常已解锁缓存不能因 AlreadyInitialized / 输错口令等失败被清空；若盘面已外部变化仍失效。
+                    self.sync_external(&mut state);
+                    if state.status != SecretStatus::Unlocked {
+                        self.mark_failure(&mut state, &error);
+                    }
+                }
                 Err(Self::error_text(&error))
             }
         }
@@ -402,18 +447,32 @@ impl SecretOps for SecretsService {
         if passphrase.trim().is_empty() {
             return Err("恢复口令不能为空".to_string());
         }
-        match self.store.init_with_passphrase(passphrase) {
+        {
+            let mut state = self.state.lock().expect("锁");
+            self.sync_external(&mut state);
+            state.in_flight = state.in_flight.saturating_add(1);
+        }
+        let result = self.store.init_with_passphrase(passphrase);
+        let mut state = self.state.lock().expect("锁");
+        state.in_flight = state.in_flight.saturating_sub(1);
+        match result {
             Ok(values) => {
-                let mut state = self.state.lock().expect("锁");
                 state.status = SecretStatus::Unlocked;
+                Self::remember_redaction(&mut state, &values);
                 state.values = values;
                 state.reason = None;
                 self.reconcile_after_success(&mut state);
                 Ok(())
             }
             Err(error) => {
-                let mut state = self.state.lock().expect("锁");
-                self.mark_failure(&mut state, &error);
+                if matches!(error, VaultError::Stale | VaultError::Missing) {
+                    self.mark_failure(&mut state, &error);
+                } else {
+                    self.sync_external(&mut state);
+                    if state.status != SecretStatus::Unlocked {
+                        self.mark_failure(&mut state, &error);
+                    }
+                }
                 Err(Self::error_text(&error))
             }
         }
@@ -432,17 +491,21 @@ impl SecretOps for SecretsService {
                     .clone()
                     .unwrap_or_else(|| Self::error_text(&VaultError::Locked)));
             }
+            state.in_flight = state.in_flight.saturating_add(1);
         }
-        match self.store.set_recovery(passphrase) {
+        let result = self.store.set_recovery(passphrase);
+        let mut state = self.state.lock().expect("锁");
+        state.in_flight = state.in_flight.saturating_sub(1);
+        match result {
             Ok(()) => {
-                let mut state = self.state.lock().expect("锁");
                 self.reconcile_after_success(&mut state);
                 Ok(())
             }
             Err(error) => {
-                let mut state = self.state.lock().expect("锁");
                 if matches!(error, VaultError::Stale | VaultError::Missing) {
                     self.mark_failure(&mut state, &error);
+                } else {
+                    self.sync_external(&mut state);
                 }
                 Err(Self::error_text(&error))
             }
@@ -459,17 +522,21 @@ impl SecretOps for SecretsService {
                     .clone()
                     .unwrap_or_else(|| Self::error_text(&VaultError::Locked)));
             }
+            state.in_flight = state.in_flight.saturating_add(1);
         }
-        match self.store.clear_recovery() {
+        let result = self.store.clear_recovery();
+        let mut state = self.state.lock().expect("锁");
+        state.in_flight = state.in_flight.saturating_sub(1);
+        match result {
             Ok(()) => {
-                let mut state = self.state.lock().expect("锁");
                 self.reconcile_after_success(&mut state);
                 Ok(())
             }
             Err(error) => {
-                let mut state = self.state.lock().expect("锁");
                 if matches!(error, VaultError::Stale | VaultError::Missing) {
                     self.mark_failure(&mut state, &error);
+                } else {
+                    self.sync_external(&mut state);
                 }
                 Err(Self::error_text(&error))
             }
@@ -617,7 +684,7 @@ impl SecretOps for SecretsService {
         let mut state = self.state.lock().expect("锁");
         self.sync_external(&mut state);
         let mut values = Vec::new();
-        if let Some(value) = state.values.get(&SecretKey {
+        if let Some(value) = state.redact_values.get(&SecretKey {
             owner: SecretOwner::Connection(connection.to_string()),
             name: "api_key".to_string(),
         }) && !value.is_empty()
@@ -634,7 +701,7 @@ impl SecretOps for SecretsService {
         let mut values = Vec::new();
         if let Some(m) = roster.modules.iter().find(|m| m.manifest.id == module) {
             for field in m.manifest.secret_fields() {
-                if let Some(value) = state.values.get(&SecretKey {
+                if let Some(value) = state.redact_values.get(&SecretKey {
                     owner: SecretOwner::Module(module.to_string()),
                     name: field.key.clone(),
                 }) && !value.is_empty()

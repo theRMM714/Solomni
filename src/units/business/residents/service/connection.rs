@@ -821,6 +821,16 @@ impl ResidentsService {
         id: &str,
     ) -> Result<ConnectionDetail, String> {
         let base = self.preflight_write(expected_version)?;
+        let cfg = base
+            .book
+            .get(id)
+            .ok_or_else(|| format!("无此 MCP 连接：{}", id))?;
+        if self.connection_definition_changed(id, cfg) {
+            return Err(format!(
+                "MCP 连接 {} 的定义已变更：请先显式重启连接后再确认",
+                id
+            ));
+        }
         let discovered = {
             let mut running = self.running_connections.lock().expect("锁");
             let Some(run) = running.get_mut(id) else {
@@ -850,6 +860,16 @@ impl ResidentsService {
         id: &str,
     ) -> Result<ConnectionDetail, String> {
         let base = self.preflight_write(expected_version)?;
+        let cfg = base
+            .book
+            .get(id)
+            .ok_or_else(|| format!("无此 MCP 连接：{}", id))?;
+        if self.connection_definition_changed(id, cfg) {
+            return Err(format!(
+                "MCP 连接 {} 的定义已变更：请先显式重启连接后再保留旧清单",
+                id
+            ));
+        }
         let digest = {
             let mut running = self.running_connections.lock().expect("锁");
             let Some(run) = running.get_mut(id) else {

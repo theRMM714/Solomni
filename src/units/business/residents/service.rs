@@ -228,6 +228,7 @@ impl ResidentsService {
             timing,
             inner: Mutex::new(ResidentsModelState {
                 snapshot: Some(Arc::new(snapshot)),
+                generation: 0,
                 loading: false,
                 reconciled_epoch: 0,
                 last_reconcile: Instant::now(),
@@ -286,6 +287,7 @@ impl ResidentsService {
             next.book = book;
             next.module_version = module_version;
             st.snapshot = Some(Arc::new(next));
+            st.generation = st.generation.wrapping_add(1);
         }
         if let Some(store) = &self.connection_store {
             let roots = store.watch_roots();
@@ -991,6 +993,7 @@ impl ResidentOps for ResidentsService {
             module: module.to_string(),
             name: name.to_string(),
             adapter: decl.adapter.clone(),
+            definition_changed: false,
             state,
             reason,
             approval: approval_state,
@@ -1061,6 +1064,10 @@ impl ResidentOps for ResidentsService {
         next.reject(module, name, &digest);
         self.commit_trust(&base, next)?;
         self.service_detail(module, name)
+    }
+
+    fn prepare_module_cleanup(&self) -> Result<u64, String> {
+        self.prepare_cleanup_version()
     }
 
     fn forget_module(&self, expected_version: u64, module: &str) -> Result<(), String> {
