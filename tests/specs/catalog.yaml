@@ -19,6 +19,9 @@ cases:
   - id: cargo/tests::modules
     tier: T1
     note: 模块登记与清单
+  - id: cargo/tests::modules_model
+    tier: T1
+    note: 模块读模型（共享快照版本 / 清单与启停信任外部修改收敛 / 非法内容稳定窗口与错误态 / 修复清除 / expected_version 冲突拒绝 / 写失败不动版本）
   - id: cargo/tests::packages
     tier: T1
     note: 运行包登记

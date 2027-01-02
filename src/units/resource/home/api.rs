@@ -13,4 +13,9 @@ pub trait Home: Send + Sync {
 
     /// 目的：整份写回一份文档：建目录 → 临时文件 → rename（读者不会读到半份）；私密文档收紧权限。
     fn write(&self, doc: Doc, text: &str) -> Result<(), String>;
+
+    /// 目的：登记处目录的宿主落点（供业务读模型挂窄过滤变更订阅；不参与文档内容语义）。
+    fn watch_root(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }

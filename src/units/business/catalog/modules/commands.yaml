@@ -65,6 +65,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取模块快照时的版本；不一致时拒绝并要求刷新重试
       module:
         type: string
         required: true
@@ -92,6 +97,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取模块快照时的版本；不一致时拒绝并要求刷新重试
       module:
         type: string
         required: true
@@ -110,6 +120,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取模块快照时的版本；不一致时拒绝并要求刷新重试
       module:
         type: string
         required: true
@@ -134,6 +149,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取模块快照时的版本；不一致时拒绝并要求刷新重试
       module:
         type: string
         required: true
@@ -154,6 +174,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取模块快照时的版本；不一致时拒绝并要求刷新重试
       module:
         type: string
         required: true

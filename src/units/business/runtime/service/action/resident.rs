@@ -34,7 +34,14 @@ impl Handle {
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "enable" => {
-                self.modules.set_service_enabled(&module, &name, true)?;
+                let expected = args
+                    .get("expected_version")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| {
+                        "缺少 expected_version：请先读取模块当前版本后重试".to_string()
+                    })?;
+                self.modules
+                    .set_service_enabled(expected, &module, &name, true)?;
                 let list = self.residents.start(&module, &name, &lease)?;
                 let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
                 Ok(CommandResult::Done(
@@ -43,7 +50,14 @@ impl Handle {
             }
             "disable" => {
                 self.residents.stop(&module, &name)?;
-                self.modules.set_service_enabled(&module, &name, false)?;
+                let expected = args
+                    .get("expected_version")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| {
+                        "缺少 expected_version：请先读取模块当前版本后重试".to_string()
+                    })?;
+                self.modules
+                    .set_service_enabled(expected, &module, &name, false)?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "approve" => {

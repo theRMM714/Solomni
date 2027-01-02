@@ -15,7 +15,7 @@ pub fn is_bundled(id: &str) -> bool {
 }
 
 /// 目的：用户已确认信任的第三方模块及其版本。
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ModuleTrust {
     /// 目的：模块 id → 用户确认过的版本；只认精确相等。
     #[serde(default)]

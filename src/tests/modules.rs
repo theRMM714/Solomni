@@ -156,24 +156,32 @@ pub(crate) fn effective_enablement_is_override_then_author_default() {
     );
     assert!(modules.module_enabled("a"), "作者默认启用");
     assert!(modules.service_enabled("a", "s"), "服务作者默认启用");
-    modules.set_module_enabled("a", false).expect("停用模块");
+    modules
+        .set_module_enabled(modules.version(), "a", false)
+        .expect("停用模块");
     assert!(!modules.module_enabled("a"));
     assert!(
         !modules.service_enabled("a", "s"),
         "模块停用 ⇒ 服务有效停用"
     );
-    modules.set_module_enabled("a", true).expect("启用模块");
     modules
-        .set_service_enabled("a", "s", false)
+        .set_module_enabled(modules.version(), "a", true)
+        .expect("启用模块");
+    modules
+        .set_service_enabled(modules.version(), "a", "s", false)
         .expect("停用服务");
     assert!(modules.module_enabled("a"));
     assert!(!modules.service_enabled("a", "s"));
     assert!(
-        modules.set_module_enabled("nope", true).is_err(),
+        modules
+            .set_module_enabled(modules.version(), "nope", true)
+            .is_err(),
         "未知模块要报错"
     );
     assert!(
-        modules.set_service_enabled("a", "nope", true).is_err(),
+        modules
+            .set_service_enabled(modules.version(), "a", "nope", true)
+            .is_err(),
         "未知服务要报错"
     );
 }
@@ -193,19 +201,27 @@ pub(crate) fn a_third_party_module_is_pending_until_its_version_is_trusted() {
         "待信任的模块对 agent 与工具面不可见"
     );
     assert!(
-        modules.set_module_enabled("third", true).is_err(),
+        modules
+            .set_module_enabled(modules.version(), "third", true)
+            .is_err(),
         "未信任时不能操作它的启停"
     );
 
-    modules.trust_module("third").expect("信任当前版本");
+    modules
+        .trust_module(modules.version(), "third")
+        .expect("信任当前版本");
     assert!(modules.module_enabled("third"), "信任后按作者默认启用");
     assert!(modules.roster().pending.is_empty());
 
-    modules.untrust_module("third").expect("撤销信任");
+    modules
+        .untrust_module(modules.version(), "third")
+        .expect("撤销信任");
     assert_eq!(modules.roster().pending.len(), 1, "撤销后回到待信任");
 
     // 信任绑定版本：同一存储、换成下一版，必须重新确认。
-    modules.trust_module("third").expect("再次信任 0.1.0");
+    modules
+        .trust_module(modules.version(), "third")
+        .expect("再次信任 0.1.0");
     let mut next = m;
     next.manifest.version = "0.2.0".to_string();
     let upgraded = test_modules_with_trust(Arc::new(VecSource(vec![next])), trust);
@@ -216,9 +232,11 @@ pub(crate) fn a_third_party_module_is_pending_until_its_version_is_trusted() {
     );
 
     assert!(
-        test_modules(Arc::new(VecSource(vec![module_of("harvest")])))
-            .untrust_module("harvest")
-            .is_err(),
+        {
+            let harvest = test_modules(Arc::new(VecSource(vec![module_of("harvest")])));
+            harvest.untrust_module(harvest.version(), "harvest")
+        }
+        .is_err(),
         "随包模块不能撤销信任"
     );
 }
@@ -242,7 +260,9 @@ pub(crate) fn overrides_survive_a_reload() {
                 dyn crate::units::business::catalog::modules::ports::ModuleStateStore + Send + Sync,
             >,
     );
-    first.set_module_enabled("a", false).expect("停用");
+    first
+        .set_module_enabled(first.version(), "a", false)
+        .expect("停用");
     let second = test_modules_store(
         source,
         store
@@ -301,7 +321,17 @@ pub(crate) fn roster_rescans_only_when_the_source_stamp_changes() {
         scans: AtomicUsize::new(0),
         stamp: AtomicUsize::new(0),
     });
-    let modules = test_modules(Arc::clone(&source) as Arc<dyn ModuleSource + Send + Sync>);
+    let modules = test_modules_with_timing(
+        Arc::clone(&source) as Arc<dyn ModuleSource + Send + Sync>,
+        crate::units::business::catalog::modules::service::ModulesTiming {
+            stable_window: std::time::Duration::from_millis(20),
+            debounce: std::time::Duration::from_millis(5),
+            max_debounce: std::time::Duration::from_millis(10),
+            healthy_interval: std::time::Duration::from_millis(20),
+            degraded_interval: std::time::Duration::from_millis(5),
+            retry_interval: std::time::Duration::from_millis(10),
+        },
+    );
     assert_eq!(modules.roster().modules.len(), 1);
     // 清单、逐个启停、清单视图、信任用例都走同一份扫描结果：目录戳未变就不重扫。
     for _ in 0..3 {
@@ -310,7 +340,7 @@ pub(crate) fn roster_rescans_only_when_the_source_stamp_changes() {
     assert!(modules.module_enabled("a"));
     let _ = modules.roster_view();
     assert!(
-        modules.trust_module("a").is_ok(),
+        modules.trust_module(modules.version(), "a").is_ok(),
         "随包模块重复信任是幂等成功"
     );
     assert_eq!(
@@ -320,6 +350,7 @@ pub(crate) fn roster_rescans_only_when_the_source_stamp_changes() {
     );
 
     source.stamp.store(1, Ordering::SeqCst);
+    std::thread::sleep(std::time::Duration::from_millis(40));
     modules.roster();
     assert_eq!(
         source.scans.load(Ordering::SeqCst),
@@ -383,15 +414,19 @@ pub(crate) fn roster_view_switches_agree_with_the_individual_reads() {
         );
     };
     check(modules.as_ref());
-    modules.set_module_enabled("a", false).expect("停用模块");
+    modules
+        .set_module_enabled(modules.version(), "a", false)
+        .expect("停用模块");
     check(modules.as_ref());
     assert!(
         !modules.roster_view().switches[0].services["s"],
         "模块停用 ⇒ 服务一律 false"
     );
-    modules.set_module_enabled("a", true).expect("启用模块");
     modules
-        .set_service_enabled("a", "s", false)
+        .set_module_enabled(modules.version(), "a", true)
+        .expect("启用模块");
+    modules
+        .set_service_enabled(modules.version(), "a", "s", false)
         .expect("停用服务");
     check(modules.as_ref());
 }

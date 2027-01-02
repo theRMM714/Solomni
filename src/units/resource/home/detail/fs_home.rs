@@ -28,6 +28,10 @@ impl HomeFiles for FsHome {
         }
     }
 
+    fn watch_root(&self) -> Option<PathBuf> {
+        Some(self.dir.clone())
+    }
+
     fn write(&self, name: &str, text: &str, private: bool) -> Result<(), String> {
         fs::ensure_dir(&self.dir)
             .map_err(|fault| format!("建登记处目录失败：{}", fault.message))?;

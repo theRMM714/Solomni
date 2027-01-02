@@ -51,6 +51,10 @@ impl ModuleSource for FsModules {
     fn stamp(&self) -> SourceStamp {
         stamp_dir(&self.dir)
     }
+
+    fn watch_roots(&self) -> Vec<PathBuf> {
+        vec![self.dir.clone()]
+    }
 }
 
 /// 目录戳：一次 `read_dir` + 每个条目一次元数据读取，不读任何文件内容。

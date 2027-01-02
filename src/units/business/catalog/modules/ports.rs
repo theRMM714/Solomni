@@ -7,6 +7,7 @@ use crate::units::business::catalog::modules::domain::trust::ModuleTrust;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 /// 目的：清单来源的**目录戳**：只凭目录元数据（条目名、是否目录、各 `module.yaml` 的修改时间与长度）判断"自上次扫描以来有没有变"，不读任何文件内容。
@@ -38,6 +39,10 @@ pub trait ModuleSource {
     fn scan(&self) -> Roster;
     /// 目的：目录戳——便宜的变化判据（只读目录元数据，不读文件内容）；戳未变时 `scan()` 的结果可复用。
     fn stamp(&self) -> SourceStamp;
+    /// 目的：清单目录的变更订阅根（只读提示；不提供则仅靠周期对账）。
+    fn watch_roots(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// 目的：启停覆盖的落盘端口（`.home/modules.yaml`）。**只有 `service.rs` 持有它**（R12）。
@@ -51,6 +56,10 @@ pub trait ModuleStateStore: Send + Sync {
         &self,
         state: &crate::units::business::catalog::modules::domain::state::EnabledState,
     ) -> Result<(), String>;
+    /// 目的：状态文件所在目录的变更订阅根（内存替身可空）。
+    fn watch_roots(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// 目的：第三方模块安装信任的落盘端口（`.home/modules-trust.yaml`）。**只有 `service.rs` 持有它**（R12）。
@@ -59,6 +68,10 @@ pub trait ModuleTrustStore: Send + Sync {
     fn load(&self) -> Result<ModuleTrust, String>;
     /// 目的：写一份信任记录。
     fn save(&self, state: &ModuleTrust) -> Result<(), String>;
+    /// 目的：信任文件所在目录的变更订阅根（内存替身可空）。
+    fn watch_roots(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// 目的：模块配置（非秘密值）的落盘端口——`<userdata>/config.json`。**只有 `service.rs` 持有它**（R12）。

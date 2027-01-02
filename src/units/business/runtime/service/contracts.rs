@@ -564,6 +564,23 @@ impl crate::units::business::catalog::modules::api::ModulesOps for Handle {
         let id = id.to_string();
         self.call(move |core| core.modules_handle().config_values(&id))
     }
+
+    fn version(&self) -> u64 {
+        self.call(|core| Ok(core.modules_handle().version()))
+            .unwrap_or(0)
+    }
+
+    fn load_error(&self) -> Option<String> {
+        self.call(|core| Ok(core.modules_handle().load_error()))
+            .ok()
+            .flatten()
+    }
+
+    fn state(
+        &self,
+    ) -> Result<crate::units::business::catalog::modules::api::ModulesStateView, String> {
+        self.call(|core| Ok(core.modules_handle().state_view()))
+    }
 }
 
 impl LogOps for Handle {

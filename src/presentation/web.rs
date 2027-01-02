@@ -848,12 +848,16 @@ fn session_state_json(
 /// 概览状态：模块清单（含启停有效值）+ 供应商/模型视图 + 核心默认 + 进行中会话与损坏历史（均无密钥）。
 fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, String> {
     // 清单与每个模块 / 服务的启停一次取齐：初连、重连与改变登记处的动作才取整份快照，不逐个往返。
-    let view = faces.modules.roster_view()?;
-    let roster = &view.roster;
+    let modules_state = faces.modules.state()?;
+    let roster = &modules_state.roster;
     let switches: std::collections::BTreeMap<
         &str,
         &crate::units::business::catalog::modules::api::ModuleSwitch,
-    > = view.switches.iter().map(|s| (s.id.as_str(), s)).collect();
+    > = modules_state
+        .switches
+        .iter()
+        .map(|s| (s.id.as_str(), s))
+        .collect();
     // 会话形态取落盘 meta（单一真相）：一次取齐有效会话与损坏条目，sessions 与 history 共用同一快照。
     let snapshot = faces.history.snapshot()?;
     // 会话快照带上"当前等用户裁决的那张卡"：它由核心的裁决队给（与推的 decision_card 同一份事实）。
@@ -888,6 +892,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
                 "enabled": s.services.get(n).copied().unwrap_or(false),
             })).collect::<Vec<_>>()).unwrap_or_default(),
         })).collect::<Vec<_>>(),
+        "modules_version": modules_state.version,
+        "modules_error": modules_state.error,
         // 待信任的第三方模块：契约合法但这一版还没被用户确认；agent 与工具面看不到它们。
         "pending": roster.pending.iter().map(|m| json!({
             "id": m.manifest.id,

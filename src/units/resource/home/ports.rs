@@ -10,4 +10,9 @@ pub trait HomeFiles: Send + Sync {
 
     /// 目的：整份写回一份文件（原子），`private` 为真时收紧权限。
     fn write(&self, name: &str, text: &str, private: bool) -> Result<(), String>;
+
+    /// 目的：目录落点（供上层读模型订阅变更；内存替身可返回 None）。
+    fn watch_root(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }

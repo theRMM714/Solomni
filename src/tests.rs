@@ -22,6 +22,7 @@ mod kernel;
 mod llm;
 mod mcp_connections;
 mod modules;
+mod modules_model;
 mod op;
 mod packages;
 mod permission;

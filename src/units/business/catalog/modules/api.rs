@@ -41,6 +41,19 @@ pub struct ModuleSwitch {
     pub services: std::collections::BTreeMap<String, bool>,
 }
 
+/// 目的：模块领域状态——同一份快照版本下的清单、信任划分、启停与错误态。
+#[derive(Debug, Clone)]
+pub struct ModulesStateView {
+    /// 目的：清单 / 启停 / 信任 / 错误态的共享快照版本。
+    pub version: u64,
+    /// 目的：已按信任划分的清单（可用 / 待信任 / 拒收）。
+    pub roster: Roster,
+    /// 目的：可用模块的启停，顺序与 `roster.modules` 一致。
+    pub switches: Vec<ModuleSwitch>,
+    /// 目的：稳定窗口后的状态 / 信任文件非法错误态。
+    pub error: Option<String>,
+}
+
 /// 目的：模块公地的只读面（呈现层与消费方）——清单事实与启停有效值。
 pub trait ModulesOps: Send + Sync {
     /// 目的：模块公地的清单事实（合法模块 + 拒收原因）。
@@ -54,6 +67,24 @@ pub trait ModulesOps: Send + Sync {
         &self,
         id: &str,
     ) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String>;
+    /// 目的：模块快照版本（写动作 expected_version 基准与前端增量同步用）。
+    fn version(&self) -> u64 {
+        0
+    }
+    /// 目的：模块稳定窗口后的错误态。
+    fn load_error(&self) -> Option<String> {
+        None
+    }
+    /// 目的：同一快照版本下的模块领域状态。
+    fn state(&self) -> Result<ModulesStateView, String> {
+        let view = self.roster_view()?;
+        Ok(ModulesStateView {
+            version: self.version(),
+            roster: view.roster,
+            switches: view.switches,
+            error: self.load_error(),
+        })
+    }
 }
 
 /// 目的：模块子业务的用例面（`service.rs` 实现）——别的单元要清单事实或启停写面，走这里。
@@ -67,9 +98,15 @@ pub trait Modules: Send + Sync {
     /// 目的：服务的**有效**启用（模块停用 ⇒ false；覆盖 ?? 作者默认）。
     fn service_enabled(&self, module: &str, service: &str) -> bool;
     /// 目的：写入模块启用覆盖（落盘）；模块不存在 = 报错。
-    fn set_module_enabled(&self, id: &str, on: bool) -> Result<(), String>;
+    fn set_module_enabled(&self, expected_version: u64, id: &str, on: bool) -> Result<(), String>;
     /// 目的：写入服务启用覆盖（落盘）；模块或服务不存在 = 报错。
-    fn set_service_enabled(&self, module: &str, service: &str, on: bool) -> Result<(), String>;
+    fn set_service_enabled(
+        &self,
+        expected_version: u64,
+        module: &str,
+        service: &str,
+        on: bool,
+    ) -> Result<(), String>;
     /// 目的：模块配置的有效值（缺省值 + 用户覆盖；不含秘密字段）。没有声明配置 = 报错。
     fn config_values(
         &self,
@@ -78,15 +115,34 @@ pub trait Modules: Send + Sync {
     /// 目的：保存非秘密配置覆盖（只写与缺省值不同的项）；模块不存在或值不合法 = 报错。
     fn save_config(
         &self,
+        expected_version: u64,
         id: &str,
         values: &std::collections::BTreeMap<String, serde_json::Value>,
     ) -> Result<(), String>;
     /// 目的：清掉非秘密配置覆盖（回到全缺省）；秘密值由调用方另行清理。
-    fn reset_config(&self, id: &str) -> Result<(), String>;
+    fn reset_config(&self, expected_version: u64, id: &str) -> Result<(), String>;
     /// 目的：把**当前这一版**的第三方模块记为已信任（落盘）；随包模块本来可信，调用是幂等成功。
-    fn trust_module(&self, id: &str) -> Result<(), String>;
+    fn trust_module(&self, expected_version: u64, id: &str) -> Result<(), String>;
     /// 目的：撤销第三方模块的信任（落盘）；随包模块不能撤销。
-    fn untrust_module(&self, id: &str) -> Result<(), String>;
+    fn untrust_module(&self, expected_version: u64, id: &str) -> Result<(), String>;
+    /// 目的：模块快照版本。
+    fn version(&self) -> u64 {
+        0
+    }
+    /// 目的：稳定窗口后的状态 / 信任文件非法错误态。
+    fn load_error(&self) -> Option<String> {
+        None
+    }
+    /// 目的：同一快照版本下的模块领域状态。
+    fn state_view(&self) -> ModulesStateView {
+        let view = self.roster_view();
+        ModulesStateView {
+            version: self.version(),
+            roster: view.roster,
+            switches: view.switches,
+            error: self.load_error(),
+        }
+    }
 }
 /// 目的：模块源码根（安装根下的 `modules/`）——模块的源码与它自己的构建产物都在各自目录里。
 /// 参数：`install` = 产品安装根。
