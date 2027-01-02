@@ -779,7 +779,7 @@ pub(crate) fn route_with_transport(
     }
 }
 
-/// 概览状态：模块清单（含启停有效值）+ 供应商/模型视图 + 核心默认 + 进行中会话（均无密钥）。
+/// 概览状态：模块清单（含启停有效值）+ 供应商/模型视图 + 核心默认 + 进行中会话与损坏历史（均无密钥）。
 fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, String> {
     // 清单与每个模块 / 服务的启停一次取齐：这个请求每 3 秒、每条命令、每个 usage 事件都会来，不逐个往返。
     let view = faces.modules.roster_view()?;
@@ -882,6 +882,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "workspaces": faces.session_ops.workspaces()?,
         "sessions": sessions,
         "history": history,
+        "history_damaged": faces.history.damaged(),
     }))
 }
 

@@ -303,6 +303,78 @@ fn fs_history_roundtrips_lists_deletes_and_rejects_broken_meta() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// 目的：meta.yaml 残留未知字段时列表跳过、损坏条目带相对路径与 serde 原文，合法会话不误报。
+#[test]
+fn fs_history_reports_damaged_meta_with_unknown_field() {
+    let root = scratch("fs-history-damaged");
+    let h = FsHistory::new(root.clone());
+    h.create(&meta("ok")).expect("创建合法会话");
+    h.create(&meta("t1")).expect("创建坏 meta 的会话目录");
+    let meta_path = root.join("t1").join("meta.yaml");
+    let mut raw = std::fs::read_to_string(&meta_path).expect("读回 meta");
+    raw.push_str("delegate: false\n");
+    std::fs::write(&meta_path, raw).expect("写入未知字段");
+
+    let listed = h.list().expect("列会话");
+    assert_eq!(listed.len(), 1, "坏会话不进正常列表");
+    assert_eq!(listed[0].name, "ok", "合法会话不误报");
+
+    let damaged = h.damaged();
+    assert_eq!(damaged.len(), 1, "损坏条目恰有一条");
+    assert_eq!(damaged[0].name, "t1");
+    assert_eq!(
+        damaged[0].path, "t1/meta.yaml",
+        "路径相对历史根，不含机器绝对路径"
+    );
+    assert!(
+        damaged[0].error.contains("unknown field"),
+        "保留 serde 原文：{}",
+        damaged[0].error
+    );
+    assert!(h.meta("t1").is_err(), "按名读 meta 仍如实报错");
+    assert!(h.load("t1").is_err(), "按名载入仍如实报错");
+    assert!(h.meta("ok").is_ok(), "合法会话可正常读取");
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：损坏条目遍历与列表同一棵树（含 children 嵌套），墓碑区同样跳过。
+#[test]
+fn fs_history_damaged_walks_children_and_skips_trash() {
+    let root = scratch("fs-history-damaged-tree");
+    let h = FsHistory::new(root.clone());
+    h.create(&meta("p")).expect("建父会话");
+    let mut child = meta("p--ok");
+    child.parent = Some("p".to_string());
+    h.create(&child).expect("建正常子会话");
+    let mut bad = meta("p--bad");
+    bad.parent = Some("p".to_string());
+    h.create(&bad).expect("建坏子会话");
+    let bad_meta = root
+        .join("p")
+        .join("children")
+        .join("p--bad")
+        .join("meta.yaml");
+    let mut raw = std::fs::read_to_string(&bad_meta).expect("读回子会话 meta");
+    raw.push_str("delegate: false\n");
+    std::fs::write(&bad_meta, raw).expect("写坏子会话 meta");
+    let trash = root.join(".trash").join("retired");
+    std::fs::create_dir_all(&trash).expect("造墓碑目录");
+    std::fs::write(trash.join("meta.yaml"), "delegate: false\n").expect("写墓碑里的坏 meta");
+
+    assert_eq!(h.list().expect("列会话").len(), 2, "正常父子会话都在");
+    let damaged = h.damaged();
+    assert_eq!(damaged.len(), 1, "墓碑区不算会话，不报损坏");
+    assert_eq!(damaged[0].name, "p--bad");
+    assert_eq!(
+        damaged[0].path, "p/children/p--bad/meta.yaml",
+        "子会话路径相对历史根"
+    );
+    assert!(damaged[0].error.contains("unknown field"));
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// 子会话落在**父会话目录内部**（`session/<父>/children/<子>`）：位置与 meta.parent 同源。
 /// 嵌套可以任意深（代理的子会话里还能有它自己的子会话）：整棵 children/ 树都要能找到、列出、删净。
 #[test]

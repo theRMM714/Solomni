@@ -4,6 +4,7 @@
 //! 联动：呈现层经 entry/faces.rs 拿到这里实现的窄契约；每个方法都进核心线程执行。
 
 use super::*;
+use crate::units::business::session_model::api::DamagedHistoryView;
 
 impl SessionOps for Handle {
     fn create_work(&self, spec: SessionSpec) -> Result<(SessionOpened, u64), String> {
@@ -430,6 +431,11 @@ impl crate::units::business::turn_state::api::HistoryOps for Handle {
     fn list(&self) -> Result<Vec<HistoryView>, String> {
         // 读盘在调用线程：历史列表不占核心命令队列。
         Ok(self.lifecycle.history_list())
+    }
+
+    fn damaged(&self) -> Vec<DamagedHistoryView> {
+        // 读盘在调用线程：历史列表不占核心命令队列。
+        self.lifecycle.history_damaged()
     }
 
     fn open(&self, name: &str) -> Result<(SessionMeta, Vec<serde_json::Value>), String> {

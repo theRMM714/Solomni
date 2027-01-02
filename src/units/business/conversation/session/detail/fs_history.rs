@@ -1,10 +1,10 @@
 //! 目的：会话历史落盘——`session/<名字>/meta.yaml` + `transcript.jsonl`，实现本单元的 `HistoryStore` 端口。
-//! 管：目录布局（顶层 `session/<名字>/`，子会话嵌在 `children/<名字>/`，任意深度）与文件格式；流水只追加。
+//! 管：目录布局（顶层 `session/<名字>/`，子会话嵌在 `children/<名字>/`，任意深度）与文件格式；流水只追加；meta 损坏的会话由 `damaged()` 列出，`list()` 跳过。
 //! 不管：名字校验与队列调度（在 `runtime`）；会话状态派生（在 `domain/`）。
 //! 联动：组合根构造后经 `ports::HistoryStore` 注入 `service.rs`；会话中心经同一端口读列表与元信息。
 use crate::kernel::api::fs;
 use crate::units::business::conversation::session::ports::HistoryStore;
-use crate::units::business::session_model::api::{HistoryView, SessionMeta};
+use crate::units::business::session_model::api::{DamagedHistoryView, HistoryView, SessionMeta};
 use crate::units::business::transcript::api::Content;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -109,14 +109,41 @@ impl FsHistory {
         yaml_serde::from_str(&text).map_err(|e| format!("会话数据非法：{}", e))
     }
 
-    /// 读一个会话目录的列表视图（meta 缺失或非法 = None）。
-    fn read_view(dir: &std::path::Path) -> Option<HistoryView> {
-        let text = std::fs::read_to_string(dir.join("meta.yaml")).ok()?;
-        let meta = yaml_serde::from_str::<SessionMeta>(&text).ok()?;
+    /// 目的：meta.yaml 相对历史根的路径（路径组件拼接后转 `/` 书写形式，不含机器绝对路径）。
+    fn rel_meta(&self, dir: &std::path::Path) -> String {
+        let rel = dir
+            .strip_prefix(&self.dir)
+            .unwrap_or_else(|_| std::path::Path::new(""));
+        crate::kernel::api::path::slash(&rel.join("meta.yaml"))
+    }
+
+    /// 目的：目录名（会话名）；非 UTF-8 目录名用有损写法，坏会话也要能报出来。
+    fn dir_name(dir: &std::path::Path) -> String {
+        dir.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    /// 目的：拼一条损坏条目（目录名 + 相对路径 + 原始错误文案）。
+    fn damaged_entry(&self, dir: &std::path::Path, error: String) -> DamagedHistoryView {
+        DamagedHistoryView {
+            name: Self::dir_name(dir),
+            path: self.rel_meta(dir),
+            error,
+        }
+    }
+
+    /// 目的：读一个会话目录：meta.yaml 解析成功给列表视图，读取 / 解析失败给损坏条目。
+    /// 约束：`list` / `damaged` / `read_view` 共用这一处判定，不各自解析一遍。
+    fn classify_dir(&self, dir: &std::path::Path) -> Result<HistoryView, DamagedHistoryView> {
+        let text = std::fs::read_to_string(dir.join("meta.yaml"))
+            .map_err(|e| self.damaged_entry(dir, e.to_string()))?;
+        let meta = yaml_serde::from_str::<SessionMeta>(&text)
+            .map_err(|e| self.damaged_entry(dir, e.to_string()))?;
         let done = std::fs::read_to_string(dir.join("transcript.jsonl"))
             .map(|t| t.contains("\"type\":\"ended\""))
             .unwrap_or(false);
-        Some(HistoryView {
+        Ok(HistoryView {
             name: meta.name,
             agent: meta
                 .agents
@@ -138,6 +165,11 @@ impl FsHistory {
             // 运行态：侧栏据此标出已暂停 / 已关闭的会话。
             run: meta.run,
         })
+    }
+
+    /// 读一个会话目录的列表视图（meta 缺失或非法 = None）；损坏判定与 `damaged()` 同源。
+    fn read_view(&self, dir: &std::path::Path) -> Option<HistoryView> {
+        self.classify_dir(dir).ok()
     }
 }
 
@@ -193,14 +225,14 @@ impl HistoryStore for FsHistory {
 
     fn list(&self) -> Result<Vec<HistoryView>, String> {
         // 子会话在 <会话目录>/children/ 下，并可再往下嵌套：整棵 children/ 树都收进来。
-        fn walk(dir: &std::path::Path, out: &mut Vec<HistoryView>) {
-            if let Some(v) = FsHistory::read_view(dir) {
+        fn walk(h: &FsHistory, dir: &std::path::Path, out: &mut Vec<HistoryView>) {
+            if let Some(v) = h.read_view(dir) {
                 out.push(v);
             }
             if let Ok(kids) = std::fs::read_dir(dir.join(FsHistory::CHILDREN)) {
                 for kid in kids.flatten() {
                     if kid.path().is_dir() {
-                        walk(&kid.path(), out);
+                        walk(h, &kid.path(), out);
                     }
                 }
             }
@@ -218,11 +250,45 @@ impl HistoryStore for FsHistory {
             }
             let p = entry.path();
             if p.is_dir() {
-                walk(&p, &mut out);
+                walk(self, &p, &mut out);
             }
         }
         out.sort_by_key(|a| std::cmp::Reverse(a.ts));
         Ok(out)
+    }
+
+    fn damaged(&self) -> Vec<DamagedHistoryView> {
+        // 与 list 同一棵树、同一处判定：children 都收，墓碑区跳过。
+        fn walk(h: &FsHistory, dir: &std::path::Path, out: &mut Vec<DamagedHistoryView>) {
+            if let Err(d) = h.classify_dir(dir) {
+                eprintln!("[历史] 会话记录损坏，已跳过：{}（{}）", d.path, d.error);
+                out.push(d);
+            }
+            if let Ok(kids) = std::fs::read_dir(dir.join(FsHistory::CHILDREN)) {
+                for kid in kids.flatten() {
+                    if kid.path().is_dir() {
+                        walk(h, &kid.path(), out);
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        let entries = match std::fs::read_dir(&self.dir) {
+            Ok(e) => e,
+            Err(_) => return out,
+        };
+        for entry in entries.flatten() {
+            // 墓碑区不是会话：与列表同一条跳过判据。
+            if entry.file_name().to_str() == Some(Self::TRASH) {
+                continue;
+            }
+            let p = entry.path();
+            if p.is_dir() {
+                walk(self, &p, &mut out);
+            }
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        out
     }
 
     fn meta(&self, name: &str) -> Result<SessionMeta, String> {

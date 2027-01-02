@@ -271,6 +271,11 @@ impl Lifecycle {
         }
     }
 
+    /// 目的：meta 读取 / 解析失败而被历史列表跳过的会话目录（读盘在调用线程）。
+    pub fn history_damaged(&self) -> Vec<DamagedHistoryView> {
+        self.history.damaged()
+    }
+
     /// 目的：打开历史会话：返回元信息与事件流（只读回放；是否续跑由用户点「继续」授权）。
     ///  回放按流水还原会话内容。
     pub fn history_open(

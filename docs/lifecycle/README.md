@@ -7,7 +7,7 @@
 ## 管什么 / 不管什么
 
 - 管：**会话重建**（`restore_session`）：按 `turn` 的 `rebuild_session` 重建并放回会话，行 id 续号永不回退。
-- 管：**历史列表与只读打开**（`history_list` / `history_open`）：列表按树序派生；打开时取内容日志的活动视图（`Content::folded_away`，见 [docs/transcript](../transcript/README.md)）。
+- 管：**历史列表、损坏条目与只读打开**（`history_list` / `history_damaged` / `history_open`）：列表按树序派生、损坏条目透传会话单元、打开时取内容日志的活动视图（`Content::folded_away`，见 [docs/transcript](../transcript/README.md)）。
 - 管：**删除的计划、内存账、墓碑与收尾**（`delete_plan` / `delete_detach` / `retire_plan` / `delete_tail` + `spawn_delete` → `SessionDelete::run` + 启动 `sweep_retired`）：撤权、常驻服务回收、移出内存与待删目录的收集。
 - 不管：行与事件的算术、压缩与转录读时变换（`transcript`）与落盘机制（`conversation::session` 的 `History` 端口）。
 - 不管：命令队列、生成驱动与事件台——谁在什么时候重建 / 删除、结果推给谁，由 `runtime` 决定。

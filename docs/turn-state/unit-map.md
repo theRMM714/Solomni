@@ -9,7 +9,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/business/turn_state/api.rs` | 入站面：转出 `Turn` / `Session`、裁决队、流程契约与工厂、`session_ask`、`History` / `HistoryOps` 两个端口面；`domain` 不出单元，装配一席的 `SessionPorts` 随装配机在 `agentloop` |
+| `src/units/business/turn_state/api.rs` | 入站面：转出 `Turn` / `Session`、裁决队、流程契约与工厂、`session_ask`、`History` / `HistoryOps` 两个端口面（含列出损坏会话的 `damaged()`，默认空）；`domain` 不出单元，装配一席的 `SessionPorts` 随装配机在 `agentloop` |
 | `src/units/business/turn_state/domain/ask.rs` | 裁决通道的回合侧实现：`AskUser`（推一条问题并阻塞等一个选项 id；空选项集回 `NoOptions` + `Notice`、不自停会话；没人答回 `NoAnswer` + `Notice`；停止 / 关闭按「拒绝」解开）与 `AskDesk` 的实现 `DeskFace`（`later` / `pending` / `head` / `drop_head` 四个窄方法转发给裁决队） |
 | `src/units/business/turn_state/domain/decisions.rs` | 裁决队：队里存 `kernel::Ask`（`Entry { id, ask, slot }`），两个入口——`later` 不阻塞、可重建（沿用原卡号）与 `wait` 阻塞、线程绑定（不重建）；先来后到、队首可见可答、回答校验（卡号是队首 + 选项属于该卡）、整队作废（停止 = 拒绝）把等待方解开；对外出 `Gates` 与出队票 `GateTicket { option, note, ask }` |
 | `src/units/business/turn_state/domain/live.rs` | 在世表与运行态：`Session` 两种形态（单 agent / 一个流程槽）、`TurnState`（运行态、工作台版本写入占位、创建占位、裁决通道表、shell 活进程槽） |

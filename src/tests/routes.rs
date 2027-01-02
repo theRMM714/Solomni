@@ -992,6 +992,15 @@ impl HistoryOps for FakeFaces {
         self.guard()?;
         Ok(true)
     }
+    fn damaged(&self) -> Vec<crate::units::business::session_model::api::DamagedHistoryView> {
+        vec![
+            crate::units::business::session_model::api::DamagedHistoryView {
+                name: "t1".to_string(),
+                path: "t1/meta.yaml".to_string(),
+                error: "unknown field `delegate`".to_string(),
+            },
+        ]
+    }
 }
 
 impl ModulesOps for FakeFaces {
@@ -1602,6 +1611,31 @@ fn state_exposes_mcp_connection_approval_and_pending_fields() {
     assert_eq!(c["pending"], json!(true));
     assert_eq!(c["approval"], json!("待确认（发现变更）"));
     assert!(c.get("api_key").is_none(), "状态快照不得携带密钥：{}", text);
+}
+
+/// 目的：状态快照带工作区清单与受损历史条目（坏 meta 的会话不静默消失）。
+#[test]
+fn state_exposes_workspaces_and_damaged_history() {
+    let ops = fake_ops_on(None, crate::units::business::turn::turn::api::event_bus());
+    let (code, text) = call(&ops, "GET", "/api/state", "");
+    assert_eq!(code, 200, "{}", text);
+    let s: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert!(s["workspaces"].is_array(), "{}", text);
+    assert_eq!(s["history_damaged"][0]["name"], json!("t1"), "{}", text);
+    assert_eq!(
+        s["history_damaged"][0]["path"],
+        json!("t1/meta.yaml"),
+        "{}",
+        text
+    );
+    assert!(
+        s["history_damaged"][0]["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("unknown field")),
+        "{}",
+        text
+    );
+    assert_eq!(s["history"][0]["name"], json!("w1"), "{}", text);
 }
 
 #[test]

@@ -12,7 +12,7 @@
 | `src/units/business/session_model.rs` | 单元根：声明 `api` 与 `domain` |
 | `src/units/business/session_model/api.rs` | 入站面：重导出元信息、历史视图、`ServiceSpec` 工具面快照、裁决通道端口与留档策略（其它单元与呈现层只准用这里） |
 | `src/units/business/session_model/domain.rs` | 定义入口：声明 `access`、`history`、`spec`、`persist`、`workspace` 五个概念子模块 |
-| `src/units/business/session_model/domain/history.rs` | 会话元信息 `SessionMeta`、运行态 `RunState`、累计用量 `UsageTotals`、工作台声明 `WorkspaceDecl` 与历史视图 `HistoryView` |
+| `src/units/business/session_model/domain/history.rs` | 会话元信息 `SessionMeta`、运行态 `RunState`、累计用量 `UsageTotals`、工作台声明 `WorkspaceDecl`、历史视图 `HistoryView` 与损坏会话条目 `DamagedHistoryView` |
 | `src/units/business/session_model/domain/spec.rs` | 工具面快照 `ServiceSpec { tools, injected_tools }` |
 | `src/units/business/session_model/domain/workspace.rs` | 工作区声明 `WorkspaceDecl`（工作区 id + 不透明参数，id 必填）：会话只说在哪个工作区与参数，`params` 原样搬值、不解释字段；是否独立工作树是会话自己的 `SessionMeta.worktree`，不在这里 |
 | `src/units/business/session_model/domain/access.rs` | 权限链派生 `permissions`：缺省档位 → 根 ceiling → 每层 narrowing，子会话只能更窄；不整包收设置，只收 `PermissionDefaults` |
