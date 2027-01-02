@@ -26,7 +26,7 @@
 | 长驻子进程 | `crates/kernel/src/kernel/detail/procs/spawn.rs` 与 `crates/kernel/src/kernel/detail/procs/daemon.rs` | `kernel::api::process`：`spawn`（`Spawn` → `Daemon`） | 一次性工具进程走 `ProcessRunner` 端口（围栏 + trace + 截断），不走 `spawn` |
 | PTY 交互子进程 | `crates/kernel/src/kernel/detail/procs/pty.rs` | `kernel::api::process`：`open_pty` → `Pty`（`take_reader` / `write` / `resize` / `try_wait` / `kill`，`PtySize`） | 无：portable-pty（ConPTY/openpty）；父死子亡由 PTY master 关闭语义兜，入账同长驻进程 |
 | 文件写入（锁、旧版本比对、暂存与发布） | `crates/fs/src/fs/detail.rs`（锁在 `crates/fs/src/lock.rs`） | `kernel::api::fs`（转发 `solomni_fs::fs`）：`write` / `write_private` / `append` / `stream_into` / `transact_with` / `ensure_dir` / `remove_tree` / `copy_file` / `move_file` / `within`，锁目录经 `install_lock_space` 装一次 | 无：单元写盘一律经这个面（`structure/fs-surface`） |
-| 文件/目录变更提示（原生订阅、路径合并防抖、降级周期节拍） | `crates/kernel/src/kernel/detail/io/watch.rs`（跨平台订阅由 `notify` 提供；路径合并、防抖、降级、取消与 Drop 回收在本层唯一） | `kernel::api::watch`：`Watch::start` / `start_filtered` / `is_degraded` / `cancel`、`WatchOptions` 与 `WatchHint` | 无：消费方只把提示（含 paths）当“可能变了”，不得自行 `notify` 订阅或把它当事实；见下方「变更提示」 |
+| 文件/目录变更提示（原生订阅、路径合并防抖、降级周期节拍） | `crates/kernel/src/kernel/detail/io/watch.rs`（跨平台订阅由 `notify` 提供；路径合并、防抖、降级、取消与 Drop 回收在本层唯一） | `kernel::api::watch`：`Watch::start` / `start_filtered` / `is_degraded` / `cancel`、`WatchOptions` 与 `WatchHint` | 无：消费方只把提示（含 paths / structural 标志）当“可能变了”，不得自行 `notify` 订阅或把它当事实；见下方「变更提示」 |
 | 一次性宿主程序 | `crates/kernel/src/kernel/detail/process.rs` 的 `run_to_end` | `kernel::api::process`：`run_to_end`（`Run` → `Done`） | 会话内的执行走 `sandbox` 的执行端口，不走这里（`structure/process-surface`） |
 | 盘 | `src/units/pure/layout/domain.rs` 的访问器 + 主人单元 | `kernel::api::layout` 与主人单元的 `api` / 端口 | 主人表在 `tests/gates/structure/disk-owners.js`，一块盘一个主 |
 
@@ -35,7 +35,7 @@
 - **长驻进程的界面**：`Spawn` 带 program / args / cwd / env / 三路流 / 尾行 / 回声 / purpose / owner / marker / 账本，`spawn` 一次办完进程组长、父死子亡、长命线程、stderr 常驻抽干与入账；`Daemon` 给 `try_wait` / `wait_exit` / `stderr_tail` / `take_stdin` / `take_stdout` / `stop`，丢掉即收掉。
 - **入站服务只绑回环**：`serve` 固定 `127.0.0.1`，请求体有界，坏 body 由机制直接回 400；每请求一条线程，长轮询不挡别的请求。
 - **时间分两种**：时刻（`kernel::api::clock`）与耗时（`Instant`，由调用方传进来）。
-- **变更提示**：`watch` 的每条回调只表示“可能变了”，不是变更事实；回调收到 `WatchHint { full, paths }`。事件通过过滤后按静默窗口合并（并有最长等待上限），路径去重排序后作为候选路径下发；周期节拍、原生订阅不可用/报错、rescan/溢出、无路径事件与结构/目录变化（Create / Remove / Rename / 未知 Any）发出 `full: true`，要求消费方全量对账；路径缺失、被过滤或无法明确局部定位时消费方也必须全量兜底。原生订阅不可用或降级时按更短间隔持续发全量提示并重试重建订阅；取消或 Drop 会停止监听线程并回收订阅。消费方（如会话域的 `FsHistory` 读模型）必须自己做有界对账与恢复（读取时校验 + 周期对账 + 写后更新），不能只靠提示或只靠 mtime/TTL；提示与 `notify` 订阅都不得出现在业务单元里（`structure/io-owners`）。
+- **变更提示**：`watch` 的每条回调只表示“可能变了”，不是变更事实；回调收到 `WatchHint { full, structural, paths, structural_paths }`。事件通过过滤后按静默窗口合并（并有最长等待上限），路径去重排序后作为候选路径下发；结构事件（Create / Remove / Rename / 未知 Any·Other）不再直接吞成全量，而是保留路径、`structural: true` 以及 `structural_paths` 子集，由消费方判定是否可局部化。周期节拍、原生订阅不可用/报错、rescan/溢出、无路径事件与待合并路径批次超过上限（256 条）发出 `full: true`；路径缺失、被过滤或无法明确局部定位时消费方也必须全量兜底。原生订阅不可用或降级时按更短间隔持续发全量提示并重试重建订阅；取消或 Drop 会停止监听线程并回收订阅。消费方（如会话域的 `FsHistory` 读模型）必须自己做有界对账与恢复（读取时校验 + 周期对账 + 写后更新），不能只靠提示或只靠 mtime/TTL；提示与 `notify` 订阅都不得出现在业务单元里（`structure/io-owners`）。
 
 ## 三、角色桶
 | 桶 | 收哪些单元 | 判据 |
