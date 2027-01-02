@@ -496,6 +496,21 @@ if (!loadErrors.length) {
     const unit = nodes.find((n) => n.className === "wf-unit-suffix" && n.textContent === "tokens");
     return !!label && !!unit && nodes.some((n) => n.className === "help-btn");
   });
+  check("弹层无改动时外部版本同步基线，有输入后保留旧基线", () => {
+    seedRegistry();
+    vm.runInNewContext("state.registryVersion = 3; state.registryError = null; state.modulesVersion = 4; state.modulesError = null; registry.notify();", sandbox);
+    const r = vm.runInNewContext(`(function () {
+      const c = ui.openModalLayer('基线检查', function () {});
+      state.registryVersion = 7; registry.notify();
+      const fresh = c.registryBase.version;
+      c.formDirty = true;
+      state.registryVersion = 8; registry.notify();
+      const dirty = c.registryBase.version;
+      ui.closeModal();
+      return { fresh: fresh, dirty: dirty };
+    })()`, sandbox);
+    return r.fresh === 7 && r.dirty === 7;
+  });
   // ③ 回合分隔行要可见：解析成系统分隔行，而不是 who=标签、text 为空的空行。
   check("回合分隔行解析成系统行", () => {
     const out = vm.runInNewContext(
