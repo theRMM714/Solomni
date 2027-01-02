@@ -209,6 +209,36 @@ impl SecretsService {
         }
     }
 
+    fn vault_view_from_state(
+        state: &State,
+    ) -> crate::units::business::catalog::secrets::api::VaultStateView {
+        let mut configured_connections: Vec<String> = if state.status == SecretStatus::Unlocked {
+            state
+                .values
+                .iter()
+                .filter_map(|(key, value)| match &key.owner {
+                    SecretOwner::Connection(id) if key.name == "api_key" && !value.is_empty() => {
+                        Some(id.clone())
+                    }
+                    _ => None,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        configured_connections.sort();
+        crate::units::business::catalog::secrets::api::VaultStateView {
+            status: state.status,
+            version: state.version,
+            error: if state.status == SecretStatus::Unlocked {
+                None
+            } else {
+                state.reason.clone()
+            },
+            configured_connections,
+        }
+    }
+
     fn mark_failure(&self, state: &mut State, error: &VaultError) {
         self.store.invalidate();
         state.values = VaultEntries::new();
@@ -264,6 +294,52 @@ fn redact_known(text: &str, values: &[(String, String)]) -> String {
 }
 
 impl SecretOps for SecretsService {
+    fn vault_state(&self) -> crate::units::business::catalog::secrets::api::VaultStateView {
+        let mut state = self.state.lock().expect("锁");
+        self.sync_external(&mut state);
+        Self::vault_view_from_state(&state)
+    }
+
+    fn module_secrets_view(
+        &self,
+        module: &str,
+    ) -> Result<
+        (
+            crate::units::business::catalog::secrets::api::VaultStateView,
+            Vec<crate::units::business::catalog::secrets::api::SecretView>,
+        ),
+        String,
+    > {
+        let roster = self.modules.roster();
+        let mut state = self.state.lock().expect("锁");
+        self.sync_external(&mut state);
+        let vault = Self::vault_view_from_state(&state);
+        let mut out = Vec::new();
+        for m in &roster.modules {
+            if m.manifest.id != module {
+                continue;
+            }
+            for field in m.manifest.secret_fields() {
+                let configured = state
+                    .values
+                    .get(&SecretKey {
+                        owner: SecretOwner::Module(m.manifest.id.clone()),
+                        name: field.key.clone(),
+                    })
+                    .is_some_and(|v| !v.is_empty());
+                out.push(SecretView {
+                    owner: SecretOwner::Module(m.manifest.id.clone()),
+                    name: field.key.clone(),
+                    env: Some(field.env.clone()),
+                    label: field.label.clone(),
+                    desc: field.desc.clone(),
+                    configured,
+                });
+            }
+        }
+        Ok((vault, out))
+    }
+
     fn status(&self) -> SecretStatus {
         let mut state = self.state.lock().expect("锁");
         self.sync_external(&mut state);

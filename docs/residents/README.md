@@ -60,7 +60,7 @@
 - **管理面动作**（均 human-only，不开放给 agent；写动作带 `expected_version`；错误态显示变化 / 待应用）：`control_resident` 支持 `start / stop / enable / disable / approve / keep_old`；`resident` 命令支持 `view`（完整定义 / 差异 / 批准状态）与 `approve` / `keep_old`；Web 模块页的「操作定义」入口弹层查看并按需确认；Web 核心级 MCP 连接列表的主操作「确认工具定义」与详情弹窗的「确认当前定义」/「保留旧清单」都只由用户显式点击触发，自动启动后仅打开弹窗，不自动批准。`/api/state` 不携带完整定义。
 - **撤销模块信任**：`untrust_module` 停掉该模块的服务并清掉它的服务批准记录（含已拒绝候选摘要）；重新信任后需要重新确认操作定义。
 - **定义快照与写冲突（S7）**：常驻服务信任（`services-trust.yaml`）与 MCP 连接登记（`mcp-connections.yaml`）由 `ResidentsService` 持有同一版本化不可变定义快照（数据 / `residents_version` / `residents_error`，并绑定当前模块快照版本）；Home 根窄监听 + 周期对账 + 非法内容稳定窗口：外部合法修改推进版本并收敛到 `/api/state`、`/api/domain-state` 与前端，非法 / 半写保留 last-good、稳定窗口后暴露错误态并停对应写入口，修复后自动清错并推进版本。连接校验依赖模块清单：重建 / 校验使用同一当前模块快照，模块清单错误或连接 id 与模块冲突时进入错误态，不静默沿用旧 valid。
-- **所有写带 `expected_version`**：approve / keep_old / 忘模块、连接增删改 / 启停 / 确认均以视图打开时的 `residents_version` 为基线；写前直接从权威盘面读取并校验，外部修改先发布新快照再返回 `version_conflict`，不静默覆盖；CLI 自动注入当前版本（显式传入优先）。外部定义变化**不自动启动 / 停止 / 重启**任何运行中的服务 / 连接；启动 / 调用 / 确认基于权威当前定义，运行实例配置摘要变化时视图标待应用并拒绝旧实例调用，只有显式重载 / 重连触发。错误态阻断对应写入口。
+- **所有写带 `expected_version`**：approve / keep_old / 忘模块、连接增删改 / 启停 / 确认均以视图打开时的 `residents_version` 为基线；写前直接从权威盘面读取并校验，外部修改先发布新快照再返回 `version_conflict`，不静默覆盖；CLI 自动注入当前版本（显式传入优先）。外部定义变化**不自动启动 / 停止 / 重启**任何运行中的服务 / 连接；启动 / 调用 / 确认基于权威当前定义，运行实例配置摘要变化时视图标待应用并拒绝旧实例调用，只有显式重载 / 重连触发。错误态阻断对应写入口。Web 读模型消费一次同不可变定义快照视图 `ResidentsStateView`（版本 / 错误 / 服务 / 连接同源；连接 `key_configured` 复用同一请求已取得的 `VaultStateView`，不重复读盘）。
 - **损坏的信任文档**：`services-trust.yaml` 解码失败、操作名与定义不一致、摘要与定义不一致 → 装配失败（fail-closed）并如实报错；运行期外部损坏经稳定窗口保留 last-good 并暴露 `residents_error`，写前从权威盘面读盘失败也拒绝写入；保存失败如实报错且不改内存基线。
 
 ## 改动本单元时必须同步

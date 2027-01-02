@@ -973,7 +973,11 @@ pub(crate) fn external_connection_definition_change_converges_and_stale_write_co
         .expect_err("旧版本写必须拒绝");
     assert!(err.contains("[version_conflict]"), "{}", err);
     assert!(residents.residents_version() > old_version);
-    let view = residents.connections().expect("清单").pop().expect("一条");
+    let state = residents.residents_state().expect("定义状态视图");
+    assert!(state.version > old_version, "版本随外部变化推进");
+    assert!(state.error.is_none());
+    assert!(state.services.is_empty());
+    let view = state.connections.first().expect("一条").clone();
     assert_eq!(
         view.target, "https://external.example/rpc",
         "外部合法修改收敛到视图"
@@ -1016,9 +1020,19 @@ pub(crate) fn external_invalid_definitions_keep_last_good_block_writes_and_recov
             .unwrap_or_default()
             .contains("mcp-connections.yaml")
     );
-    let list = residents.connections().expect("保留 last-good 列表");
-    assert_eq!(list.len(), 1, "非法外部内容不得清空 last-good");
-    assert_eq!(list[0].target, "https://mcp.example/rpc");
+    let state = residents.residents_state().expect("错误态定义状态视图");
+    assert!(
+        state
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("mcp-connections.yaml"),
+        "错误与版本 / 数据同快照返回"
+    );
+    assert!(state.version > base);
+    assert_eq!(state.connections.len(), 1, "非法外部内容不得清空 last-good");
+    assert_eq!(state.connections[0].target, "https://mcp.example/rpc");
+    assert!(state.services.is_empty());
     let err = residents
         .set_connection_enabled(residents.residents_version(), "remote", false)
         .expect_err("错误态写入口必须停写");

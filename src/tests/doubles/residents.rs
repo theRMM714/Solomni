@@ -554,3 +554,58 @@ pub(crate) fn vault_secret_ops(
     crate::entry::assembly::secrets_with(modules, vault_store_for(root, source))
         .expect("装真实 vault 入站面")
 }
+
+/// 目的：可计数摘要校验次数的 vault 存储替身（验证一次状态视图只做一次外部摘要校验）。
+pub(crate) struct CountingFingerprintStore {
+    inner: InMemorySecretStore,
+    fingerprint: Mutex<Option<String>>,
+    fingerprint_reads: Mutex<usize>,
+}
+
+impl CountingFingerprintStore {
+    pub(crate) fn new() -> CountingFingerprintStore {
+        CountingFingerprintStore {
+            inner: InMemorySecretStore::new(),
+            fingerprint: Mutex::new(None),
+            fingerprint_reads: Mutex::new(0),
+        }
+    }
+    pub(crate) fn set_fingerprint(&self, value: &str) {
+        *self.fingerprint.lock().expect("锁") = Some(value.to_string());
+    }
+    pub(crate) fn fingerprint_reads(&self) -> usize {
+        *self.fingerprint_reads.lock().expect("锁")
+    }
+    pub(crate) fn reset_fingerprint_reads(&self) {
+        *self.fingerprint_reads.lock().expect("锁") = 0;
+    }
+}
+
+impl crate::units::business::catalog::secrets::ports::SecretStore for CountingFingerprintStore {
+    fn load(&self) -> Result<VaultEntries, VaultError> {
+        self.inner.load()
+    }
+    fn save(&self, values: &VaultEntries) -> Result<(), VaultError> {
+        self.inner.save(values)
+    }
+    fn unlock(&self, passphrase: &str) -> Result<VaultEntries, VaultError> {
+        self.inner.unlock(passphrase)
+    }
+    fn init_with_passphrase(&self, passphrase: &str) -> Result<VaultEntries, VaultError> {
+        self.inner.init_with_passphrase(passphrase)
+    }
+    fn set_recovery(&self, passphrase: &str) -> Result<(), VaultError> {
+        self.inner.set_recovery(passphrase)
+    }
+    fn clear_recovery(&self) -> Result<(), VaultError> {
+        self.inner.clear_recovery()
+    }
+    fn fingerprint(&self) -> Result<Option<String>, VaultError> {
+        *self.fingerprint_reads.lock().expect("锁") += 1;
+        Ok(self.fingerprint.lock().expect("锁").clone())
+    }
+    fn tracks_fingerprint(&self) -> bool {
+        true
+    }
+    fn invalidate(&self) {}
+}

@@ -5,7 +5,7 @@
 
 use crate::kernel::api::net::{self, Answer, Call};
 use crate::presentation::faces::Faces;
-use crate::units::business::catalog::secrets::api::SecretOwner;
+use crate::units::business::catalog::secrets::api::VaultStateView;
 use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
 use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::turn::turn::api::Output;
@@ -982,10 +982,10 @@ type ServicesFields = (
 );
 
 /// 常驻服务状态摘要：模块页与 MCP 连接页共用同一份投影。
-fn services_fields(faces: &Faces) -> Result<ServicesFields, String> {
-    let services = faces
-        .residents
-        .services()?
+fn services_fields(faces: &Faces, vault: &VaultStateView) -> Result<ServicesFields, String> {
+    let residents_state = faces.residents.residents_state_with_vault(vault)?;
+    let services = residents_state
+        .services
         .iter()
         .map(|s| {
             json!({
@@ -1003,17 +1003,16 @@ fn services_fields(faces: &Faces) -> Result<ServicesFields, String> {
             })
         })
         .collect();
-    let connections = faces
-        .residents
-        .connections()?
+    let connections = residents_state
+        .connections
         .iter()
         .map(|c| c.to_json())
         .collect();
     Ok((
         services,
         connections,
-        faces.residents.residents_version(),
-        faces.residents.residents_error(),
+        residents_state.version,
+        residents_state.error,
     ))
 }
 
@@ -1022,8 +1021,9 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
     // 清单与每个模块 / 服务的启停一次取齐：初连、重连与改变登记处的动作才取整份快照，不逐个往返。
     let modules_state = faces.modules.state()?;
     let (modules_list, pending_list, rejected_list) = modules_fields(&modules_state);
+    let vault = faces.secrets.vault_state();
     let (services_list, connections_list, residents_version, residents_error) =
-        services_fields(faces)?;
+        services_fields(faces, &vault)?;
     // 会话形态取落盘 meta（单一真相）：一次取齐有效会话与损坏条目，sessions 与 history 共用同一快照。
     let snapshot = faces.history.snapshot()?;
     // 会话快照带上"当前等用户裁决的那张卡"：它由核心的裁决队给（与推的 decision_card 同一份事实）。
@@ -1066,9 +1066,9 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "settings": settings,
         "registry_version": registry_state.version,
         "registry_error": registry_state.error,
-        "vault": faces.secrets.status(),
-        "vault_version": faces.secrets.vault_version(),
-        "vault_error": faces.secrets.vault_error(),
+        "vault": vault.status,
+        "vault_version": vault.version,
+        "vault_error": vault.error,
         // 本机 IO 并发准入的只读快照：计数、峰值与最近拒绝（设置页与诊断读它）。
         "admission": crate::kernel::api::admit::snapshot(),
         // 回执说明的界面词表：语言按设置协商，模板源文本由后端给（前端只做参数替换）。
@@ -1102,8 +1102,9 @@ fn domain_state_json(
     let modules_state = faces.modules.state()?;
     let registry_state = faces.registry.state()?;
     let workspace_state = faces.session_ops.workspace_state()?;
+    let vault = faces.secrets.vault_state();
     let (services_list, connections_list, residents_version, residents_error) =
-        services_fields(faces)?;
+        services_fields(faces, &vault)?;
     let mut out = json!({
         "workspace_version": workspace_state.version,
         "workspace_error": workspace_state.error.clone(),
@@ -1113,9 +1114,9 @@ fn domain_state_json(
         "modules_error": modules_state.error.clone(),
         "residents_version": residents_version,
         "residents_error": residents_error,
-        "vault": faces.secrets.status(),
-        "vault_version": faces.secrets.vault_version(),
-        "vault_error": faces.secrets.vault_error(),
+        "vault": vault.status,
+        "vault_version": vault.version,
+        "vault_error": vault.error,
         "admission": crate::kernel::api::admit::snapshot(),
     });
     if since_residents != Some(residents_version) {
@@ -1167,11 +1168,9 @@ fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, Stri
     let raw = snapshot.configs.get(id).cloned().unwrap_or_default();
     let overrides = crate::units::business::catalog::modules::api::declared_values(decl, &raw);
     let values = crate::units::business::catalog::modules::api::merge_values(decl, &overrides)?;
-    let secrets: serde_json::Map<String, serde_json::Value> = faces
-        .secrets
-        .declared()?
+    let (vault, declared) = faces.secrets.module_secrets_view(id)?;
+    let secrets: serde_json::Map<String, serde_json::Value> = declared
         .into_iter()
-        .filter(|s| matches!(&s.owner, SecretOwner::Module(module) if module == id))
         .map(|s| {
             (
                 s.name,
@@ -1185,7 +1184,7 @@ fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, Stri
         "groups": decl.groups,
         "values": values,
         "secrets": secrets,
-        "vault": faces.secrets.status(),
+        "vault": vault.status,
     }))
 }
 

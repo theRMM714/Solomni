@@ -12,6 +12,7 @@
 | `src/units/business/residents.rs` | 单元根：只声明子业务（`api` / `detail` / `domain` / `ports` / `service`） |
 | `src/units/business/residents/api.rs` | 统一管理 API（`ResidentOps`）与 DTO（`ServiceView` / `ServiceDetail` / `ConnectionView` / `ConnectionDetail` / `ConnectionDraft` / `Operation` / `ApprovalState` 等）；未注入时的空实现 `NoResidents` |
 | `src/units/business/residents/ports.rs` | 出站端口：模块服务与核心级 MCP 连接适配器（`ServiceAdapter` / `ServiceInstance` / `LaunchSpec` / `ConnectionAdapter` / `ConnectionLaunchSpec` / 刷新三态 `OperationsRefresh`）、操作信任落盘（`ServiceTrustStore`）、连接登记落盘（`ConnectionStore`）与连接引用事实（`ConnectionRefs`） |
+| `src/units/business/residents/service/views.rs` | 常驻服务 / MCP 连接定义读视图组装：同一 ResidentsSnapshot 与 vault 状态视图下产出服务 / 连接 / 版本 / 错误 |
 | `src/units/business/residents/service/definitions.rs` | 常驻服务信任 / MCP 连接登记版本化定义快照模型：对账节拍、窄监听、周期兜底、非法内容稳定窗口、写前权威盘面 preflight 与发布 |
 | `src/units/business/residents/service.rs` | 模块服务注册表与生命周期（启停 / 开关 / 调用 / 租约回收）；操作基线 / 待确认 / 已拒绝状态、调用期授权门、刷新冻结与差异卡裁决；连接状态字段与组合根注入入口；常驻服务信任 / MCP 连接登记版本化定义快照（窄监听、周期对账、稳定窗口错误态、写前权威盘面 preflight 与 expected_version 冲突） |
 | `src/units/business/residents/service/connection.rs` | 核心级 MCP 连接登记用例：带 expected_version 的增删改启停、密钥边界、被引用拒绝删除、起停 / 崩溃标记 / 租约回收、运行实例定义变化检测与待显式重启保护、与模块服务同一条基线与统一裁决通道 |
