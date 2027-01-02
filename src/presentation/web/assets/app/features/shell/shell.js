@@ -47,7 +47,18 @@ async function refreshState() {
 
 /** 拉一次 /api/state：快照投影进状态（app/stores/state.js），再补新会话的盘上转录并重画。 */
 async function refreshSnapshot() {
-  const s = await api('GET', '/api/state', null, { timeoutMs: STATE_TIMEOUT_MS });
+  let s;
+  try {
+    s = await api('GET', '/api/state', null, { timeoutMs: STATE_TIMEOUT_MS });
+  } catch (err) {
+    // 首次快照失败：留在主区如实说明原因并给重试；已就绪后的失败不改主区四态。
+    if (!state.loaded) {
+      const msg = err && err.message ? String(err.message) : String(err || '');
+      state.loadError = msg || shellCopy.loadErrorFallback;
+    }
+    renderMain();
+    throw err;
+  }
   const opened = stores.projectSnapshot(state, s);
   // 盘上转录是新会话的前缀：补上它，之后的实时事件按 seq 接上。
   for (const cur of opened) app.hydrateHistory(cur);
@@ -58,16 +69,82 @@ async function refreshSnapshot() {
   app.renderSidebar();
   app.renderHistory();
   if (opened.length) app.renderTabs();
+  renderMain();
   const cur = app.activeSession();
-  // 没有会话也要画主区：空态与「新建工作」入口是首屏唯一的去处。
-  if (!cur) { app.renderStream(true); app.syncComposer(null); app.syncStatusbar(null); }
   if (cur) {
-    app.syncStatusbar(cur);
-    app.syncTyping(cur); app.syncSendButton(cur); app.syncComposer(cur);
     // 提交信息不塞进每 3 秒的 /api/state：按需、低频刷新（后台 agent 提交也能跟上）。
     if (!cur.workAt || Date.now() - cur.workAt > 15000) loadWork(cur.sid);
   }
   if (registryChanged) registry.notify();
+}
+
+/// 主区四态的唯一收口：loading / error 关掉输入区与状态条并铺占位，empty / session 交回现有渲染规则。
+function hideMainControls() {
+  for (const sel of ['#composer', '#composer-splitter', '#readonly-bar', '#session-status']) {
+    const node = $(sel);
+    if (node) node.classList.add('hidden');
+  }
+}
+
+/// 把主区占位节点换到 #stream（只用于还没有会话可画的 loading / error 两态）。
+function paintMainPlaceholder(node) {
+  const box = $('#stream');
+  if (!box) return;
+  box.innerHTML = '';
+  if (node) box.appendChild(node);
+}
+
+function renderMain() {
+  const cur = app.activeSession();
+  if (!state.loaded && !state.loadError) {
+    hideMainControls();
+    const wrap = doc.createElement('div');
+    wrap.className = 'empty';
+    const tip = doc.createElement('div');
+    tip.className = 'tip';
+    tip.textContent = shellCopy.loadingTip;
+    wrap.appendChild(tip);
+    paintMainPlaceholder(wrap);
+    return 'loading';
+  }
+  if (state.loadError) {
+    hideMainControls();
+    paintMainPlaceholder(ui.callout({
+      tone: 'error',
+      title: shellCopy.loadErrorTitle,
+      text: state.loadError,
+      actions: [{ label: shellCopy.retry, cls: 'btn btn-primary', onClick: () => { retryState(); } }],
+    }));
+    return 'error';
+  }
+  if (!cur) {
+    // 没有会话也要画主区：空态与「新建工作」入口是首屏唯一的去处。
+    app.renderStream(true);
+    app.syncComposer(null);
+    app.syncStatusbar(null);
+    return 'empty';
+  }
+  app.renderStream();
+  app.syncStatusbar(cur);
+  app.syncTyping(cur);
+  app.syncSendButton(cur);
+  app.syncComposer(cur);
+  return 'session';
+}
+
+/* 首次快照成功后启动事件流 / 更新检查 / 长轮询；失败后重试成功也从这里启动，失败期间不提前启动。 */
+let flowsStarted = false;
+function startFlows() {
+  if (flowsStarted) return;
+  flowsStarted = true;
+  eventStream.prime(state.wsBootId);
+  checkUpdatesOnStartup();
+  pollLoop();
+}
+
+/// 主区错误态的「重试」：重新拉 /api/state；失败由 refreshSnapshot 落回错误态，成功才启动后续流程。
+function retryState() {
+  refreshState().then(startFlows, () => {});
 }
 
 /// 顶部提示状态带：把一份 callout 规格画进宿主；空规格就整条收起。
@@ -231,7 +308,7 @@ export function mount(root, deps) {
     doc.addEventListener('visibilitychange', () => { if (!doc.hidden) eventStream.retryNow('visible'); });
   }
   setConn('connecting', { reason: '正在连接事件流' });
-  Object.assign(root, { modelOptions, registry, onRegistryChange, refreshState, renderFenceBanner, renderToolchainBanner, eventStream, pollLoop, setConn, eventError, resyncConnection, openConnPanel });
+  Object.assign(root, { modelOptions, registry, onRegistryChange, refreshState, renderMain, renderFenceBanner, renderToolchainBanner, eventStream, pollLoop, setConn, eventError, resyncConnection, openConnPanel });
 }
 
 /* 启动接线：输入区、抽屉遮罩、首次刷新；由 main.js 在所有功能挂好之后调用。 */
@@ -251,8 +328,7 @@ export function start() {
   $('#btn-upload').onclick = () => app.pickUploadFile();
   $('#conn-state').onclick = openConnPanel;
   app.setupSidebar();
-
-  refreshState()
-    .then(() => { eventStream.prime(state.wsBootId); checkUpdatesOnStartup(); pollLoop(); })
-    .catch((err) => ui.notice('初始化失败', err.message, 'err'));
+  // 快照回来前先铺主区的加载态：首屏输入区在 HTML 里默认隐藏，等待期也不会露出空壳。
+  renderMain();
+  refreshState().then(startFlows, () => {});
 }

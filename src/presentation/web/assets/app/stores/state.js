@@ -37,6 +37,9 @@ export function createState() {
     pathRoots: null,
     wsUrl: null,
     wsBootId: null,
+    // 首屏四态的输入：首次快照到达前 loaded=false，首次拉取失败记 loadError 供主区渲染错误态与重试。
+    loaded: false,
+    loadError: null,
   };
 }
 
@@ -186,6 +189,9 @@ export function projectSnapshot(state, s) {
   state.vm_tools = Array.isArray(s.vm_tools) ? s.vm_tools : [];
   // 回执说明的词表随快照下来：工具卡片按码取文本，不自己复制一份中文表。
   if (s.i18n) { state.i18n = s.i18n; setCatalog(s.i18n); }
+  // 快照成功即视为主区已就绪；失败态在 shell.js 的落错误路径里写 loadError。
+  state.loaded = true;
+  state.loadError = null;
   return opened;
 }
 

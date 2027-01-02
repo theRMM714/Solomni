@@ -219,6 +219,8 @@ function runCase(name) {
     }
     ok(!html.includes('composer-inner'), '旧 composer-inner 结构已移除');
     ok(card.indexOf('id="input"') < card.indexOf('id="btn-upload"') && card.indexOf('id="btn-upload"') < card.indexOf('id="btn-send"'), '输入框与工具条顺序应保留在当前阅读顺序');
+    const hiddenAt = (id) => new RegExp('id="' + id + '"[^>]*class="[^"]*\\bhidden\\b').test(html);
+    ok(hiddenAt('composer') && hiddenAt('composer-splitter'), '首屏 #composer 与 #composer-splitter 默认带 hidden，快照到达前不先露出输入区');
   } else {
     fails.push('未知场景 ' + name);
   }

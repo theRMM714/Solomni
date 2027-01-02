@@ -1,4 +1,4 @@
-/* Solomni 组件库：按钮、图标按钮、提示、表单、弹层、菜单、折叠、toast、空态与骨架。
+/* Solomni 组件库：按钮、图标按钮、提示、表单、弹层、菜单、折叠、toast、空态与主区占位。
  * 约束：只引用 /tokens.css 的变量；不写字面量颜色或时长（tokens.smoke.cjs 守着）。
  * 联动：页面布局在 /style.css；组件工厂在 app/ui/。 */
 /* 原生下拉展开层与滚动条跟随深色；控件外观由本文件接管。 */
@@ -393,7 +393,7 @@ select.field-input {
 .toast.warn { color: var(--color-warn); }
 .toast.err { color: var(--color-err); }
 
-/* ---- 空态 / 骨架 / 小徽标 ---- */
+/* ---- 空态 / 主区加载与错误占位 / 小徽标 ---- */
 .empty { margin: auto; text-align: center; color: var(--color-text-dim); }
 .empty-logo { display: block; width: var(--fs-xl); height: var(--fs-xl); margin: 0 auto var(--sp-2); color: var(--color-text-dim); }
 .empty .tip { font-size: var(--fs-l); color: var(--color-text); }
