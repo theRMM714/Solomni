@@ -19,8 +19,9 @@ let g, doc, state, ui, app;
  *   轮（article.turn）= 一次模型回复（同 reply 的正文 / 思维链 / 工具行）。
  * 回合是折叠与内层滚动的单位：外层 #stream 滚回合，展开回合的 .loop-body 限高内滚（折叠时按自然高度不内滚）；
  *   折叠只留回合头 + 该回合最后一条助手正文。
- * 增量：只处理 s.lines 里还没渲染过的尾部；同一 reply 的后续行只重建这一轮（折叠状态按 key 恢复）。
- * 整帧重建只发生在：切会话、重置快照、思维链开关、会话说明变化、渲染计数倒退。 */
+ * 增量：按**行对象**对账，只处理 s.lines 里还没渲染过的尾部；同一 reply 的后续行只重建这一轮（折叠状态按 key 恢复）；
+ *   尾部有变动（占位行被权威行替换）就从第一个受影响的回合起重画，前面的回合一个节点不动。
+ * 整帧重建只发生在：切会话、重置快照、思维链开关、会话说明变化、显式置位的 forceFull。 */
 
 /// 一轮气泡：身份 / 思维链 / 正文 / 工具组；思维链与工具组各自折叠，整轮可折叠。
 function buildTurn(group, s) {
@@ -297,20 +298,51 @@ function placePart(l, s) {
   lp.tail = bodyPart(l) ? turn.node : null;
 }
 
+/// 第 common 个已渲染行起有了变动（典型是占位行被权威行替换）：从它所在的回合起，回合整体拿掉重画。
+/// 为什么整回合拿掉：回合按起行切分，起行一换，其后各行的归属跟着变，按新行序重新落位才与 loopsOf 的切分一致；
+///   前面的回合一个节点都不动。
+/// 流式块与打字指示先搬回留下的最后一个回合（搬节点不重建，流式里的滚动位置不丢）；没有可留的回合时由收尾的 adoptTail 接走。
+/// 返回重画的起点：保留下来仍然有效的已渲染行数。
+function cutLoopsFrom(common) {
+  let keep = 0;
+  let seen = 0;
+  for (const lp of boxes.loops) {
+    if (seen + lp.parts.length > common) break;
+    seen += lp.parts.length;
+    keep += 1;
+  }
+  if (keep) adoptTail(boxes.loops[keep - 1]);
+  for (const lp of boxes.loops.slice(keep)) boxes.done.removeChild(lp.node);
+  boxes.loops.length = keep;
+  boxes.doneState.loop = keep ? boxes.loops[keep - 1] : null;
+  boxes.doneState.last = null;
+  boxes.doneState.rendered.length = seen;
+  return seen;
+}
+
 /// 画定稿行。返回 true 表示这一步把定稿容器整帧重建了（调用方据此恢复外层与各内层滚动位置）。
+/// 追加路径与 s.lines 按**行对象**对账：已画过的行（doneState.rendered）必须仍是会话行的前缀；
+/// 前缀之后有变动（占位行被权威行替换、行被删改）就从第一个受影响的回合起重画，整帧只留给上面列的场合。
 function renderDone(s, full) {
   if (!boxes.done) return false;
   const note = sessionNote(s);
   const noteText = note ? note.textContent : '';
   const show = !!state.settings.show_reasoning;
-  const bad = full || !!s.forceFull || boxes.doneState.owner !== s.sid || boxes.doneState.count > s.lines.length
+  // rendered 与 owner 只在整帧重建时一起写：owner 对得上，rendered 就一定在。
+  const rendered = boxes.doneState.rendered;
+  let common = 0;
+  let bad = full || !!s.forceFull || boxes.doneState.owner !== s.sid
     || boxes.doneState.show !== show || boxes.doneState.note !== noteText;
+  if (!bad) {
+    while (common < rendered.length && s.lines[common] === rendered[common]) common += 1;
+    if (common < rendered.length) common = cutLoopsFrom(common);
+  }
   let rebuilt = false;
   if (bad) {
     s.forceFull = false;
     boxes.done.innerHTML = '';
     boxes.loops = [];
-    boxes.doneState = { owner: s.sid, count: 0, show, note: noteText, last: null, loop: null };
+    boxes.doneState = { owner: s.sid, count: 0, show, note: noteText, last: null, loop: null, rendered: [] };
     if (note) boxes.done.appendChild(note);
     // 整帧：按回合一次画完（键取自触发行的 id，折叠状态按它恢复；#stream 的滚动位置由调用方恢复）。
     for (const lp of loopsOf(s.lines)) {
@@ -319,12 +351,12 @@ function renderDone(s, full) {
       for (const p of lp.parts) placePart(p, s);
       syncLoopHead(handle);
     }
-    boxes.doneState.count = s.lines.length;
+    boxes.doneState.rendered = s.lines.slice();
     rebuilt = true;
-  } else if (boxes.doneState.count < s.lines.length) {
-    for (const l of s.lines.slice(boxes.doneState.count)) placePart(l, s);
-    boxes.doneState.count = s.lines.length;
+  } else {
+    for (const l of s.lines.slice(common)) { placePart(l, s); rendered.push(l); }
   }
+  boxes.doneState.count = boxes.doneState.rendered.length;
   adoptTail(boxes.doneState.loop);
   flushScroll(s);
   return rebuilt;

@@ -2,7 +2,8 @@
  * 用法：node src/presentation/web/assets/app/features/transcript/transcript.smoke.cjs
  *   输出 TRANSCRIPT-SMOKE-OK / FAIL。
  * 盯的契约：行身份全读结构化字段；流式块按到达顺序累积、绝不丢；
- *   重置快照按「重置快照后的活动视图」整体重建；水位以下的批次丢掉而不是重放；裁剪后按历史重新对齐并作废实时运行态。 */
+ *   重置快照按「重置快照后的活动视图」整体重建；水位以下的批次丢掉而不是重放；裁剪后按历史重新对齐并作废实时运行态；
+ *   状态对账不挡事件队列（批次先吸收上屏，对账在后台）；权威行替换乐观回显走定点路径，定稿容器不整帧重建。 */
 const fs = require("fs");
 const path = require("path");
 const model = require("./model.js");
@@ -10,6 +11,9 @@ const events = require("./events.js");
 const scroll = require("./scroll.js");
 const flow = require("../flow/flow.js");
 const partsMod = require("./parts.js");
+const turnMod = require("./turn.js");
+const { boxes } = require("./dom.js");
+const { createWsStream } = require("../../core/ws.js");
 
 async function main() {
 
@@ -204,6 +208,123 @@ await events.applyLines([{ seq: 10, sid: "s2", events: [{ type: "delta", kind: "
 check(calls.tick === before.tick + 1 && calls.renderAll === before.full, "纯流式增量只排合并渲染");
 await events.applyLines([{ seq: 11, sid: "s2", events: [{ type: "notice", text: "定稿" }] }]);
 check(calls.renderAll === before.full + 1, "定稿事件整帧重建");
+
+/* ---------- 事件队列：状态对账在途不挡后续批次的吸收与上屏（core/ws.js 的 lineQueue 只等 applyLines） ---------- */
+// 对账悬挂在一个手动放行的闸门上；真实 shell.js 里它排成串行队列，这里只验「批次不等它」。
+const gates = [];
+app.refreshState = () => { calls.refresh += 1; return new Promise((resolve) => gates.push(resolve)); };
+app.eventError = (e) => fails.push("后台对账出错：" + e);
+const sock = { readyState: 0, sent: [], onmessage: null, onclose: null,
+  send: (raw) => sock.sent.push(JSON.parse(raw)), close: () => { sock.readyState = 3; if (sock.onclose) sock.onclose(); } };
+const stream = createWsStream({
+  discover: async () => ({ ws_url: "ws://stub", boot_id: "b1" }),
+  WebSocket: () => { sock.readyState = 1; return sock; },
+  onStatus: () => {}, onTrim: () => {},
+  onLines: (lines) => events.applyLines(lines),
+  onError: (e) => fails.push("事件流出错：" + e),
+});
+const running = stream.run();
+for (let i = 0; i < 50 && typeof sock.onmessage !== "function"; i += 1) await new Promise((r) => setImmediate(r));
+check(typeof sock.onmessage === "function", "事件流连上桩 WebSocket");
+sock.onmessage({ data: JSON.stringify({ type: "hello", boot_id: "b1" }) });
+await new Promise((r) => setImmediate(r));
+const feed = (seq, evs) => sock.onmessage({ data: JSON.stringify({ type: "events", head: seq, lines: [{ seq, sid: "s2", events: evs }] }) });
+const q0 = { tick: calls.tick, full: calls.renderAll, refresh: calls.refresh };
+events.progress.needState = true;
+// 第一批带 usage（置位对账）与定稿行，第二批是流式增量：两批都要在对账放行之前上屏。
+feed(20, [{ type: "usage", total_tokens: 1 }, { type: "notice", text: "第一批" }]);
+feed(21, [{ type: "delta", kind: "start" }]);
+await new Promise((r) => setImmediate(r));
+await new Promise((r) => setImmediate(r));
+check(calls.renderAll === q0.full + 1 && calls.tick === q0.tick + 1, "对账未回来，两批事件都已吸收并上屏");
+check(calls.refresh === q0.refresh + 1 && events.progress.needState === false, "置位的对账在渲染之后只排一次");
+// 对账在途时又有事件置位：下一批到达再排一次，别的客户端改的状态不会被吞掉。
+feed(22, [{ type: "usage", total_tokens: 2 }]);
+await new Promise((r) => setImmediate(r));
+await new Promise((r) => setImmediate(r));
+check(calls.refresh === q0.refresh + 2 && events.progress.needState === false, "对账在途时的置位不丢，下一批再排一次");
+for (const g of gates) g();
+stream.stop();
+await running;
+check(stream.cursor() === 22 && sock.sent.some((m) => m.type === "subscribe"), "事件流游标跟到最新批次");
+
+/* ---------- 定稿容器：权威行替换占位行走定点路径，不整帧重建（桩 DOM + 真实 turn.js / parts.js） ---------- */
+const world = { clears: 0 };
+function makeEl(tag) {
+  const el = { tag, children: [], parentNode: null, dataset: {}, className: "", textContent: "", attrs: {}, listeners: {} };
+  el.classList = {
+    add: (c) => { if (!el.classList.contains(c)) el.className = (el.className + " " + c).trim(); },
+    remove: (c) => { el.className = el.className.split(/\s+/).filter((x) => x && x !== c).join(" "); },
+    contains: (c) => el.className.split(/\s+/).indexOf(c) >= 0,
+  };
+  el.setAttribute = (k, v) => { el.attrs[k] = String(v); };
+  el.getAttribute = (k) => (Object.prototype.hasOwnProperty.call(el.attrs, k) ? el.attrs[k] : null);
+  el.addEventListener = (t, f) => { (el.listeners[t] = el.listeners[t] || []).push(f); };
+  // 与真实 DOM 同语义：挂到一个新父节点前先从旧父节点摘下（adoptTail 搬流式块靠这个）。
+  const detach = (c) => { if (c.parentNode) c.parentNode.removeChild(c); };
+  el.appendChild = (c) => { detach(c); el.children.push(c); c.parentNode = el; return c; };
+  el.insertBefore = (c, ref) => { detach(c); const i = ref ? el.children.indexOf(ref) : -1; if (i < 0) el.children.push(c); else el.children.splice(i, 0, c); c.parentNode = el; return c; };
+  el.replaceChild = (n, old) => { const i = el.children.indexOf(old); el.children[i] = n; n.parentNode = el; old.parentNode = null; return old; };
+  el.removeChild = (c) => { const i = el.children.indexOf(c); if (i >= 0) el.children.splice(i, 1); c.parentNode = null; return c; };
+  let html = "";
+  Object.defineProperty(el, "innerHTML", { get: () => html, set: (v) => { html = v; if (v === "") { el.children = []; if (el === boxes.done) world.clears += 1; } } });
+  return el;
+}
+const sdoc = { createElement: makeEl };
+const sstate = { sessions: new Map(), settings: { show_reasoning: false } };
+const sui = { iconButton: (o) => { const b = makeEl("button"); b.setAttribute("aria-label", o.label); b.onclick = o.onClick || null; return b; } };
+const sapp = { escHtml: (x) => String(x), forkAt() {} };
+turnMod.mount({}, { g: {}, doc: sdoc, state: sstate, ui: sui, app: sapp });
+partsMod.mount({}, { g: {}, doc: sdoc, state: sstate, ui: sui, app: sapp });
+const openDone = (s) => {
+  boxes.done = makeEl("div"); boxes.done.className = "stream-done"; boxes.live = makeEl("div"); boxes.typing = makeEl("div");
+  boxes.owner = s.sid; boxes.loops = [];
+  boxes.doneState = { owner: null, count: 0, show: null, note: "", last: null, loop: null };
+};
+const domOf = (row) => { for (const lp of boxes.loops) if (lp.parts.indexOf(row) >= 0) return lp; return null; };
+
+const sd = mkSession("sd");
+openDone(sd);
+sd.lines = [{ id: 1, cls: "user", who: "用户", text: "第一问" }, { id: 2, cls: "line", who: "甲", speaker: "甲", reply: 1, text: "第一答" }];
+check(turnMod.renderDone(sd, false) === true && boxes.doneState.count === 2 && boxes.loops.length === 1, "首次画定稿行整帧建立");
+sd.lines.push({ cls: "user", who: "用户", text: "第二问", pending: true });
+check(turnMod.renderDone(sd, false) === false && boxes.doneState.count === 3 && boxes.loops.length === 2, "乐观回显按追加路径落位，自成一回合");
+const placeholderLoop = boxes.loops[1];
+const clearsBefore = world.clears;
+events.absorb(sd, { type: "transcript", lines: [{ id: 3, kind: "user", line: "第二问" }] });
+check(sd.forceFull !== true, "权威行替换占位行不要求整帧");
+check(turnMod.renderDone(sd, false) === false && world.clears === clearsBefore, "权威行替换占位行：定稿容器不清空、不整帧重建");
+check(boxes.doneState.count === 3 && boxes.loops.length === 2 && boxes.loops[1].key === "L3" && boxes.loops[1].node !== placeholderLoop.node, "权威行开自己的回合（键取行 id），占位回合撤下");
+check(placeholderLoop.node.parentNode === null && boxes.done.children.indexOf(placeholderLoop.node) < 0, "占位回合的节点已从定稿容器移除");
+check(boxes.loops[1].parts.length === 1 && boxes.loops[1].parts[0].id === 3 && domOf(sd.lines[2]) === boxes.loops[1], "新回合里只有权威行");
+check(boxes.done.children.map((c) => c.dataset.key).join(",") === "L1,L3", "定稿容器的回合顺序与行序一致");
+
+// 权威行之前夹了一条系统行：占位回合撤下，系统行归上一回合，权威行照常开新回合（与 loopsOf 的切分一致）。
+sd.lines.push({ cls: "user", who: "用户", text: "第三问", pending: true });
+turnMod.renderDone(sd, false);
+events.absorb(sd, { type: "transcript", lines: [{ id: 4, kind: "notice", line: "提示" }, { id: 5, kind: "user", line: "第三问" }] });
+check(turnMod.renderDone(sd, false) === false && world.clears === clearsBefore && boxes.loops.length === 3 && boxes.loops[2].key === "L5", "权威行前的系统行归上一回合，权威行开新回合");
+check(domOf(sd.lines[2]) === boxes.loops[1] && domOf(sd.lines[3]) === boxes.loops[1] && domOf(sd.lines[4]) === boxes.loops[2], "系统行落在权威行之前那个回合里");
+
+// 占位行之后、权威行之前混进了系统行：从占位行所在回合起重画，前面的回合节点不动。
+sd.lines.push({ cls: "user", who: "用户", text: "第四问", pending: true });
+events.absorb(sd, { type: "notice", text: "插一句" });
+turnMod.renderDone(sd, false);
+const headNode = boxes.loops[0].node;
+events.absorb(sd, { type: "transcript", lines: [{ id: 6, kind: "user", line: "第四问" }] });
+check(turnMod.renderDone(sd, false) === false && world.clears === clearsBefore && boxes.loops[0].node === headNode, "从受影响的回合起重画：不整帧、前面的回合节点不动");
+check(boxes.loops.length === 4 && boxes.loops[3].key === "L6" && domOf(sd.lines[5]) === boxes.loops[2] && domOf(sd.lines[6]) === boxes.loops[3], "重画后的回合归属与行序一致");
+check(boxes.doneState.count === sd.lines.length, "渲染计数对齐会话行数");
+
+// 新会话的第一条就是占位行（没有上一回合）：权威行到达后流式块与打字指示归到它开的回合。
+const sn = mkSession("sn");
+openDone(sn);
+sn.lines = [{ cls: "user", who: "用户", text: "开张", pending: true }];
+check(turnMod.renderDone(sn, false) === true && boxes.loops.length === 1 && boxes.loops[0].key === "LP0", "没有上一回合时占位行照常落位");
+const clearsNew = world.clears;
+events.absorb(sn, { type: "transcript", lines: [{ id: 1, kind: "user", line: "开张" }] });
+check(turnMod.renderDone(sn, false) === false && world.clears === clearsNew && boxes.loops.length === 1 && boxes.loops[0].key === "L1", "新会话的权威行替换占位行不整帧重建");
+check(boxes.live.parentNode === boxes.loops[0].body && boxes.typing.parentNode === boxes.loops[0].body, "流式容器与打字指示归到权威行开的回合");
 
 /* ---------- 滚动跟随：锁存只在滚动事件推进，容差以内的上滚也算离开底部 ---------- */
 check(scroll.bottomGap({ scrollHeight: 1000, scrollTop: 900, clientHeight: 100 }) === 0, "在底部时距底为 0");
