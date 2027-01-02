@@ -11,7 +11,7 @@ let g, state, api, app;
 /* 已应用到的批序号（**单调游标**）。
    事实只有一条来路（事件台）：批次按 seq 到达，游标只前进；服务端裁剪造成跳号时由
    `oldest` 触发一次历史重放重新对齐（见 trimAlign）。
-   状态（侧栏/历史）可能被**别的客户端**改了：置位 needState，由轮询统一拉一次。 */
+   状态（侧栏/历史）可能被**别的客户端**改了：置位 needState，下一批事件到达时在后台对账拉一次。 */
 const progress = { seq: 0, needState: false, at: Date.now() };
 
 /* 回档/重置：清空当前会话视图，并按服务端给的**活动视图**整体重建。
@@ -79,10 +79,9 @@ function absorb(s, ev) {
       break;
     case 'transcript':
       // 服务端权威转录：每行带会话内稳定 id（回档按 id 定位）。
-      // 权威行到达：撤掉乐观回显与流式块，改用服务端的行；带 tool 的行渲染成工具卡片。
-      const hadPending = s.lines.some((x) => x.pending);
+      // 权威行到达：撤掉乐观回显（占位行）与流式块，改用服务端的行；带 tool 的行渲染成工具卡片。
+      // 占位行总在行尾：渲染层按行位置撤下它自己开的回合、把权威行接着画，不整帧重建（见 turn.js renderDone）。
       s.lines = s.lines.filter((x) => !x.pending);
-      if (hadPending) s.forceFull = true; // 乐观回显被权威行替换：整帧重建，别留下没有 id 的旧节点
       for (const l of ev.lines) {
         // 身份与样式**全读结构化字段**（种类 / 说话人 / 动词），不再从正文里抠标签（见 lineParts）。
         const parts = lineParts(l);
@@ -216,7 +215,8 @@ function applyBatch(seq, sid, events) {
   return absorbEvents(s, events);
 }
 
-async function applyLines(lines) {
+/** 收一批事件：先吸收、先上屏，状态对账放到后台——事件队列（core/ws.js 的 lineQueue）只等吸收与渲染。 */
+function applyLines(lines) {
   let mode = 'none';
   for (const item of lines) {
     try {
@@ -226,15 +226,17 @@ async function applyLines(lines) {
       // 运行态只在 applyBatch 里由事件改：这里碰它，迟到的流式增量会把「停止」误翻回「发送」。
     } catch { /* 单行损坏不拖垮轮询 */ }
   }
-  // 别的客户端（演示脚本、另一个标签页）建 / 删 / 改会话时侧栏自己跟上：未知会话立刻置 progress.needState，其余靠 3 秒兜底。
-  if (progress.needState || Date.now() - progress.at > 3000) {
-    progress.needState = false;
-    progress.at = Date.now();
-    await app.refreshState();
-  }
   // 纯流式增量只 append 新节点（折叠、<pre> 滚动、外层滚动都不被打断）。
   if (mode === 'full') app.renderAll();
   else if (mode === 'live') app.scheduleLiveTick();
+  // 别的客户端（演示脚本、另一个标签页）建 / 删 / 改会话时侧栏自己跟上：未知会话立刻置 progress.needState，其余靠 3 秒兜底。
+  // 对账不挡后面的事件批次：refreshState 在 shell.js 里排成串行队列，这里不等它回来；
+  // 对账在途时又有事件置位（usage / shell / 命令回包），下一批到达会再排一次，状态不会漏。
+  if (progress.needState || Date.now() - progress.at > 3000) {
+    progress.needState = false;
+    progress.at = Date.now();
+    app.refreshState().catch((e) => app.eventError(e));
+  }
 }
 
 /** 事件台裁剪过：since 之后有一段永久丢了。丢掉滞留，跳到还留着的起点，并按历史重放当前会话。 */
