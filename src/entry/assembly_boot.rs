@@ -147,6 +147,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
                 std::process::exit(1);
             }
         };
+    registry.watch_home(crate::units::pure::layout::api::home(&root));
     // 本机 IO 并发配额：设置一读出来就装；保存设置时由核心热更新同一份。
     crate::kernel::api::admit::install(registry.app_settings().admission_limits());
     // 本机围栏能力与 Windows 容器授权：全局只保留「这台机器能装什么」。
@@ -612,7 +613,8 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             eprintln!("用法：solomni --probe-tools <模型 id>");
             std::process::exit(2);
         };
-        match core.registry_mut().probe_model_tools(id) {
+        let version = core.registry().version();
+        match core.registry_mut().probe_model_tools(version, id) {
             Ok(crate::units::business::llm::api::ProbeOutcome::Supported { detail }) => {
                 println!("[探测] 模型 {}：支持原生工具调用（{}）", id, detail);
                 println!("[探测] 已把 models.yaml 的 tools 写成 native");

@@ -19,13 +19,18 @@ impl Handle {
                 .unwrap_or("")
                 .to_string()
         };
+        let expected = || {
+            args.get("expected_version")
+                .and_then(|v| v.as_u64())
+                .ok_or_else(|| "缺少 expected_version：请先读取登记处当前版本后重试".to_string())
+        };
         match id {
             "upsert_provider" => {
-                self.upsert_provider(&s("id"), &s("base_url"), &s("api_key"))?;
+                self.upsert_provider(expected()?, &s("id"), &s("base_url"), &s("api_key"))?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "remove_provider" => {
-                let ok = self.remove_provider(&s("id"))?;
+                let ok = self.remove_provider(expected()?, &s("id"))?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": ok })))
             }
             "discover_models" => {
@@ -72,19 +77,19 @@ impl Handle {
                     context,
                     thinking,
                 };
-                self.upsert_model(draft)?;
+                self.upsert_model(expected()?, draft)?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "remove_model" => {
-                let ok = self.remove_model(&s("id"))?;
+                let ok = self.remove_model(expected()?, &s("id"))?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": ok })))
             }
             "set_core_model" => {
-                let ok = self.set_core_model(&s("id"))?;
+                let ok = self.set_core_model(expected()?, &s("id"))?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": ok })))
             }
             "probe_model_tools" => {
-                let outcome = self.probe_model_tools(&s("id"))?;
+                let outcome = self.probe_model_tools(expected()?, &s("id"))?;
                 Ok(CommandResult::Done(self.probe_json(&s("id"), &outcome)))
             }
             "probe_request_shape" => {
@@ -122,6 +127,7 @@ impl Handle {
                     })
                     .unwrap_or_default();
                 self.upsert_agent_with_connections(
+                    expected()?,
                     &s("name"),
                     &modules,
                     &connections,
@@ -133,13 +139,13 @@ impl Handle {
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "remove_agent" => {
-                let ok = self.remove_agent(&s("name"))?;
+                let ok = self.remove_agent(expected()?, &s("name"))?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": ok })))
             }
             "set_settings" => {
                 // 机器级围栏授权在核心线程里随设置一起切换：开授权后台预授，关授权丢在世会话；
                 // 两者都不需要整体重启（restart 恒为 false，保留字段给既有前端）。
-                self.apply_settings(args)?;
+                self.apply_settings(args, expected()?)?;
                 Ok(CommandResult::Done(
                     serde_json::json!({ "ok": true, "restart": false }),
                 ))
@@ -150,7 +156,11 @@ impl Handle {
 
     /// 目的：设置的部分更新——未提交的字段保留现值；`sandbox` 整段替换（本机围栏的机器级授权）。
     /// 约束：沙箱段由登记处校验；本层不解释策略。
-    pub(super) fn apply_settings(&self, args: &serde_json::Value) -> Result<(), String> {
+    pub(super) fn apply_settings(
+        &self,
+        args: &serde_json::Value,
+        expected_version: u64,
+    ) -> Result<(), String> {
         let current = self.settings()?;
         let num = |k: &str| args.get(k).and_then(|v| v.as_u64());
         // 外部工具的登记值：提交了就按提交的写（空串 = 清空登记，回到按项目内补齐自动发现）。
@@ -246,7 +256,7 @@ impl Handle {
                 lang
             },
         };
-        self.set_settings(settings)
+        self.set_settings(expected_version, settings)
     }
 
     /// 目的：探测结论 → 响应 JSON；`mode` 取探测后登记处里的实际形态（结论只翻译、不解释）。

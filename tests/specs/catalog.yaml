@@ -25,6 +25,9 @@ cases:
   - id: cargo/tests::registry
     tier: T1
     note: 登记处读写（也覆盖 llm 的模型条目）
+  - id: cargo/tests::registry_model
+    tier: T1
+    note: 登记处读模型（共享快照版本一致性 / 四份 yaml 外部合法修改收敛 / 非法内容稳定窗口与错误态 / 修复清除 / expected_version 冲突拒绝 / 写失败不动版本）
   - id: cargo/tests::startup
     tier: T1
     note: 登记处启动装载

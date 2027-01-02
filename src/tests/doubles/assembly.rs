@@ -272,7 +272,9 @@ pub(crate) fn agent_upsert_with_tools(
         chara: chara.to_string(),
         tools: tools.iter().map(|t| t.to_string()).collect(),
     };
-    core.registry_mut().agent_upsert(&draft, &allowed, &roster)
+    let version = core.registry().version();
+    core.registry_mut()
+        .agent_upsert(version, &draft, &allowed, &roster)
 }
 
 pub(crate) fn core_with(modules: Vec<Module>, gateway: ScriptGateway) -> Core {

@@ -38,7 +38,10 @@ fn compacting_replaces_the_send_view_with_one_rolling_summary() {
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_keep_percent = 0;
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -136,7 +139,10 @@ fn auto_compaction_kicks_in_when_the_history_exceeds_the_budget() {
     st.compact_keep_percent = 0;
     // Windows 上 require + write_acl=false 是非法组合；这条只验压缩阈值，先给授权。
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -205,7 +211,10 @@ fn compaction_keeps_the_recent_tail_and_the_new_user_line() {
     st.compact_at_percent = 1;
     st.compact_keep_percent = 1;
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -265,7 +274,10 @@ fn manual_compaction_reports_when_there_is_nothing_to_compact() {
     st.compact_at_percent = 0;
     st.compact_keep_percent = 15;
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -322,7 +334,10 @@ fn slash_compact_message_runs_the_command_instead_of_the_model() {
     st.compact_at_percent = 0;
     st.compact_keep_percent = 0;
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -390,7 +405,10 @@ fn compact_action_takes_only_session_id() {
     st.compact_at_percent = 0;
     st.compact_keep_percent = 0;
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -447,7 +465,10 @@ fn lowering_keep_percent_applies_to_live_manual_compaction() {
     st.compact_at_percent = 0;
     st.compact_keep_percent = 15;
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -465,7 +486,10 @@ fn lowering_keep_percent_applies_to_live_manual_compaction() {
     // 活会话是在 keep=15 时建的；这里设为 0，手动压缩必须按新值重算。
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_keep_percent = 0;
-    faces.registry.set_settings(st).expect("改保留比例");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("改保留比例");
     faces
         .commands
         .execute(CommandCall {
@@ -496,13 +520,17 @@ fn compaction_model_is_global_and_resolved_at_trigger() {
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .sid;
+    let version = core.registry().version();
     core.registry_mut()
-        .model_upsert(model_draft("m2", "M2", "m2", "p", "", 32_000))
+        .model_upsert(version, model_draft("m2", "M2", "m2", "p", "", 32_000))
         .expect("登记第二个模型");
     let mut st = core.registry().app_settings();
     st.compact_model = "m2".to_string();
     st.sandbox.machine.windows.write_acl = true;
-    core.registry_mut().set_app_settings(st).expect("写设置");
+    let version = core.registry().version();
+    core.registry_mut()
+        .set_app_settings(version, st)
+        .expect("写设置");
     core.sync_compact_choice();
 
     let session = core.turn.take_single(&sid).expect("取会话");
@@ -517,7 +545,10 @@ fn compaction_model_is_global_and_resolved_at_trigger() {
     // 与会话同模型：复用会话通道（None）。
     let mut st = core.registry().app_settings();
     st.compact_model = "m".to_string();
-    core.registry_mut().set_app_settings(st).expect("写设置");
+    let version = core.registry().version();
+    core.registry_mut()
+        .set_app_settings(version, st)
+        .expect("写设置");
     core.sync_compact_choice();
     let session = core.turn.take_single(&sid).expect("取会话");
     assert!(
@@ -529,16 +560,21 @@ fn compaction_model_is_global_and_resolved_at_trigger() {
     // 未登记模型：保存即拒绝。
     let mut st = core.registry().app_settings();
     st.compact_model = "nope".to_string();
+    let version = core.registry().version();
     assert!(
-        core.registry_mut().set_app_settings(st).is_err(),
+        core.registry_mut().set_app_settings(version, st).is_err(),
         "未登记的压缩模型该被拒绝"
     );
 
     // 仍被压缩设置引用的模型：删除即拒绝。
     let mut st = core.registry().app_settings();
     st.compact_model = "m2".to_string();
-    core.registry_mut().set_app_settings(st).expect("写设置");
-    let err = core.registry_mut().model_remove("m2").unwrap_err();
+    let version = core.registry().version();
+    core.registry_mut()
+        .set_app_settings(version, st)
+        .expect("写设置");
+    let version = core.registry().version();
+    let err = core.registry_mut().model_remove(version, "m2").unwrap_err();
     assert!(err.contains("压缩用模型"), "{err}");
 }
 
@@ -570,7 +606,10 @@ fn auto_compaction_uses_provider_usage_when_it_is_available() {
     st.compact_at_percent = 10; // 128K × 10% = 12.8K < 20K
     st.compact_keep_percent = 0;
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -629,7 +668,10 @@ fn the_compaction_call_is_counted_in_cumulative_usage() {
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_keep_percent = 0;
     st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
+    faces
+        .registry
+        .set_settings(faces.registry.version(), st)
+        .expect("写设置");
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))

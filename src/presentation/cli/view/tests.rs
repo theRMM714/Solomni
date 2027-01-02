@@ -317,12 +317,12 @@ impl RegistryOps for BrokenRegistry {
         Err("登记处坏了".into())
     }
     dead! {
-        agent_tools() => Vec<AgentToolView>, providers() => Vec<ProviderView>, upsert_provider(&str, &str, &str) => (), remove_provider(&str) => bool,
-        models() => Vec<ModelView>, core_model() => Option<String>, upsert_model(ModelDraft) => (),
-        remove_model(&str) => bool, set_core_model(&str) => bool, pick_agents(&[String]) => Vec<AgentView>,
-        upsert_agent(&str, &[String], &str, &str, &str, &[String]) => (), remove_agent(&str) => bool,
-        set_settings(AppSettings) => (), discover_models(&str) => Vec<String>,
-        probe_model_tools(&str) => ProbeOutcome, probe_request_shape(&str) => ShapeReport
+        agent_tools() => Vec<AgentToolView>, providers() => Vec<ProviderView>, upsert_provider(u64, &str, &str, &str) => (), remove_provider(u64, &str) => bool,
+        models() => Vec<ModelView>, core_model() => Option<String>, upsert_model(u64, ModelDraft) => (),
+        remove_model(u64, &str) => bool, set_core_model(u64, &str) => bool, pick_agents(&[String]) => Vec<AgentView>,
+        upsert_agent(u64, &str, &[String], &str, &str, &str, &[String]) => (), remove_agent(u64, &str) => bool,
+        set_settings(u64, AppSettings) => (), discover_models(&str) => Vec<String>,
+        probe_model_tools(u64, &str) => ProbeOutcome, probe_request_shape(&str) => ShapeReport
     }
 }
 fn agent(modules: &[&str], model: Option<&str>) -> Agent {

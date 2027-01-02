@@ -161,6 +161,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
         type: string
         required: true
@@ -187,6 +192,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
         type: string
         required: true
@@ -223,6 +233,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
         type: string
         required: true
@@ -269,6 +284,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
         type: string
         required: true
@@ -287,6 +307,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
         type: string
         required: true
@@ -305,6 +330,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
         type: string
         required: true
@@ -345,6 +375,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       name:
         type: string
         required: true
@@ -381,6 +416,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       name:
         type: string
         required: true
@@ -399,6 +439,11 @@ commands:
     human: true
     agent: false
     params:
+      expected_version:
+        type: integer
+        required: true
+        min: 0
+        desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       streaming:
         type: boolean
         desc: 流式传输

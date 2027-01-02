@@ -31,6 +31,7 @@ mod prompt;
 mod provision;
 mod proxy;
 mod registry;
+mod registry_model;
 mod residents;
 mod routes;
 mod runtime;
