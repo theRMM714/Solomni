@@ -257,6 +257,22 @@ impl ModuleSource for VecSource {
             rejected: Vec::new(),
         }
     }
+
+    fn stamp(&self) -> crate::units::business::catalog::modules::ports::SourceStamp {
+        // 内存来源没有目录：戳按模块 id 算，内容不可变所以戳恒等。
+        crate::units::business::catalog::modules::ports::SourceStamp::of(
+            self.0
+                .iter()
+                .map(
+                    |m| crate::units::business::catalog::modules::ports::StampEntry {
+                        name: m.manifest.id.clone(),
+                        dir: true,
+                        manifest: None,
+                    },
+                )
+                .collect(),
+        )
+    }
 }
 
 /// 目的：无声围栏端口：测试里不碰任何 ACL（真实实现在 crates/kernel/src/kernel/detail/confine）。

@@ -357,11 +357,9 @@ pub(crate) fn route_with_transport(
                 Ok(v) => v,
                 Err(e) => return complaint(400, e),
             };
-            // 流式与否是**显示**的选择，归呈现层（取自设置）。
-            let out = match faces.registry.settings() {
-                Ok(s) if s.streaming => Output::Stream,
-                _ => Output::Final,
-            };
+            // 流式是呈现层的意愿：Web 永远想逐片上屏；要不要真的流式由核心按设置判定
+            // （设置是上限，判据只在回合的 `llm_opts` 一处），这里不再为每条命令去核心读一次设置。
+            let out = Output::Stream;
             let call = CommandCall {
                 id: id.clone(),
                 args: req,
@@ -781,9 +779,15 @@ pub(crate) fn route_with_transport(
     }
 }
 
-/// 概览状态：模块清单 + 供应商/模型视图 + 核心默认 + 进行中会话（均无密钥）。
+/// 概览状态：模块清单（含启停有效值）+ 供应商/模型视图 + 核心默认 + 进行中会话（均无密钥）。
 fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, String> {
-    let roster = faces.modules.roster()?;
+    // 清单与每个模块 / 服务的启停一次取齐：这个请求每 3 秒、每条命令、每个 usage 事件都会来，不逐个往返。
+    let view = faces.modules.roster_view()?;
+    let roster = &view.roster;
+    let switches: std::collections::BTreeMap<
+        &str,
+        &crate::units::business::catalog::modules::api::ModuleSwitch,
+    > = view.switches.iter().map(|s| (s.id.as_str(), s)).collect();
     // 会话形态取落盘 meta（单一真相）：只读一次盘，sessions 与 history 共用。
     let history = faces.history.list()?;
     // 会话快照带上"当前等用户裁决的那张卡"：它由核心的裁决队给（与推的 decision_card 同一份事实）。
@@ -809,12 +813,12 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
             "permissions_text": m.manifest.permissions.as_ref().map(|p| p.brief()).unwrap_or_default(),
             // 来源：随包模块本来可信；第三方模块是用户按版本确认后才出现在这里。
             "bundled": m.bundled,
-            "enabled": faces.modules.module_enabled(&m.manifest.id).unwrap_or(false),
+            "enabled": switches.get(m.manifest.id.as_str()).map(|s| s.enabled).unwrap_or(false),
             "has_config": m.manifest.config.is_some(),
-            "services": m.manifest.services.keys().map(|n| json!({
+            "services": switches.get(m.manifest.id.as_str()).map(|s| m.manifest.services.keys().map(|n| json!({
                 "name": n,
-                "enabled": faces.modules.service_enabled(&m.manifest.id, n).unwrap_or(false),
-            })).collect::<Vec<_>>(),
+                "enabled": s.services.get(n).copied().unwrap_or(false),
+            })).collect::<Vec<_>>()).unwrap_or_default(),
         })).collect::<Vec<_>>(),
         // 待信任的第三方模块：契约合法但这一版还没被用户确认；agent 与工具面看不到它们。
         "pending": roster.pending.iter().map(|m| json!({

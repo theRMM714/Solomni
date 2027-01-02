@@ -511,6 +511,7 @@ pub fn check_build(m: &ModuleManifest) -> Result<(), String> {
 }
 
 /// 目的：扫描结果：合法模块 + 拒收原因（校验，不是挑选——如实呈现）。
+#[derive(Debug, Clone)]
 pub struct Roster {
     /// 目的：可以使用（随包，或第三方且这一版已被用户信任）的模块。
     pub modules: Vec<Module>,

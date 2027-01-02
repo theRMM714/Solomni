@@ -1,13 +1,14 @@
 //! 目的：模块清单来源——扫描 `modules/` 目录（实现 `ModuleSource` 端口）。
-//! 管：目录遍历、yaml 解析、拒收原因如实呈现。
-//! 不管：清单契约与校验（`domain/module.rs`）、重扫策略（`service.rs`）、私有区的落点与确保存在（`content` 单元，本文件只问它要）。
+//! 管：目录遍历、yaml 解析、拒收原因如实呈现、目录戳（只读元数据的变化判据）。
+//! 不管：清单契约与校验（`domain/module.rs`）、何时复用扫描结果（`service.rs`）、私有区的落点与确保存在（`content` 单元，本文件只问它要）。
 //! 联动：由本单元 `service.rs` 持有；见 docs/modules/README.md。
 
 use crate::units::business::catalog::modules::api::{Module, ModuleManifest, Roster};
-use crate::units::business::catalog::modules::ports::ModuleSource;
+use crate::units::business::catalog::modules::ports::{ModuleSource, SourceStamp, StampEntry};
 use crate::units::resource::content::api::Content;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 
 pub struct FsModules {
     /// **工具名保留表**（内置工具名）：由组合根在装配期问一次 `tools` 交进来——
@@ -46,6 +47,36 @@ impl ModuleSource for FsModules {
             self.content.as_ref(),
         )
     }
+
+    fn stamp(&self) -> SourceStamp {
+        stamp_dir(&self.dir)
+    }
+}
+
+/// 目录戳：一次 `read_dir` + 每个条目一次元数据读取，不读任何文件内容。
+/// 改 `module.yaml` 的内容不会动父目录的修改时间，所以每个模块目录里的 `module.yaml` 都要单独看。
+fn stamp_dir(modules_dir: &Path) -> SourceStamp {
+    let Ok(entries) = std::fs::read_dir(modules_dir) else {
+        return SourceStamp::of(Vec::new());
+    };
+    let mut items: Vec<StampEntry> = entries
+        .flatten()
+        .map(|entry| {
+            let path = entry.path();
+            let dir = path.is_dir();
+            let manifest = dir
+                .then(|| std::fs::metadata(path.join("module.yaml")))
+                .and_then(Result::ok)
+                .map(|m| (m.modified().unwrap_or(UNIX_EPOCH), m.len()));
+            StampEntry {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                dir,
+                manifest,
+            }
+        })
+        .collect();
+    items.sort_by(|a, b| a.name.cmp(&b.name));
+    SourceStamp::of(items)
 }
 
 /// 列出 modules/ 下每个含合法 module.yaml 的文件夹。

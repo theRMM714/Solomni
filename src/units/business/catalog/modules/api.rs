@@ -1,5 +1,5 @@
 //! 目的：模块子业务的入站面——契约类型与只读/用例两个 trait。
-//! 管：`ModulesOps`（只读清单事实与启停有效值）与 `Modules`（用例）两个 trait，以及契约类型与入口判定的重导出。
+//! 管：`ModulesOps`（只读清单事实与启停有效值）与 `Modules`（用例）两个 trait，清单视图 `RosterView`，以及契约类型与入口判定的重导出。
 //! 不管：参数声明的形状（在 `registry_model`）、清单来源机制与端口（在 `ports.rs` / `detail/`）、消费方怎么使用这些事实。
 //! 联动：实现见 `service.rs`；其它单元与呈现层只经这里引用模块事实（R1）；启停语义见 docs/modules/README.md。
 
@@ -20,14 +20,35 @@ pub use crate::units::business::catalog::modules::domain::module::{
     check_version, entry_candidates, local_entry,
 };
 
+/// 目的：清单的只读视图：清单事实 + 每个可用模块及其服务的**有效**启停，一次取齐（消费方不必再逐个往返）。
+/// 约束：`switches` 与 `roster.modules` 一一对应、顺序一致；启停有效值与 `module_enabled` / `service_enabled` 同一个判据。
+#[derive(Debug, Clone)]
+pub struct RosterView {
+    /// 目的：清单事实（可用 / 待信任 / 拒收）。
+    pub roster: Roster,
+    /// 目的：可用模块的启停，顺序与 `roster.modules` 一致。
+    pub switches: Vec<ModuleSwitch>,
+}
+
+/// 目的：一个模块的启停：模块本身与它声明的每个服务的有效值（模块停用 ⇒ 服务一律 false）。
+#[derive(Debug, Clone)]
+pub struct ModuleSwitch {
+    /// 目的：模块 id。
+    pub id: String,
+    /// 目的：模块的**有效**启用（用户覆盖 ?? 作者默认）。
+    pub enabled: bool,
+    /// 目的：服务名 → **有效**启用（模块停用 ⇒ false；否则用户覆盖 ?? 作者默认）。只含模块声明的服务。
+    pub services: std::collections::BTreeMap<String, bool>,
+}
+
 /// 目的：模块公地的只读面（呈现层与消费方）——清单事实与启停有效值。
 pub trait ModulesOps: Send + Sync {
     /// 目的：模块公地的清单事实（合法模块 + 拒收原因）。
     fn roster(&self) -> Result<Roster, String>;
+    /// 目的：清单视图——清单事实与每个可用模块 / 服务的有效启停一次取齐。
+    fn roster_view(&self) -> Result<RosterView, String>;
     /// 目的：模块的**有效**启用（用户覆盖 ?? 作者默认；不存在 = false）。
     fn module_enabled(&self, id: &str) -> Result<bool, String>;
-    /// 目的：服务的**有效**启用（模块停用 ⇒ false）。
-    fn service_enabled(&self, module: &str, service: &str) -> Result<bool, String>;
     /// 目的：模块配置的有效值（缺省值 + 用户覆盖；不含秘密字段）。没有声明配置 = 报错。
     fn config_values(
         &self,
@@ -37,8 +58,10 @@ pub trait ModulesOps: Send + Sync {
 
 /// 目的：模块子业务的用例面（`service.rs` 实现）——别的单元要清单事实或启停写面，走这里。
 pub trait Modules: Send + Sync {
-    /// 目的：模块公地：合法模块 + 拒收原因（清单即事实，每次重扫）。
+    /// 目的：模块公地：合法模块 + 拒收原因（清单即事实；来源目录有变才重扫，未变复用上次扫描结果）。
     fn roster(&self) -> Roster;
+    /// 目的：清单视图——清单事实与每个可用模块 / 服务的有效启停一次取齐。
+    fn roster_view(&self) -> RosterView;
     /// 目的：模块的**有效**启用（用户覆盖 ?? 作者默认；不存在 = false）。
     fn module_enabled(&self, id: &str) -> bool;
     /// 目的：服务的**有效**启用（模块停用 ⇒ false；覆盖 ?? 作者默认）。
