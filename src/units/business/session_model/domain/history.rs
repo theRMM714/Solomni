@@ -213,3 +213,14 @@ pub struct HistoryView {
     ///   （"这一刻在不在跑"是另一回事，见 `SessionView.running`）。
     pub run: RunState,
 }
+
+/// 目的：历史列表里一条 meta 读取 / 解析失败的会话记录（列表跳过它，界面按它提示）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DamagedHistoryView {
+    /// 目的：会话目录名。
+    pub name: String,
+    /// 目的：`meta.yaml` 相对历史根的路径（`/` 分隔，不含机器绝对路径）。
+    pub path: String,
+    /// 目的：读取或解析 `meta.yaml` 的原始错误文案。
+    pub error: String,
+}

@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState`）与历史视图 `HistoryView`、单份约定文档的注入上限 `CONTEXT_DOC_MAX_BYTES`。
+- 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState`）、历史视图 `HistoryView`、损坏会话条目 `DamagedHistoryView`（`name` / 相对历史根的 `path` / 原始 `error`）、单份约定文档的注入上限 `CONTEXT_DOC_MAX_BYTES`。
 - 管：工作区声明 `WorkspaceDecl`（`src/units/business/session_model/domain/workspace.rs`：工作区 id + 不透明参数）：会话只说「在哪个工作区干活、参数是什么」，不解释参数的字段（参数里装的是共享区覆盖，由 `workspace` 解释）。
 - 管：权限链派生 `permissions`（`src/units/business/session_model/domain/access.rs`：缺省档位 → 根 ceiling → 每层 narrowing，子会话只能更窄）。
 - 管：`ServiceSpec { tools, injected_tools }` 与工具面快照的纯规则。

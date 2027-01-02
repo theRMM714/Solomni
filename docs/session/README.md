@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：会话历史的落盘与读写（实现 `turn_state` 的两个端口面 `History` / `HistoryOps`）、会话树派生（子树 / 工作根 / 配置归属 / guest 租约）。
+- 管：会话历史的落盘与读写（实现 `turn_state` 的两个端口面 `History` / `HistoryOps`）、会话树派生（子树 / 工作根 / 配置归属 / guest 租约）。meta 读取 / 解析失败的会话目录不进入列表，由 `damaged()` 带着相对历史根的 `meta.yaml` 路径与原始错误文案列出（`/api/state` 的 `history_damaged` 消费它）。
 - 不管：`data/session` 这块盘本身归 [`sessions` 单元](../sessions/README.md)（会话根 + 存在性）；本单元只在它给的根下写 `meta.yaml` / `transcript.jsonl` / `children/`。
 - 不管：不实现单会话运行时（会话对象、回合引擎、工具面与身份装配在 `agentloop`）、不持裁决队与 multi_node 运行记录（在 `turn_state`）、不编排跨会话（`runtime`）、不实现工具机制（`tools`）、不声明会话身份（元信息 / 类型表在 `session_model`，本单元只按声明装配）。
 

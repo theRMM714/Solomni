@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use crate::kernel::ports::AskUser;
-use crate::units::business::session_model::api::{HistoryView, SessionMeta};
+use crate::units::business::session_model::api::{DamagedHistoryView, HistoryView, SessionMeta};
 use crate::units::business::transcript::api::{Content, SessionEvent};
 
 #[allow(unused_imports)]
@@ -43,6 +43,10 @@ pub trait HistoryOps: Send + Sync {
     fn list(&self) -> Result<Vec<HistoryView>, String>;
     fn open(&self, name: &str) -> Result<(SessionMeta, Vec<serde_json::Value>), String>;
     fn delete(&self, name: &str) -> Result<bool, String>;
+    /// 目的：列出 meta 读取 / 解析失败而被列表跳过的会话目录（默认空：测试替身无需实现）。
+    fn damaged(&self) -> Vec<DamagedHistoryView> {
+        Vec::new()
+    }
 }
 
 /// 目的：会话的**直连面**（`conversation::session` 的 `service.rs` 实现）：别的单元要造会话、追流水、
@@ -62,6 +66,10 @@ pub trait History: Send + Sync {
     fn replace(&self, name: &str, content: &Content) -> Result<(), String>;
     /// 列出全部落盘会话（列表页按它渲染）。
     fn list(&self) -> Result<Vec<HistoryView>, String>;
+    /// 目的：列出 meta 读取 / 解析失败而被列表跳过的会话目录（默认空：测试替身无需实现）。
+    fn damaged(&self) -> Vec<DamagedHistoryView> {
+        Vec::new()
+    }
     /// **只读元信息**（不回放流水）：运行态（暂停 / 关闭）判定走它，不为此读整份转录。
     fn meta(&self, name: &str) -> Result<SessionMeta, String>;
     /// 打开一个会话：元信息 + 内容日志（调用方按它回放状态）。

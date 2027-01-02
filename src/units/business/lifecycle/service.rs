@@ -14,7 +14,7 @@ use crate::kernel::ports::Log;
 use crate::units::business::conversation::session::api::{guest_scope, subtree_of, tree_order};
 use crate::units::business::residents::api::ResidentOps;
 use crate::units::business::sandbox::api::Executor;
-use crate::units::business::session_model::api::{HistoryView, SessionMeta};
+use crate::units::business::session_model::api::{DamagedHistoryView, HistoryView, SessionMeta};
 use crate::units::business::turn_state::api::History;
 use crate::units::business::turn_state::api::Turn;
 use crate::units::business::vm::api::Vm;
