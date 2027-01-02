@@ -129,6 +129,7 @@ impl WorkspaceStore for InMemoryWorkspace {
                 trees,
                 root_missing: BTreeMap::new(),
                 damaged: BTreeMap::new(),
+                error: None,
             },
         ))
     }

@@ -163,7 +163,6 @@ commands:
     params:
       expected_version:
         type: integer
-        required: true
         min: 0
         desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
@@ -194,7 +193,6 @@ commands:
     params:
       expected_version:
         type: integer
-        required: true
         min: 0
         desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
@@ -235,7 +233,6 @@ commands:
     params:
       expected_version:
         type: integer
-        required: true
         min: 0
         desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
@@ -286,7 +283,6 @@ commands:
     params:
       expected_version:
         type: integer
-        required: true
         min: 0
         desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
@@ -309,7 +305,6 @@ commands:
     params:
       expected_version:
         type: integer
-        required: true
         min: 0
         desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
@@ -332,7 +327,6 @@ commands:
     params:
       expected_version:
         type: integer
-        required: true
         min: 0
         desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       id:
@@ -377,7 +371,6 @@ commands:
     params:
       expected_version:
         type: integer
-        required: true
         min: 0
         desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       name:
@@ -418,7 +411,6 @@ commands:
     params:
       expected_version:
         type: integer
-        required: true
         min: 0
         desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       name:
@@ -441,7 +433,6 @@ commands:
     params:
       expected_version:
         type: integer
-        required: true
         min: 0
         desc: 调用方读取登记处时的快照版本；不一致时拒绝并要求刷新重试
       streaming:

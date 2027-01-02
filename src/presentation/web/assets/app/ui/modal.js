@@ -6,12 +6,12 @@
 let doc, api, ui, app, state;
 let btn;
 const commandUrl = (...a) => app.commandUrl(...a);
+const isConflictCode = (e) => !!(e && (e.code === 'version_conflict' || e.versionConflict));
 const onRegistryChange = (...a) => app.onRegistryChange(...a);
 const refreshState = (...a) => app.refreshState(...a);
 const refreshDomainState = (...a) => app.refreshDomainState(...a);
 const REGISTRY_ACTIONS = new Set(['upsert_provider', 'remove_provider', 'upsert_model', 'remove_model', 'set_core_model', 'probe_model_tools', 'upsert_agent', 'remove_agent', 'set_settings']);
 const MODULE_ACTIONS = new Set(['set_module_enabled', 'set_service_enabled', 'set_module_config', 'reset_module_config', 'trust_module', 'untrust_module']);
-const isConflictText = (e) => { const m = String((e && e.message) || e || ''); return m.includes('版本已变化') || m.includes('已在外部修改') || m.includes('请刷新后重试'); };
 const $ = (sel) => doc.querySelector(sel);
 
 let modalLayers = [];
@@ -76,7 +76,7 @@ function openModalLayer(title, build, wide) {
   const ctx = {
     body,
     foot,
-    // 视图打开时的基线版本：写动作不从未知的最新全局值现取；表单可显式带上渲染时的版本。
+    // 视图打开时的基线版本：必须与当前显示的控件数据同源；外部更新不同步这里的版本，旧控件保存只能冲突。
     formDirty: false,
     registryBase: { version: state.registryVersion, error: state.registryError },
     modulesBase: { version: state.modulesVersion, error: state.modulesError },
@@ -85,16 +85,18 @@ function openModalLayer(title, build, wide) {
     syncRegistryBaseline: () => { ctx.registryBase = { version: state.registryVersion, error: state.registryError }; return ctx.registryBase; },
     syncModulesBaseline: () => { ctx.modulesBase = { version: state.modulesVersion, error: state.modulesError }; return ctx.modulesBase; },
     lastFailed: null,
+    conflictReloads: [],
+    registerConflictReload: (fn, actions) => { ctx.conflictReloads.push({ fn, actions: actions || null }); },
     setMsg: (t, isErr) => {
       msg.textContent = t || '';
       msg.className = isErr ? 'modal-msg err' : 'modal-msg';
-      if (isErr && isConflictText(t) && ctx.lastFailed) {
-        const retryBtn = doc.createElement('button');
-        retryBtn.type = 'button';
-        retryBtn.className = 'btn conflict-retry-btn';
-        retryBtn.textContent = '刷新并重试';
-        retryBtn.onclick = () => { ctx.retryConflict().catch(() => {}); };
-        msg.appendChild(retryBtn);
+      if (isErr && ctx.lastFailed) {
+        const reloadBtn = doc.createElement('button');
+        reloadBtn.type = 'button';
+        reloadBtn.className = 'btn conflict-reload-btn';
+        reloadBtn.textContent = '重新读取最新数据';
+        reloadBtn.onclick = () => { ctx.resolveConflict().catch(() => {}); };
+        msg.appendChild(reloadBtn);
       }
     },
     close: closeThis,
@@ -134,45 +136,37 @@ function openModalLayer(title, build, wide) {
       try {
         const out = await api('POST', commandUrl(action), body);
         ctx.lastFailed = null;
-        ctx.formDirty = false;
+        // 成功只刷新域；基线何时前移由持有“已重填控件”的表单决定（这里不凭版本号静默前移）。
         if (refreshDomainState) { try { await refreshDomainState(); } catch { /* refresh failed */ } }
         else { try { await refreshState(); } catch { /* refresh failed */ } }
-        ctx.syncRegistryBaseline();
-        ctx.syncModulesBaseline();
         return out;
       } catch (e) {
-        if (isConflictText(e)) {
-          ctx.lastFailed = { action, body: rawBody };
+        if (isConflictCode(e)) {
+          // 不保存旧 body、不自动重提：刷新新数据后由用户重新确认（或由表单重填控件后再次手点保存）。
+          ctx.lastFailed = { action };
           if (refreshDomainState) { try { await refreshDomainState(); } catch { /* 刷新失败由下一次兜底重试 */ } }
           e.versionConflict = true;
         }
         throw e;
       }
     },
-    retryConflict: async () => {
+    resolveConflict: async () => {
       const failed = ctx.lastFailed;
       if (!failed) return null;
-      ctx.setMsg('正在刷新基线并重试…');
-      if (refreshDomainState) { try { await refreshDomainState(); } catch { /* 继续用已有版本 */ } }
-      let body = failed.body;
-      if (REGISTRY_ACTIONS.has(failed.action)) body = { ...body, expected_version: state.registryVersion };
-      else if (MODULE_ACTIONS.has(failed.action) || (failed.action === 'control_resident' && body && (body.action === 'enable' || body.action === 'disable'))) {
-        body = { ...body, expected_version: state.modulesVersion };
+      ctx.lastFailed = null;
+      ctx.setMsg('正在读取最新数据…');
+      if (refreshDomainState) { try { await refreshDomainState(); } catch { /* 继续用已有状态 */ } }
+      const hits = ctx.conflictReloads.filter((r) => !r.actions || r.actions.indexOf(failed.action) >= 0);
+      if (hits.length) {
+        try {
+          for (const h of hits) await h.fn();
+          ctx.setMsg('已加载最新数据，请重新确认后再保存');
+        } catch (e) { ctx.setMsg('读取最新数据失败：' + e.message, true); throw e; }
+      } else {
+        // 没有完整重填路径的弹层：关闭旧表单，用户重新打开时以新快照渲染；绝不重放旧内容。
+        ctx.close();
       }
-      try {
-        const out = await api('POST', commandUrl(failed.action), body);
-        ctx.lastFailed = null;
-        ctx.formDirty = false;
-        if (refreshDomainState) { try { await refreshDomainState(); } catch { /* refresh failed */ } } else { try { await refreshState(); } catch { /* refresh failed */ } }
-        ctx.syncRegistryBaseline();
-        ctx.syncModulesBaseline();
-        ctx.setMsg('已刷新基线并重试成功');
-        return out;
-      } catch (e) {
-        if (isConflictText(e)) { ctx.lastFailed = failed; e.versionConflict = true; }
-        ctx.setMsg(e.message, true);
-        throw e;
-      }
+      return null;
     },
   };
   const markDirty = () => { ctx.formDirty = true; };
@@ -181,13 +175,7 @@ function openModalLayer(title, build, wide) {
     body.addEventListener('change', markDirty);
     body.addEventListener('click', markDirty);
   }
-  // 外部更新到达：没有用户交互的弹层同步新基线；有输入则保留旧基线并在提交时按冲突处理。
-  ctx.onRegistryChange(() => {
-    if (!ctx.formDirty) ctx.registryBase = { version: state.registryVersion, error: state.registryError };
-  });
-  ctx.onModulesChange(() => {
-    if (!ctx.formDirty) ctx.modulesBase = { version: state.modulesVersion, error: state.modulesError };
-  });
+
   build(ctx);
   return ctx;
 }

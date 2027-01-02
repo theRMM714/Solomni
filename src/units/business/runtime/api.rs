@@ -137,6 +137,14 @@ pub enum CommandResult {
 pub trait CliActionHost {
     /// 目的：动作分发的唯一入口（授权与审计都在它内部）。
     fn action_commands(&self) -> &dyn CommandOps;
+    /// 目的：当前登记处快照版本（CLI 适配层在动作前注入 expected_version；测试替身可缺省）。
+    fn registry_version(&self) -> Option<u64> {
+        None
+    }
+    /// 目的：当前模块快照版本（CLI 适配层在动作前注入 expected_version）。
+    fn modules_version(&self) -> Option<u64> {
+        None
+    }
     /// 目的：回执文案按当前设置的语言渲染。
     fn receipt_lang(&self) -> crate::units::business::i18n::api::Lang;
     /// 目的：是否把结构化结果原样打成 JSON。
@@ -152,9 +160,28 @@ pub fn cli_action_handler<C: CliActionHost + ?Sized>(
     op: &solomni_cli::Op,
     args: &serde_json::Value,
 ) -> solomni_cli::Outcome {
+    let mut args = args.clone();
+    if args.get("expected_version").is_none() {
+        let version = match op.id.as_str() {
+            "upsert_provider" | "remove_provider" | "upsert_model" | "remove_model"
+            | "set_core_model" | "probe_model_tools" | "upsert_agent" | "remove_agent"
+            | "set_settings" => ctx.registry_version(),
+            "set_module_config"
+            | "reset_module_config"
+            | "set_module_enabled"
+            | "trust_module"
+            | "untrust_module" => ctx.modules_version(),
+            _ => None,
+        };
+        if let Some(v) = version
+            && let Some(obj) = args.as_object_mut()
+        {
+            obj.insert("expected_version".to_string(), serde_json::json!(v));
+        }
+    }
     let call = CommandCall {
         id: op.id.clone(),
-        args: args.clone(),
+        args,
         caller: Caller::User,
         out: Output::Final,
     };

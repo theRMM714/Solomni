@@ -22,6 +22,14 @@ impl crate::units::business::runtime::api::CliActionHost for CliContext {
         &*self.faces.commands
     }
 
+    fn registry_version(&self) -> Option<u64> {
+        Some(self.faces.registry.version())
+    }
+
+    fn modules_version(&self) -> Option<u64> {
+        Some(self.faces.modules.version())
+    }
+
     fn receipt_lang(&self) -> crate::units::business::i18n::api::Lang {
         super::commands::receipt_lang(&self.faces)
     }

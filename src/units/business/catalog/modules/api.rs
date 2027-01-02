@@ -5,8 +5,8 @@
 
 #[allow(unused_imports)]
 pub use crate::units::business::catalog::modules::domain::config::{
-    ConfigDecl, ConfigField, ConfigGroup, ConfigType, ShowIf, check_value, merge_values,
-    strip_defaults,
+    ConfigDecl, ConfigField, ConfigGroup, ConfigType, ShowIf, check_value, declared_values,
+    merge_values, strip_defaults,
 };
 pub use crate::units::business::catalog::modules::domain::entry::{
     EntryProblem, MissingEntry, missing_entries_for, runs_on_target,
@@ -50,8 +50,25 @@ pub struct ModulesStateView {
     pub roster: Roster,
     /// 目的：可用模块的启停，顺序与 `roster.modules` 一致。
     pub switches: Vec<ModuleSwitch>,
-    /// 目的：稳定窗口后的状态 / 信任文件非法错误态。
+    /// 目的：稳定窗口后的状态 / 信任 / 配置非法错误态。
     pub error: Option<String>,
+    /// 目的：同一快照内各声明配置模块的原始覆盖（非秘密）；配置读取与版本绑定同源。
+    pub configs:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, serde_json::Value>>,
+}
+
+/// 目的：版本冲突的稳定机器码：业务错误以固定前缀携带，HTTP 信封转成 `code`；前端只认码，不解析中文文案。
+pub const VERSION_CONFLICT_CODE: &str = "version_conflict";
+const VERSION_CONFLICT_MARKER: &str = "[version_conflict] ";
+
+/// 目的：构造带稳定冲突标记的错误文本（调用方写失败 / 旧的 expected_version）。
+pub fn version_conflict(message: impl AsRef<str>) -> String {
+    format!("{VERSION_CONFLICT_MARKER}{}", message.as_ref())
+}
+
+/// 目的：从错误文本剥离冲突标记；不是版本冲突 = None。
+pub fn version_conflict_message(error: &str) -> Option<&str> {
+    error.strip_prefix(VERSION_CONFLICT_MARKER)
 }
 
 /// 目的：模块公地的只读面（呈现层与消费方）——清单事实与启停有效值。
@@ -83,6 +100,7 @@ pub trait ModulesOps: Send + Sync {
             roster: view.roster,
             switches: view.switches,
             error: self.load_error(),
+            configs: std::collections::BTreeMap::new(),
         })
     }
 }
@@ -141,6 +159,7 @@ pub trait Modules: Send + Sync {
             roster: view.roster,
             switches: view.switches,
             error: self.load_error(),
+            configs: std::collections::BTreeMap::new(),
         }
     }
 }

@@ -284,7 +284,10 @@ impl RegistryModel {
 
     /// 目的：写动作的权威前提——直接读盘校验；非法立即拒绝；外部合法修改先发布新快照再报冲突；
     ///   调用方 expected_version 必须与当前快照版本一致（watcher 已吸收的外部修改也不能静默覆盖）。
-    pub(super) fn preflight_write(&mut self, expected_version: u64) -> Result<Settings, String> {
+    pub(super) fn preflight_write(
+        &mut self,
+        expected_version: u64,
+    ) -> Result<(Settings, u64), String> {
         let mut disk = match self.load_valid() {
             Ok(settings) => settings,
             Err(e) => {
@@ -312,23 +315,28 @@ impl RegistryModel {
             state.pending_invalid = None;
             state.reconciled_epoch = self.hint_epoch.load(Ordering::Acquire);
             state.last_reconcile = Instant::now();
-            return Err(format!(
-                "登记处已在外部修改：已刷新到版本 {}，请刷新后重试",
-                version
-            ));
+            return Err(
+                crate::units::business::catalog::modules::api::version_conflict(format!(
+                    "登记处已在外部修改：已刷新到版本 {}，请刷新后重试",
+                    version
+                )),
+            );
         }
         if base.version != expected_version {
-            return Err(format!(
-                "登记处版本已变化（当前 {}，调用方 {}）：请刷新后重试",
-                base.version, expected_version
-            ));
+            return Err(
+                crate::units::business::catalog::modules::api::version_conflict(format!(
+                    "登记处版本已变化（当前 {}，调用方 {}）：请刷新后重试",
+                    base.version, expected_version
+                )),
+            );
         }
         let had_error = base.error.is_some();
         let settings = disk;
         if had_error {
             let version = base.version + 1;
+            let next_version = version;
             state.snapshot = Some(Arc::new(RegistrySnapshot {
-                version,
+                version: next_version,
                 settings: Arc::new(settings.clone()),
                 error: None,
             }));
@@ -336,7 +344,16 @@ impl RegistryModel {
         state.pending_invalid = None;
         state.reconciled_epoch = self.hint_epoch.load(Ordering::Acquire);
         state.last_reconcile = Instant::now();
-        Ok(settings)
+        let current_version = {
+            let v = state
+                .snapshot
+                .as_ref()
+                .expect("登记处快照在构造时已装载")
+                .version;
+            drop(state);
+            v
+        };
+        Ok((settings, current_version))
     }
 
     /// 目的：落盘成功才发布新快照并提升版本；失败保留旧快照并记日志（下一次读据磁盘对账）。

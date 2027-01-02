@@ -292,6 +292,37 @@ pub(crate) fn registry_model_service(
     Box::new(service)
 }
 
+/// 目的：装配带“探测返回支持”通道的登记处夹具（D4：清错态升版本后二次 preflight 不应误报冲突）。
+pub(crate) fn registry_model_probe_fixture(tag: &str) -> RegistryModelFixture {
+    let root = crate::tests::scratch(&format!("registry-model-{tag}"));
+    let home = root.join("data/.home");
+    let _ = std::fs::create_dir_all(&home);
+    let store = registry_model_store(&home);
+    let timing =
+        crate::units::business::catalog::registry::service::registry_model::RegistryTiming {
+            stable_window: std::time::Duration::from_millis(60),
+            debounce: std::time::Duration::from_millis(500),
+            max_debounce: std::time::Duration::from_secs(1),
+            healthy_interval: std::time::Duration::from_millis(500),
+            degraded_interval: std::time::Duration::from_millis(100),
+            retry_interval: std::time::Duration::from_millis(100),
+        };
+    let mut service =
+        crate::units::business::catalog::registry::service::RegistryService::with_timing(
+            Arc::clone(&store),
+            crate::tests::doubles::test_llm_probe_supported(),
+            Arc::new(crate::kernel::ports::NoopLog),
+            registry_model_presets(),
+            timing,
+        )
+        .expect("装配探测登记处");
+    service.watch_home(home.clone());
+    RegistryModelFixture {
+        home,
+        store,
+        service: Box::new(service),
+    }
+}
 /// 目的：装配登记处读模型夹具。
 pub(crate) fn registry_model_fixture(tag: &str, fast: bool) -> RegistryModelFixture {
     let root = crate::tests::scratch(&format!("registry-model-{tag}"));

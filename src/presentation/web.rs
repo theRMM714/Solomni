@@ -204,13 +204,17 @@ fn static_asset(path: &str) -> Reply {
     }
 }
 
-/// 统一错误响应：形状与既有前端一致（`{error}`）。
+/// 统一错误响应：形状 `{error}`；版本冲突额外带稳定 `code: "version_conflict"`（前端只认码，不解析文案）。
 fn complaint(code: u16, msg: impl Into<String>) -> Reply {
-    (
-        code,
-        json_head(),
-        json!({ "error": msg.into() }).to_string(),
-    )
+    let raw = msg.into();
+    let body = match crate::units::business::catalog::modules::api::version_conflict_message(&raw) {
+        Some(detail) => json!({
+            "error": detail,
+            "code": crate::units::business::catalog::modules::api::VERSION_CONFLICT_CODE,
+        }),
+        None => json!({ "error": raw }),
+    };
+    (code, json_head(), body.to_string())
 }
 
 /// 统一成功响应（JSON 体）。
@@ -1052,6 +1056,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         },
         // 工作区清单：新建会话时"加入已有工作区"、侧栏分组与删除确认文案都读它（前端不自己拼）。
         "workspace_version": workspaces.version,
+        "workspace_error": workspaces.error.clone(),
         "workspaces": workspaces.workspaces,
         "history_version": snapshot.catalog_version,
         "sessions": sessions,
@@ -1074,6 +1079,7 @@ fn domain_state_json(
     let (services_list, connections_list) = services_fields(faces)?;
     let mut out = json!({
         "workspace_version": workspace_state.version,
+        "workspace_error": workspace_state.error.clone(),
         "registry_version": registry_state.version,
         "registry_error": registry_state.error.clone(),
         "modules_version": modules_state.version,
@@ -1081,6 +1087,7 @@ fn domain_state_json(
         "services": services_list,
         "mcp_connections": connections_list,
         "vault": faces.secrets.status(),
+        "admission": crate::kernel::api::admit::snapshot(),
     });
     if since_workspace != Some(workspace_state.version) {
         out["workspaces"] = json!(workspace_state.workspaces);
@@ -1112,8 +1119,9 @@ fn domain_state_json(
 
 /// 模块配置表单的一次性视图：声明 + 非秘密有效值 + 秘密字段是否已配置（值永不回显）。
 fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, String> {
-    let roster = faces.modules.roster()?;
-    let m = roster
+    let snapshot = faces.modules.state()?;
+    let m = snapshot
+        .roster
         .modules
         .iter()
         .find(|m| m.manifest.id == id)
@@ -1123,7 +1131,9 @@ fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, Stri
         .config
         .as_ref()
         .ok_or_else(|| format!("模块 {} 没有声明配置", id))?;
-    let values = faces.modules.config_values(id)?;
+    let raw = snapshot.configs.get(id).cloned().unwrap_or_default();
+    let overrides = crate::units::business::catalog::modules::api::declared_values(decl, &raw);
+    let values = crate::units::business::catalog::modules::api::merge_values(decl, &overrides)?;
     let secrets: serde_json::Map<String, serde_json::Value> = faces
         .secrets
         .declared()?
@@ -1138,7 +1148,7 @@ fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, Stri
         .collect();
     Ok(json!({
         "module": id,
-        "version": decl.version,
+        "version": snapshot.version,
         "groups": decl.groups,
         "values": values,
         "secrets": secrets,

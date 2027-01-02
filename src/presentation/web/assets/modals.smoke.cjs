@@ -496,20 +496,111 @@ if (!loadErrors.length) {
     const unit = nodes.find((n) => n.className === "wf-unit-suffix" && n.textContent === "tokens");
     return !!label && !!unit && nodes.some((n) => n.className === "help-btn");
   });
-  check("弹层无改动时外部版本同步基线，有输入后保留旧基线", () => {
+  const fireNode = (node, type) => { for (const f of (node._h && node._h[type]) || []) f({ target: node }); };
+  const captureCommand = async (action, src) => {
+    const original = sandbox.fetch; let captured = null;
+    sandbox.fetch = async (url, opts) => {
+      if (String(url).indexOf('/api/commands/' + action) >= 0) {
+        captured = JSON.parse(opts.body);
+        return { ok: true, json: async () => ({}) };
+      }
+      return original(url, opts);
+    };
+    try { return src(() => captured); } finally { sandbox.fetch = original; }
+  };
+  check("设置表单：无改动时外部更新完整重填并绑定新版本", () => {
     seedRegistry();
-    vm.runInNewContext("state.registryVersion = 3; state.registryError = null; state.modulesVersion = 4; state.modulesError = null; registry.notify();", sandbox);
-    const r = vm.runInNewContext(`(function () {
-      const c = ui.openModalLayer('基线检查', function () {});
-      state.registryVersion = 7; registry.notify();
-      const fresh = c.registryBase.version;
-      c.formDirty = true;
-      state.registryVersion = 8; registry.notify();
-      const dirty = c.registryBase.version;
-      ui.closeModal();
-      return { fresh: fresh, dirty: dirty };
-    })()`, sandbox);
-    return r.fresh === 7 && r.dirty === 7;
+    return captureCommand('set_settings', (captured) => {
+      vm.runInNewContext("state.settings = { ...state.settings, streaming: true }; openSettingsHub('generate')", sandbox);
+      const page = openPage('generate');
+      const box = inputsIn(page).find((i) => i.type === 'checkbox');
+      if (!box) return false;
+      vm.runInNewContext("state.settings = { ...state.settings, streaming: false }; state.registryVersion = 7; registry.notify();", sandbox);
+      if (box.checked !== false) return false;
+      const save = walk(hubBody(), []).find((n) => n.tagName === 'BUTTON' && n.textContent === '保存');
+      if (!save) return false;
+      save.onclick();
+      const body = captured();
+      return !!body && body.expected_version === 7 && body.streaming === false;
+    });
+  });
+  check("设置表单：有未保存输入时保留旧基线，旧控件保存按风险带旧版本", () => {
+    seedRegistry();
+    return captureCommand('set_settings', (captured) => {
+      vm.runInNewContext("state.settings = { ...state.settings, streaming: true }; openSettingsHub('generate')", sandbox);
+      const page = openPage('generate');
+      const box = inputsIn(page).find((i) => i.type === 'checkbox');
+      if (!box) return false;
+      box.checked = false; fireNode(box, 'change');
+      vm.runInNewContext("state.settings = { ...state.settings, streaming: true }; state.registryVersion = 7; registry.notify();", sandbox);
+      if (box.checked !== false) return false;
+      const save = walk(hubBody(), []).find((n) => n.tagName === 'BUTTON' && n.textContent === '保存');
+      if (!save) return false;
+      save.onclick();
+      const body = captured();
+      return !!body && body.expected_version === 3;
+    });
+  });
+  check("供应商表单：外部登记变化后旧输入不丢且保存不带新版本", () => {
+    seedRegistry();
+    return captureCommand('upsert_provider', (captured) => {
+      vm.runInNewContext("state.registryVersion = 3; openSettingsHub('generate')", sandbox);
+      const page = openPage('providers');
+      const inputs = inputsIn(page);
+      const idIn = inputs.find((i) => i.placeholder === 'id');
+      const urlIn = inputs.find((i) => i.placeholder === 'base_url');
+      const keyIn = inputs.find((i) => String(i.placeholder).indexOf('api_key') >= 0);
+      if (!idIn || !urlIn || !keyIn) return false;
+      idIn.value = 'p9'; urlIn.value = 'http://p9'; keyIn.value = 'k9';
+      fireNode(idIn, 'input');
+      vm.runInNewContext("state.providers = state.providers.concat([{ id: 'p2', base_url: 'http://p2' }]); state.registryVersion = 7; registry.notify();", sandbox);
+      if (idIn.value !== 'p9' || urlIn.value !== 'http://p9') return false;
+      const save = walk(page, []).find((n) => n.tagName === 'BUTTON' && n.textContent === '登记 / 更新');
+      if (!save) return false;
+      save.onclick();
+      const body = captured();
+      return !!body && body.expected_version === 3 && body.id === 'p9';
+    });
+  });
+  check("模型表单：外部登记变化后旧输入不丢且保存不带新版本", () => {
+    seedRegistry();
+    return captureCommand('upsert_model', (captured) => {
+      vm.runInNewContext("state.registryVersion = 3; openSettingsHub('generate')", sandbox);
+      const page = openPage('models');
+      const inputs = inputsIn(page);
+      const idIn = inputs.find((i) => i.placeholder === 'id');
+      const nameIn = inputs.find((i) => i.placeholder === '展示名');
+      const apiIn = inputs.find((i) => String(i.placeholder).indexOf('真正发给供应商') === 0);
+      const sel = walk(page, []).find((n) => n.tagName === 'SELECT' && (n.children || []).some((o) => o.value === 'p1'));
+      if (!idIn || !nameIn || !apiIn || !sel) return false;
+      idIn.value = 'm9'; nameIn.value = 'M9'; apiIn.value = 'm9'; sel.value = 'p1';
+      fireNode(idIn, 'input'); fireNode(sel, 'change');
+      vm.runInNewContext("state.models = state.models.concat([{ id: 'm2', name: 'M2', api_model: 'm2', provider: 'p1', note: '', tools: 'standard', context: 0, is_core: false }]); state.registryVersion = 7; registry.notify();", sandbox);
+      if (idIn.value !== 'm9' || apiIn.value !== 'm9') return false;
+      const save = walk(page, []).find((n) => n.tagName === 'BUTTON' && n.textContent === '登记 / 更新');
+      if (!save) return false;
+      save.onclick();
+      const body = captured();
+      return !!body && body.expected_version === 3 && body.id === 'm9';
+    });
+  });
+  check("预填 agent 表单：外部更新后未保存控件仍用打开时基线", () => {
+    seedRegistry();
+    vm.runInNewContext("state.agents = [{ name: '甲', modules: [], connections: [], tools: [], model: '', note: '', chara: '', builtin: false }];", sandbox);
+    return captureCommand('upsert_agent', (captured) => {
+      vm.runInNewContext("state.registryVersion = 3; openSettingsHub('generate')", sandbox);
+      openPage('agents');
+      const hub = hubBody();
+      const edit = walk(hub, []).find((n) => n.tagName === 'BUTTON' && n.textContent === '编辑');
+      if (!edit) return false;
+      edit.onclick();
+      vm.runInNewContext("state.models = state.models.concat([{ id: 'm2', name: 'M2', api_model: 'm2', provider: 'p1', note: '', tools: 'standard', context: 0, is_core: false }]); state.registryVersion = 7; registry.notify();", sandbox);
+      const save = walk(roots.get('#modal-root'), []).find((n) => n.tagName === 'BUTTON' && n.textContent === '保存 agent');
+      if (!save) return false;
+      save.onclick();
+      const body = captured();
+      return !!body && body.expected_version === 3 && body.name === '甲';
+    });
   });
   // ③ 回合分隔行要可见：解析成系统分隔行，而不是 who=标签、text 为空的空行。
   check("回合分隔行解析成系统行", () => {

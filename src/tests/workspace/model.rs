@@ -236,3 +236,93 @@ fn reads_use_snapshot_actions_read_fresh_and_failed_writes_keep_version() {
         "重命名"
     );
 }
+
+/// 目的：坏 workspace.yaml 不拖垮其他域：曾经有效的记录保留 last-good 同时报 damaged；从未有效的记录不冒充有效；动作前提仍权威失败。
+#[test]
+fn damaged_workspace_keeps_last_good_but_never_fakes_invalid_record() {
+    let (root, svc) = service("last-good", true);
+    write_raw(&root, &top("a", "甲", None));
+    let first = svc.snapshot().expect("首份快照");
+    assert!(first.records.contains_key("a"));
+    let v0 = first.version;
+    std::fs::write(root.join("a/workspace.yaml"), "id: a\nname: [").expect("写坏 yaml");
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            let s = svc.snapshot().expect("坏记录快照");
+            s.version > v0 && s.damaged.contains_key("a")
+        }),
+        "坏记录进入 damaged 并推进版本"
+    );
+    let bad = svc.snapshot().expect("last-good 快照");
+    assert!(
+        bad.records.contains_key("a"),
+        "曾有效的记录保留 last-good 展示"
+    );
+    assert_eq!(bad.records["a"].name, "甲");
+    assert!(bad.damaged.contains_key("a"));
+    assert!(
+        svc.fresh_top("a").is_err(),
+        "动作前提直接读权威盘面失败，绝不用 last-good 写"
+    );
+    // 从未有效的损坏目录只进入 damaged，不进入有效记录。
+    let never = root.join("bad");
+    std::fs::create_dir_all(&never).expect("建坏目录");
+    std::fs::write(never.join("workspace.yaml"), "id: bad\nname: [").expect("写坏记录");
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            svc.snapshot()
+                .expect("坏记录快照")
+                .damaged
+                .contains_key("bad")
+        }),
+        "从未有效的损坏记录进入 damaged"
+    );
+    let s = svc.snapshot().expect("快照");
+    assert!(
+        !s.records.contains_key("bad"),
+        "从未有效的损坏记录不冒充有效"
+    );
+    assert!(svc.list().is_err(), "全量动作列表仍如实报错");
+}
+
+/// 目的：快照构建期间内部写推进版本时丢弃旧底稿重试，不出现版本回退；读到的版本单调不回退。
+#[test]
+fn concurrent_internal_writes_during_build_do_not_roll_back_version() {
+    let (root, svc) = service("generation", true);
+    write_raw(&root, &top("a", "甲", None));
+    let start = svc.snapshot().expect("初始快照").version;
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reader_svc = Arc::clone(&svc);
+    let reader_stop = Arc::clone(&stop);
+    let reader = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        while !reader_stop.load(std::sync::atomic::Ordering::Acquire) {
+            seen.push(reader_svc.snapshot().expect("并发快照").version);
+        }
+        seen
+    });
+    let mut writers = Vec::new();
+    for writer in 0..2 {
+        let svc = Arc::clone(&svc);
+        writers.push(std::thread::spawn(move || {
+            for i in 0..12 {
+                let id = if writer == 0 { "a" } else { "b" };
+                let name = format!("{}-{writer}-{i}", if writer == 0 { "甲" } else { "乙" });
+                svc.record(&top(id, &name, None)).expect("内部写");
+            }
+        }));
+    }
+    for h in writers {
+        h.join().expect("写线程");
+    }
+    stop.store(true, std::sync::atomic::Ordering::Release);
+    let seen = reader.join().expect("读线程");
+    for pair in seen.windows(2) {
+        assert!(pair[0] <= pair[1], "读到的版本不得回退：{seen:?}");
+    }
+    let final_version = svc.snapshot().expect("最终快照").version;
+    assert!(
+        final_version >= start + 24,
+        "内部写都成功推进版本，不能被构建覆盖回退：start={start} final={final_version}"
+    );
+}

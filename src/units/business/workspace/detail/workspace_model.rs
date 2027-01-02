@@ -48,6 +48,7 @@ struct ModelState {
     loading: bool,
     reconciled_epoch: u64,
     last_reconcile: Instant,
+    generation: u64,
 }
 
 impl WorkspaceModel {
@@ -78,6 +79,7 @@ impl WorkspaceModel {
                 loading: false,
                 reconciled_epoch: 0,
                 last_reconcile: Instant::now(),
+                generation: 0,
             }),
             wake: Condvar::new(),
             hint_epoch,
@@ -132,15 +134,36 @@ impl WorkspaceModel {
             state.loading = true;
             let base = state.snapshot.clone();
             let captured_epoch = epoch;
+            let captured_generation = state.generation;
             drop(state);
             let built = build_snapshot(&self.roots);
             let mut st = self.lock();
+            // 构建期间内部写（apply_upsert/remove/tree）已推进版本：丢弃这次旧底稿并重试，绝不回退版本。
+            if st.generation != captured_generation {
+                st.loading = false;
+                self.wake.notify_all();
+                continue;
+            }
             st.loading = false;
             st.reconciled_epoch = captured_epoch;
             st.last_reconcile = Instant::now();
             let result = match built {
                 Ok(next) => {
                     let mut next = next;
+                    // 先前有效的记录损坏时保留 last-good 展示，error 同时如实报告；从未有效的损坏记录不冒充有效。
+                    if let Some(previous) = base.as_deref() {
+                        for id in next.damaged.keys() {
+                            if let Some(top) = previous.records.get(id) {
+                                next.records.insert(id.clone(), top.clone());
+                                if let Some(trees) = previous.trees.get(id) {
+                                    next.trees.insert(id.clone(), trees.clone());
+                                }
+                                if let Some(missing) = previous.root_missing.get(id) {
+                                    next.root_missing.insert(id.clone(), *missing);
+                                }
+                            }
+                        }
+                    }
                     let changed = match base.as_deref() {
                         Some(previous) => {
                             next.version = previous.version;
@@ -156,10 +179,19 @@ impl WorkspaceModel {
                     Ok(Arc::clone(st.snapshot.as_ref().expect("已装载快照")))
                 }
                 Err(e) => {
-                    if let Some(base) = base {
+                    let Some(base) = base else {
+                        self.wake.notify_all();
+                        return Err(e);
+                    };
+                    if base.error.as_deref() != Some(e.as_str()) {
+                        let mut next = (*base).clone();
+                        next.version = base.version + 1;
+                        next.error = Some(e);
+                        st.snapshot = Some(Arc::new(next));
+                    } else {
                         st.snapshot = Some(base);
                     }
-                    Err(e)
+                    Ok(Arc::clone(st.snapshot.as_ref().expect("已保留快照")))
                 }
             };
             self.wake.notify_all();
@@ -211,6 +243,7 @@ impl WorkspaceModel {
         if next != *base {
             next.version = base.version + 1;
             state.snapshot = Some(Arc::new(next));
+            state.generation = state.generation.wrapping_add(1);
         }
     }
 }
