@@ -43,6 +43,12 @@ const RULES = [
         "流式栈必须 async（reqwest 自建 client），TLS 仍取 kernel::api::net::configure_reqwest",
     },
   },
+  {
+    name: "文件变更提示",
+    pattern: /RecommendedWatcher::new|notify::recommended_watcher/g,
+    impl: ["crates/kernel/src/kernel/detail/io/watch.rs"],
+    allow: {},
+  },
 ];
 
 /** 测试自己的夹具树，不按产品实现判。 */

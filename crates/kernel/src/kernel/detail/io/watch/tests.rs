@@ -1,0 +1,242 @@
+//! 目的：文件变更提示机制的契约用例：事件防抖、取消回收、不可用/溢出降级、重试恢复与真实原生订阅。
+//! 管：只用内存事件源注入不可用、溢出与错误；另有一条真实临时目录写入用例。
+//! 不管：消费方怎么读盘对账（在会话域）；业务缓存。
+//! 联动：与 `crates/kernel/src/kernel/detail/io/watch.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
+
+use super::*;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicUsize;
+
+fn wait_until<F: Fn() -> bool>(timeout: Duration, cond: F) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if cond() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+type SharedSink = Arc<Mutex<Option<Sink>>>;
+
+struct FakeBackend {
+    sink: SharedSink,
+    attempts: Arc<AtomicUsize>,
+    fail_first: usize,
+}
+
+impl FakeBackend {
+    fn new(fail_first: usize) -> (FakeBackend, SharedSink, Arc<AtomicUsize>) {
+        let sink: SharedSink = Arc::new(Mutex::new(None));
+        let attempts = Arc::new(AtomicUsize::new(0));
+        (
+            FakeBackend {
+                sink: Arc::clone(&sink),
+                attempts: Arc::clone(&attempts),
+                fail_first,
+            },
+            sink,
+            attempts,
+        )
+    }
+}
+
+impl Backend for FakeBackend {
+    fn arm(
+        &mut self,
+        _root: &Path,
+        _options: &WatchOptions,
+        sink: Sink,
+    ) -> Result<Box<dyn Send>, String> {
+        let attempt = self.attempts.fetch_add(1, Ordering::SeqCst);
+        if attempt < self.fail_first {
+            return Err("订阅不可用".to_string());
+        }
+        *self.sink.lock().unwrap_or_else(|e| e.into_inner()) = Some(sink);
+        Ok(Box::new(()))
+    }
+}
+
+fn sink_ready(sink: &SharedSink) -> bool {
+    sink.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
+
+fn send(sink: &SharedSink, signal: Signal) {
+    if let Some(tap) = sink.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        tap(signal);
+    }
+}
+
+fn hints_counter() -> Arc<AtomicUsize> {
+    Arc::new(AtomicUsize::new(0))
+}
+
+fn counter_hint(counter: &Arc<AtomicUsize>) -> Arc<dyn Fn() + Send + Sync> {
+    let inner = Arc::clone(counter);
+    Arc::new(move || {
+        inner.fetch_add(1, Ordering::SeqCst);
+    })
+}
+
+#[test]
+fn debounces_event_bursts_and_cancels_cleanly() {
+    let options = WatchOptions {
+        recursive: true,
+        debounce: Duration::from_millis(25),
+        max_debounce: Duration::from_millis(70),
+        healthy_interval: Duration::from_secs(5),
+        degraded_interval: Duration::from_millis(20),
+        retry_interval: Duration::from_millis(25),
+    };
+    let (backend, sink, _attempts) = FakeBackend::new(0);
+    let hints = hints_counter();
+    let watch = spawn_watch(
+        PathBuf::from("unused"),
+        options,
+        counter_hint(&hints),
+        backend,
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || sink_ready(&sink)),
+        "订阅应建立"
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || hints.load(Ordering::SeqCst) >= 1),
+        "建立订阅后提示一次对账"
+    );
+    assert!(!watch.is_degraded());
+    hints.store(0, Ordering::SeqCst);
+    for _ in 0..5 {
+        send(&sink, Signal::Event(Event::new(notify::EventKind::Any)));
+    }
+    assert!(
+        wait_until(Duration::from_secs(2), || hints.load(Ordering::SeqCst) >= 1),
+        "事件静默后提示"
+    );
+    thread::sleep(Duration::from_millis(90));
+    assert_eq!(
+        hints.load(Ordering::SeqCst),
+        1,
+        "连发事件在静默窗口内合并成一条提示"
+    );
+    watch.cancel();
+    let after = hints.load(Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(80));
+    assert_eq!(
+        hints.load(Ordering::SeqCst),
+        after,
+        "取消后监听线程停止，不再提示"
+    );
+}
+
+#[test]
+fn degrades_when_unavailable_or_overflowing_and_recovers_by_rearm() {
+    let options = WatchOptions {
+        recursive: true,
+        debounce: Duration::from_millis(15),
+        max_debounce: Duration::from_millis(40),
+        healthy_interval: Duration::from_secs(5),
+        degraded_interval: Duration::from_millis(20),
+        retry_interval: Duration::from_millis(150),
+    };
+    let (backend, sink, attempts) = FakeBackend::new(1);
+    let hints = hints_counter();
+    let watch = spawn_watch(
+        PathBuf::from("unused"),
+        options,
+        counter_hint(&hints),
+        backend,
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || watch.is_degraded()),
+        "首次订阅失败后进入降级"
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || hints.load(Ordering::SeqCst) >= 2),
+        "降级期间按降级间隔持续发对账提示"
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || sink_ready(&sink)
+            && !watch.is_degraded()),
+        "重试成功后恢复健康"
+    );
+    assert!(attempts.load(Ordering::SeqCst) >= 2, "应发生过重试");
+    hints.store(0, Ordering::SeqCst);
+    send(
+        &sink,
+        Signal::Event(Event::new(notify::EventKind::Any).set_flag(notify::event::Flag::Rescan)),
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || watch.is_degraded()),
+        "溢出/可能丢事件要立即降级"
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || hints.load(Ordering::SeqCst) >= 1),
+        "溢出要立即提示"
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || !watch.is_degraded()
+            && sink_ready(&sink)),
+        "溢出后重建订阅恢复健康"
+    );
+    hints.store(0, Ordering::SeqCst);
+    send(&sink, Signal::Error);
+    assert!(
+        wait_until(Duration::from_secs(2), || watch.is_degraded()),
+        "后端报错要降级"
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || hints.load(Ordering::SeqCst) >= 1),
+        "后端报错要立即提示"
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || !watch.is_degraded()
+            && sink_ready(&sink)),
+        "后端报错后重试恢复"
+    );
+    watch.cancel();
+}
+
+#[test]
+fn native_watch_emits_hint_after_a_real_write() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!("solomni-watch-{}-{stamp}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("建临时监听目录");
+    let hints = hints_counter();
+    let watch = Watch::start(
+        root.clone(),
+        WatchOptions {
+            recursive: true,
+            debounce: Duration::from_millis(20),
+            max_debounce: Duration::from_millis(100),
+            healthy_interval: Duration::from_secs(30),
+            degraded_interval: Duration::from_millis(200),
+            retry_interval: Duration::from_millis(200),
+        },
+        {
+            let counter = Arc::clone(&hints);
+            move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }
+        },
+    );
+    assert!(
+        wait_until(Duration::from_secs(5), || !watch.is_degraded()),
+        "原生订阅应建立"
+    );
+    let base = hints.load(Ordering::SeqCst);
+    std::fs::write(root.join("a.txt"), "hi").expect("写临时文件");
+    assert!(
+        wait_until(Duration::from_secs(5), || hints.load(Ordering::SeqCst)
+            > base),
+        "真实写入应触发提示"
+    );
+    watch.cancel();
+    let _ = std::fs::remove_dir_all(&root);
+}

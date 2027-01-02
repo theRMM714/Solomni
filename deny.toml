@@ -24,6 +24,8 @@ allow = [
     "Unicode-3.0",
     "BSL-1.0",
     "CDLA-Permissive-2.0",
+    # notify 9 的许可证是 CC0-1.0（公共领域贡献，宽松可商用）。
+    "CC0-1.0",
 ]
 confidence-threshold = 0.93
 

@@ -29,6 +29,8 @@ zeroize = "1"
 tokio = { version = "1", features = ["rt", "net", "io-util", "sync", "time", "macros"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", features = ["sink"] }
+# 文件/目录变更提示：跨平台原生订阅（inotify / ReadDirectoryChangesW / FSEvents），失败与溢出由本层降级对账。
+notify = "9"
 # PTY 原语：ConPTY/openpty 跨平台、纯 Rust；关默认特性避开 ssh 的 C 依赖。父死子亡由 PTY master 关闭语义兜。
 portable-pty = { version = "0.9", default-features = false }
 
