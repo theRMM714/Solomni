@@ -77,6 +77,7 @@ function openModalLayer(title, build, wide) {
     body,
     foot,
     // 视图打开时的基线版本：写动作不从未知的最新全局值现取；表单可显式带上渲染时的版本。
+    formDirty: false,
     registryBase: { version: state.registryVersion, error: state.registryError },
     modulesBase: { version: state.modulesVersion, error: state.modulesError },
     captureRegistryVersion: () => state.registryVersion,
@@ -133,6 +134,7 @@ function openModalLayer(title, build, wide) {
       try {
         const out = await api('POST', commandUrl(action), body);
         ctx.lastFailed = null;
+        ctx.formDirty = false;
         if (refreshDomainState) { try { await refreshDomainState(); } catch { /* refresh failed */ } }
         else { try { await refreshState(); } catch { /* refresh failed */ } }
         ctx.syncRegistryBaseline();
@@ -160,6 +162,7 @@ function openModalLayer(title, build, wide) {
       try {
         const out = await api('POST', commandUrl(failed.action), body);
         ctx.lastFailed = null;
+        ctx.formDirty = false;
         if (refreshDomainState) { try { await refreshDomainState(); } catch { /* refresh failed */ } } else { try { await refreshState(); } catch { /* refresh failed */ } }
         ctx.syncRegistryBaseline();
         ctx.syncModulesBaseline();
@@ -172,6 +175,19 @@ function openModalLayer(title, build, wide) {
       }
     },
   };
+  const markDirty = () => { ctx.formDirty = true; };
+  if (body.addEventListener) {
+    body.addEventListener('input', markDirty);
+    body.addEventListener('change', markDirty);
+    body.addEventListener('click', markDirty);
+  }
+  // 外部更新到达：没有用户交互的弹层同步新基线；有输入则保留旧基线并在提交时按冲突处理。
+  ctx.onRegistryChange(() => {
+    if (!ctx.formDirty) ctx.registryBase = { version: state.registryVersion, error: state.registryError };
+  });
+  ctx.onModulesChange(() => {
+    if (!ctx.formDirty) ctx.modulesBase = { version: state.modulesVersion, error: state.modulesError };
+  });
   build(ctx);
   return ctx;
 }
