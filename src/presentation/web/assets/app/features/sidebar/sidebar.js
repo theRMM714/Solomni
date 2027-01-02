@@ -320,6 +320,7 @@ function renderHistory() {
   const roots = by.get('') || [];
   const places = state.workspaces || [];
   const known = new Map(places.map((w) => [w.id, w]));
+  const damaged = Array.isArray(state.historyDamaged) ? state.historyDamaged : [];
   // 工作区段：按后端给的顺序铺；每行下面是它的树（树的根按 parent 递归展开）。
   for (const ws of places) {
     wsBox.appendChild(workspaceRow(ws));
@@ -336,12 +337,21 @@ function renderHistory() {
       }
     } else {
       // 从空父名起画这棵工作区的树（branch 画的是「某个父下面的子」）；accept 只放本工作区的树进来。
+      const before = into.children.length;
       branch('', into, by, (h) => h.workspace === ws.id);
-      if (!(ws.trees || []).length) {
+      const drewRows = into.children.length > before;
+      const treeCount = (ws.trees || []).length;
+      if (!treeCount) {
         const empty = doc.createElement('div');
         empty.className = 'ws-empty';
         empty.textContent = '（这个工作区还没有会话：点 + 开一个）';
         into.appendChild(empty);
+      } else if (!drewRows) {
+        // 有会话树却没有本档的记录可画：把「记录为什么不在树上」说清，有损坏条目就指向下方那一组。
+        const hint = doc.createElement('div');
+        hint.className = 'ws-empty ws-trees-unloaded';
+        hint.textContent = sidebarCopy.wsTreesUnloaded(treeCount, damaged.length);
+        into.appendChild(hint);
       }
     }
     wsBox.appendChild(into);
@@ -363,12 +373,48 @@ function renderHistory() {
     if (mode === 'archived') renderArchivedGroup(wsBox, (h) => !known.has(h.workspace));
     else branch('', wsBox, by, (h) => !known.has(h.workspace));
   }
-  if (!items.length && !places.length) {
+  // 记录损坏被后端跳过的会话：两档都单列在最后，不给打开动作（记录不在树上）；点行看错误与相对路径。
+  if (damaged.length) {
+    const head = doc.createElement('div');
+    head.className = 'history-archived-group';
+    head.textContent = sidebarCopy.damaged.group(damaged.length);
+    wsBox.appendChild(head);
+    for (const d of damaged) wsBox.appendChild(damagedRow(d));
+  }
+  if (!items.length && !places.length && !damaged.length) {
     const empty = doc.createElement('div');
     empty.className = 'ws-empty';
     empty.textContent = '（还没有工作区和会话：点上面的 + 新建一个工作区）';
     wsBox.appendChild(empty);
   }
+}
+
+/// 记录损坏行：只说明事实，不给打开 / 铅笔（记录没有载入）；点行或 Enter / 空格看错误与相对路径。
+function damagedRow(d) {
+  const row = doc.createElement('div');
+  row.className = 'history-item damaged bad';
+  row.dataset.tip = sidebarCopy.damaged.tip(d.name, d.error, d.path);
+  row.setAttribute('role', 'button');
+  row.tabIndex = 0;
+  const show = () => ui.notice(
+    sidebarCopy.damaged.noticeTitle,
+    sidebarCopy.damaged.notice(d.name, d.error, d.path),
+    'warn'
+  );
+  row.onclick = show;
+  row.onkeydown = (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    show();
+  };
+  const sp = doc.createElement('span'); sp.className = 'history-toggle'; row.appendChild(sp);
+  const name = doc.createElement('span');
+  name.className = 'hname'; name.textContent = d.name;
+  const mark = doc.createElement('span');
+  mark.className = 'badge-soft warn';
+  mark.textContent = sidebarCopy.damaged.mark;
+  row.appendChild(name); row.appendChild(mark);
+  return row;
 }
 
 /// 一棵会话树：`parent` 名下的子行 + 递归的子子行（每个会话按名字挂在自己的父下）。
