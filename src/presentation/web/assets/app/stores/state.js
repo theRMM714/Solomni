@@ -22,6 +22,8 @@ export function createState() {
     // 工作区清单（后端按工作区记录给）：新建向导的"加入哪个工作区"、侧栏分组与删除文案都查它。
     workspaces: [],
     history: [],
+    // 记录损坏被后端跳过的会话（name / path / error）：侧栏两档都在「记录损坏」组里如实列出。
+    historyDamaged: [],
     settings: { ...DEFAULT_SETTINGS },
     admission: null,
     fence: null,
@@ -160,6 +162,7 @@ export function projectSnapshot(state, s) {
   state.mcp_connections = s.mcp_connections || [];
   state.workspaces = s.workspaces || [];
   state.history = s.history || [];
+  state.historyDamaged = Array.isArray(s.history_damaged) ? s.history_damaged.slice() : [];
   state.views = new Map((s.sessions || []).map((v) => [v.sid, v]));
   state.running = new Set(
     [].concat(
