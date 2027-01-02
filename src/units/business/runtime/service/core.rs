@@ -285,11 +285,6 @@ impl Core {
         self.modules.module_enabled(id)
     }
 
-    /// 目的：服务的**有效**启用（模块停用 ⇒ false）。
-    pub fn service_enabled(&self, module: &str, service: &str) -> bool {
-        self.modules.service_enabled(module, service)
-    }
-
     /// 目的：取历史落盘端口的句柄（与 `log_handle` 同形态），给 api 层与测试调会话树派生。
     pub(crate) fn history_handle(&self) -> Arc<dyn History + Send + Sync> {
         Arc::clone(&self.history)

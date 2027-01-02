@@ -1007,11 +1007,29 @@ impl ModulesOps for FakeFaces {
             rejected: Vec::new(),
         })
     }
-    fn module_enabled(&self, _id: &str) -> Result<bool, String> {
-        self.guard()?;
-        Ok(false)
+    fn roster_view(
+        &self,
+    ) -> Result<crate::units::business::catalog::modules::api::RosterView, String> {
+        let roster = self.roster()?;
+        let switches = roster
+            .modules
+            .iter()
+            .map(
+                |m| crate::units::business::catalog::modules::api::ModuleSwitch {
+                    id: m.manifest.id.clone(),
+                    enabled: false,
+                    services: m
+                        .manifest
+                        .services
+                        .keys()
+                        .map(|n| (n.clone(), false))
+                        .collect(),
+                },
+            )
+            .collect();
+        Ok(crate::units::business::catalog::modules::api::RosterView { roster, switches })
     }
-    fn service_enabled(&self, _module: &str, _service: &str) -> Result<bool, String> {
+    fn module_enabled(&self, _id: &str) -> Result<bool, String> {
         self.guard()?;
         Ok(false)
     }

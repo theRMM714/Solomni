@@ -486,15 +486,16 @@ impl crate::units::business::catalog::modules::api::ModulesOps for Handle {
         self.call(|core| Ok(core.modules_handle().roster()))
     }
 
+    fn roster_view(
+        &self,
+    ) -> Result<crate::units::business::catalog::modules::api::RosterView, String> {
+        // 一次核心往返取齐清单与启停：高频的状态快照不再按模块 / 服务逐个排队。
+        self.call(|core| Ok(core.modules_handle().roster_view()))
+    }
+
     fn module_enabled(&self, id: &str) -> Result<bool, String> {
         let id = id.to_string();
         self.call(move |core| Ok(core.module_enabled(&id)))
-    }
-
-    fn service_enabled(&self, module: &str, service: &str) -> Result<bool, String> {
-        let module = module.to_string();
-        let service = service.to_string();
-        self.call(move |core| Ok(core.service_enabled(&module, &service)))
     }
 
     fn config_values(

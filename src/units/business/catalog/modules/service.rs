@@ -1,16 +1,16 @@
 //! 目的：模块子业务的用例与端口持有者。
-//! 管：按用例答话（清单、启停有效值、安装信任、启停写面）；持有清单来源、启停落盘与信任落盘三个端口。
-//! 不管：目录遍历机制（在 `detail/fs_modules.rs`）；契约与校验（在 `domain/module.rs`）；信任判定（在 `domain/trust.rs`）。
+//! 管：按用例答话（清单、清单视图、启停有效值、安装信任、启停写面）；持有清单来源、启停落盘与信任落盘三个端口；清单扫描结果按来源目录戳复用。
+//! 不管：目录遍历与目录戳的算法（在 `detail/fs_modules.rs`）；契约与校验（在 `domain/module.rs`）；信任判定（在 `domain/trust.rs`）。
 //! 联动：装配（new 出适配器）在组合根；端口只在这里（R12）。
 
-use crate::units::business::catalog::modules::api::{Modules, Roster};
+use crate::units::business::catalog::modules::api::{ModuleSwitch, Modules, Roster, RosterView};
 use crate::units::business::catalog::modules::domain::config::{
     ConfigDecl, declared_values, is_unset, merge_values, strip_defaults,
 };
 use crate::units::business::catalog::modules::domain::state::EnabledState;
 use crate::units::business::catalog::modules::domain::trust::ModuleTrust;
 use crate::units::business::catalog::modules::ports::{
-    ConfigStore, ModuleSource, ModuleStateStore, ModuleTrustStore,
+    ConfigStore, ModuleSource, ModuleStateStore, ModuleTrustStore, SourceStamp,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -27,6 +27,8 @@ pub struct ModulesService {
     state: Mutex<EnabledState>,
     /// 第三方模块的安装信任：与启停分开落盘，读多写少；内部锁保证同一时刻只有一份事实。
     trust: Mutex<ModuleTrust>,
+    /// 清单扫描缓存：来源的目录戳未变时复用上次的扫描结果（信任划分每次仍按当前信任记录重算）。
+    scan: Mutex<Option<(SourceStamp, Roster)>>,
 }
 
 impl ModulesService {
@@ -46,7 +48,55 @@ impl ModulesService {
             config_store,
             state: Mutex::new(state),
             trust: Mutex::new(trust),
+            scan: Mutex::new(None),
         })
+    }
+
+    /// 目的：来源的当前扫描结果：目录戳未变时复用缓存，变了才重扫；返回的是划分信任之前的原始清单。
+    fn scanned(&self) -> Roster {
+        let stamp = self.source.stamp();
+        let cached = {
+            let cache = self.scan.lock().expect("锁");
+            cache
+                .as_ref()
+                .filter(|(seen, _)| *seen == stamp)
+                .map(|(_, roster)| roster.clone())
+        };
+        match cached {
+            Some(roster) => roster,
+            None => {
+                let roster = self.source.scan();
+                *self.scan.lock().expect("锁") = Some((stamp, roster.clone()));
+                roster
+            }
+        }
+    }
+
+    /// 目的：一个模块在给定启停覆盖下的有效启停：模块 = 覆盖 ?? 作者默认；各服务 = 模块停用 ⇒ false，否则覆盖 ?? 作者默认。
+    fn switch_of(
+        m: &crate::units::business::catalog::modules::api::Module,
+        state: &EnabledState,
+    ) -> ModuleSwitch {
+        let toggle = state.modules.get(&m.manifest.id);
+        let enabled = toggle.and_then(|t| t.enabled).unwrap_or(m.manifest.enabled);
+        let services = m
+            .manifest
+            .services
+            .iter()
+            .map(|(name, decl)| {
+                let on = enabled
+                    && toggle
+                        .and_then(|t| t.services.get(name))
+                        .copied()
+                        .unwrap_or(decl.enabled);
+                (name.clone(), on)
+            })
+            .collect();
+        ModuleSwitch {
+            id: m.manifest.id.clone(),
+            enabled,
+            services,
+        }
     }
 
     /// 目的：把扫描结果分成"可用"与"待信任"：随包模块直接可用；第三方只认版本精确匹配的信任记录。
@@ -71,35 +121,21 @@ impl ModulesService {
 
     /// 目的：模块的**有效**启用（用户覆盖 ?? 作者默认；不存在 = false）。
     fn effective_module(&self, id: &str) -> bool {
-        let Some(m) = self.find(id) else {
-            return false;
-        };
-        let state = self.state.lock().expect("锁");
-        state
-            .modules
-            .get(id)
-            .and_then(|t| t.enabled)
-            .unwrap_or(m.manifest.enabled)
+        self.switch_of_id(id).map(|s| s.enabled).unwrap_or(false)
     }
 
     /// 目的：服务的**有效**启用（模块停用 ⇒ false；覆盖 ?? 作者默认）。
     fn effective_service(&self, module: &str, name: &str) -> bool {
-        if !self.module_enabled(module) {
-            return false;
-        }
-        let Some(m) = self.find(module) else {
-            return false;
-        };
-        let Some(decl) = m.manifest.services.get(name) else {
-            return false;
-        };
+        self.switch_of_id(module)
+            .and_then(|s| s.services.get(name).copied())
+            .unwrap_or(false)
+    }
+
+    /// 目的：可用清单里某个模块的有效启停；不在清单（含待信任）= `None`。
+    fn switch_of_id(&self, id: &str) -> Option<ModuleSwitch> {
+        let m = self.find(id)?;
         let state = self.state.lock().expect("锁");
-        state
-            .modules
-            .get(module)
-            .and_then(|t| t.services.get(name))
-            .copied()
-            .unwrap_or(decl.enabled)
+        Some(Self::switch_of(&m, &state))
     }
 }
 
@@ -131,7 +167,18 @@ impl ModulesService {
 
 impl Modules for ModulesService {
     fn roster(&self) -> Roster {
-        self.partition(self.source.scan())
+        self.partition(self.scanned())
+    }
+
+    fn roster_view(&self) -> RosterView {
+        let roster = self.roster();
+        let state = self.state.lock().expect("锁");
+        let switches = roster
+            .modules
+            .iter()
+            .map(|m| Self::switch_of(m, &state))
+            .collect();
+        RosterView { roster, switches }
     }
 
     fn module_enabled(&self, id: &str) -> bool {

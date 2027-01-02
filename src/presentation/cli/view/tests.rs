@@ -286,10 +286,12 @@ impl ModulesOps for BrokenModules {
     fn roster(&self) -> Result<Roster, String> {
         Err("模块坏了".into())
     }
-    fn module_enabled(&self, _: &str) -> Result<bool, String> {
-        Ok(false)
+    fn roster_view(
+        &self,
+    ) -> Result<crate::units::business::catalog::modules::api::RosterView, String> {
+        Err("模块坏了".into())
     }
-    fn service_enabled(&self, _: &str, _: &str) -> Result<bool, String> {
+    fn module_enabled(&self, _: &str) -> Result<bool, String> {
         Ok(false)
     }
     fn config_values(
