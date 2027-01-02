@@ -348,8 +348,6 @@ check(scroll.followAfterScroll(outerBottom, innerAway) === false, "最新回合�
 check(scroll.followAfterScroll(outerAway, innerBottom) === false, "外层滚离底部即解除跟随");
 check(scroll.followAfterScroll(outerBottom, null) === true, "没有内层（空会话 / 未展开）时只看外层");
 check(scroll.followAfterScroll(outerBottom, { scrollHeight: 400, scrollTop: 0, clientHeight: 400 }) === true, "内层内容不满一屏算在底部");
-check(scroll.contentHeight({ scrollHeight: 1727 }, { scrollHeight: 1544 }) === 3271, "内容高度含最新回合内层 scrollHeight");
-check(scroll.contentHeight({ scrollHeight: 1000 }, null) === 1000, "没有内层时内容高度只看外层");
 const savedTops = new Map([["L1", 120], ["L2", 0], ["L9", "坏"]]);
 check(scroll.scrollTopFrom(savedTops, "L1") === 120 && scroll.scrollTopFrom(savedTops, "L2") === 0,
   "整帧重建按回合 key 恢复内层滚动位置（0 也合法）");

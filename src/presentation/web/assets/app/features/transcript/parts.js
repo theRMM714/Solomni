@@ -64,8 +64,8 @@ function appendBody(el, text) {
   el.appendChild(mdNode(text));
 }
 
-/* 折叠状态：会话级 store（key → bool）。renderStream 每次全量重建 DOM，
- * 所以折叠状态必须由「稳定键 + 会话级 store」自己保存与恢复——键只依赖"只追加"的顺序，
+/* 折叠状态：会话级 store（key → bool）。定稿行会整帧重建，也会在回合被定点重画时换成新节点，
+ * 所以折叠状态必须由「稳定键 + 会话级 store」自己保存与恢复——键取自稳定的行 id，
  * 刷新多少次都不变。CoT 与工具卡片的三处折叠共用同一个 store。 */
 function foldOpen(sess, key) {
   if (!sess.fold) sess.fold = {};
@@ -263,7 +263,7 @@ function lineBlock(p, s, key, live) {
   return { node: el, txt: txt, cot: cot };
 }
 
-/// 定稿行渲染到容器里（每次全量重建这个容器；折叠与 <pre> 滚动状态由 store 恢复）。
+/// 定稿行渲染到容器里（整帧重建或按回合定点重画；折叠与 <pre> 滚动状态由 store 恢复）。
 /// 会话级说明（代理身份 / 已停止 / 已归档）：放转录最上方，**不冒充任何一方的发言**。
 /// 它只说这条会话是什么、还该不该被驱动——正文一律来自转录本身。
 function sessionNote(s) {
